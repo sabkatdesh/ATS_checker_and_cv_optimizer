@@ -16,6 +16,7 @@ from app.api.routers import (
     user_settings,
 )
 from app.container import Container, build_container
+from app.domain.credits.pricing import PricingTable
 from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
 
@@ -23,6 +24,7 @@ from app.observability.sentry import init_sentry
 def create_app(container: Container | None = None) -> FastAPI:
     container = container or build_container()
     container.validate_llm_config()
+    PricingTable.from_file(container.settings.pricing.file)  # a bad price list fails at boot
     configure_logging(container.settings.obs)
     init_sentry(container.settings)
 
