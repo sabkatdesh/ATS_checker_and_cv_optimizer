@@ -43,7 +43,8 @@ def finalize_session(
     3. Uploads both PDFs to the private renders bucket and records renders rows
     4. Marks the session succeeded (current_render_id points at the CV render), stores the
        tailored CV and pipeline summary, deletes the thread's checkpoints, then settles the
-       reservation. An ineligible run or a CV that cannot be rendered ends here too.
+       reservation; a paid cover letter that was not delivered is not charged. An ineligible
+       run, or one that leaves no stored CV PDF, ends here too.
     """
     ats_score = ats_score_of(result.get("ats"))
     eligibility = result.get("eligibility")
@@ -70,6 +71,7 @@ def finalize_session(
     # The template priced at start, not the profile's current preference.
     template_id = (session.template_id if session else None) or "classic"
     render_id = None
+    cv_delivered = False
     structured_cv = result.get("tailored_cv")
     if not structured_cv:
         logger.info(
@@ -84,7 +86,6 @@ def finalize_session(
         else structured_cv
     )
     if structured_cv:
-        pdf_bytes = None
         try:
             logger.info(
                 "[PDF] Generating for %s, template=%s, domain=%s", thread_id, template_id, domain
@@ -96,31 +97,32 @@ def finalize_session(
                 bangla=bool(profile.get("bangla_mode", False)),
                 domain=domain,
             )
-        except Exception:
-            logger.exception("[PDF] Generation failed for %s", thread_id)
-        if pdf_bytes is None:  # no CV to hand over: the run failed and costs nothing
-            finish_session(
-                c,
-                user_id,
-                thread_id,
-                status="failed",
-                awaiting_kind=None,
-                jd_domain=domain,
-                score_breakdown=scores,
-                tailored_cv=tailored,
-            )
-            settle_session(c, user_id, thread_id, "failed", "rewrite_started")
-            return
-        try:
             render_id = _store_pdf(c, user_id, thread_id, "cv", pdf_bytes, template_id)
+            cv_delivered = True
             logger.info("[PDF] Uploaded successfully for %s", thread_id)
         except DbConflict:
+            cv_delivered = True
             logger.warning("[PDF] Render row conflict for %s; no PDF link recorded", thread_id)
         except Exception:
-            logger.exception("[PDF] Upload failed for %s", thread_id)
+            logger.exception("[PDF] Generation failed for %s", thread_id)
+
+    if not cv_delivered:  # no CV to hand over: the run failed and costs nothing
+        finish_session(
+            c,
+            user_id,
+            thread_id,
+            status="failed",
+            awaiting_kind=None,
+            jd_domain=domain,
+            score_breakdown=scores,
+            tailored_cv=tailored,
+        )
+        settle_session(c, user_id, thread_id, "failed", "rewrite_started")
+        return
 
     # ── Cover letter PDF (optional) ─────────────────────────────────────────────
     cover_letter_text = None
+    letter_delivered = False
     cl_result = result.get("cover_letter")
     if cl_result:
         try:
@@ -138,7 +140,9 @@ def finalize_session(
             # Plain text version — stored so frontend can show editable draft
             cover_letter_text = cl_service.to_plain_text(cl_result, candidate_name)
             _store_pdf(c, user_id, thread_id, "cover_letter", cl_pdf_bytes, COVER_LETTER_RENDER)
+            letter_delivered = True
         except DbConflict:
+            letter_delivered = True  # the text is stored on the session
             logger.warning("Cover letter render row conflict for %s", thread_id)
         except Exception:
             logger.exception("Cover letter PDF generation failed for %s", thread_id)
@@ -157,4 +161,12 @@ def finalize_session(
         cover_letter_text=cover_letter_text,
         tailored_cv=tailored,
     )
-    settle_session(c, user_id, thread_id, "succeeded", "rewrite_started")
+    letter_paid = bool(session and session.options.get("cover_letter"))
+    settle_session(
+        c,
+        user_id,
+        thread_id,
+        "succeeded",
+        "rewrite_started",
+        cover_letter_undelivered=letter_paid and not letter_delivered,
+    )

@@ -150,11 +150,11 @@ def test_pdf_render_failure_fails_the_session(client, backend):
     assert row["pdf_url"] is None
 
 
-def test_no_structured_cv_completes_without_pdf(client, backend):
+def test_no_structured_cv_fails_the_session(client, backend):
     result = _eligible()
     del result["tailored_cv"]
     _, row = _run(client, backend, result)
-    assert row["status"] == "complete"
+    assert row["status"] == "error"
     assert row["pdf_url"] is None
     assert FakePdfRenderer.calls == []
 

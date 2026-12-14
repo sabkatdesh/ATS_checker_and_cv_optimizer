@@ -94,7 +94,7 @@ def test_pdf_redirects(client, backend):
 
 def test_options_resumes_and_finalizes(client, backend):
     _session(backend)
-    backend.pipeline.result = {"eligible": True}
+    backend.pipeline.result = {"eligible": True, "tailored_cv": {"full_name": "T"}}
     assert _options(client, {"tone": "formal", "length": "short"}).status_code == 200
     row = backend.sessions.raw(T1)
     assert (row["status"], row["awaiting_kind"]) == ("succeeded", None)

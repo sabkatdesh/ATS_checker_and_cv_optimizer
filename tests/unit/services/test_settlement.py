@@ -101,3 +101,13 @@ def test_other_errors_are_reported_not_raised(broken, error, sentry):
     assert [(e["event"], e["log_level"]) for e in logs] == [("credits.settle_failed", "error")]
     assert sentry == ["credits.settle_failed"]
     assert backend.credits.balance(USER_A) == (100, 13)
+
+
+@pytest.mark.parametrize(("amount", "captured"), [(13, 8), (3, 0)])
+def test_an_undelivered_cover_letter_fee_is_returned(amount, captured):
+    c, backend, _ = _setup(amount)
+    got = settle_session(
+        c, USER_A, TID, "succeeded", "rewrite_started", cover_letter_undelivered=True
+    )
+    assert got == captured
+    assert backend.credits.balance(USER_A) == (100 - captured, 0)

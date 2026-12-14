@@ -16,7 +16,13 @@ _log = structlog.get_logger("credits")
 
 
 def settle_session(
-    c: Container, user_id: str, session_id: str, outcome: Outcome, progress: Progress
+    c: Container,
+    user_id: str,
+    session_id: str,
+    outcome: Outcome,
+    progress: Progress,
+    *,
+    cover_letter_undelivered: bool = False,
 ) -> int | None:
     """The captured credits; None when nothing was settled now. Never raises: a run that has
     ended has nobody to report to, and the first settlement wins."""
@@ -27,7 +33,13 @@ def settle_session(
         if reservation.status != "held":
             _log.info("credits.already_settled", session_id=session_id)
             return None
-        capture = capture_amount(reservation.amount, outcome, progress, c.pricing.refunds)
+        capture = capture_amount(
+            reservation.amount,
+            outcome,
+            progress,
+            c.pricing.refunds,
+            undelivered=c.pricing.options.cover_letter if cover_letter_undelivered else 0,
+        )
         c.credit_ops.settle(reservation.id, capture, f"settle:{reservation.id}")
         return capture
     except AlreadySettled:

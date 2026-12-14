@@ -57,12 +57,12 @@ def test_finalize_stores_path_not_public_url():
     assert all("://" not in r["pdf_path"] for r in backend.renders.rows.values())
 
 
-def test_finalize_upload_failure_still_completes_with_null():
+def test_finalize_upload_failure_fails_the_session():
     c, backend = _container()
     backend.storage.fail_put = True
     finalize_session(c, TID, _result(), USER_A, {})
     row = c.sessions.get(USER_A, TID)
-    assert row is not None and row.status == "succeeded"
+    assert row is not None and row.status == "failed"
     assert row.current_render_id is None and row.pdf_path is None
     assert backend.renders.rows == {}
 

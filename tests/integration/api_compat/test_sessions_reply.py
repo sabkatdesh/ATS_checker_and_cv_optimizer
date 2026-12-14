@@ -57,7 +57,7 @@ def test_reply_then_cover_letter_options(client, backend):
 
 def test_reply_then_finalize(client, backend):
     _session(backend)
-    backend.pipeline.result = {"eligible": True}
+    backend.pipeline.result = {"eligible": True, "tailored_cv": {"full_name": "T"}}
     _reply(client)
     assert _status(backend) == "succeeded"
 
@@ -86,7 +86,7 @@ def _post(client, body):
 )
 def test_reply_forms_resume_and_complete(client, backend, body, expected):
     _session(backend)
-    backend.pipeline.result = {"eligible": True}
+    backend.pipeline.result = {"eligible": True, "tailored_cv": {"full_name": "T"}}
     assert _post(client, body).status_code == 200
     assert ("resume", (T1, expected), {}) in backend.pipeline.calls
     assert _status(backend) == "succeeded"

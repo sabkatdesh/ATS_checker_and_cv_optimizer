@@ -24,10 +24,15 @@ class RefundRules(BaseModel):
     after_rewrite_refund_ratio: float = Field(gt=0, le=1)
 
 
-def capture_amount(price: int, outcome: Outcome, progress: Progress, rules: RefundRules) -> int:
-    """Credits to capture; the rest of the reservation goes back to the user."""
+def capture_amount(
+    price: int, outcome: Outcome, progress: Progress, rules: RefundRules, *, undelivered: int = 0
+) -> int:
+    """Credits to capture; the rest of the reservation goes back to the user.
+
+    `undelivered` is the price of paid parts a successful run did not hand over.
+    """
     if outcome == "succeeded":
-        return price
+        return max(0, price - undelivered)
     if outcome == "failed":
         return 0
     if outcome != "ineligible":

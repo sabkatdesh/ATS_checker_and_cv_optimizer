@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.adapters.db.errors import DbConflict, DbUnavailable
 from app.domain.cv.rewrite import RewrittenCV
 from app.pipeline.errors import PipelineCancelled, PipelineStepFailed
 from app.pipeline.state import RunOptions
@@ -200,8 +201,99 @@ def test_resumed_runs_settle_too(client, ready, kind, route, body, error, captur
     assert ready.credits.balance(USER_A) == (100, 13)  # a paused run keeps its hold
     ready.sessions.rows[tid].update(awaiting_kind=kind)
     ready.pipeline.next_nodes = []
-    ready.pipeline.result = _eligible()
+    ready.pipeline.result = _eligible(cover_letter={"body": "x"})
     ready.pipeline.error = error
     r = client.post(f"/sessions/{tid}/{route}", json=body, headers=auth_header())
     assert r.status_code == 200, r.text
     assert _captured(ready, tid) == captured
+
+
+def _break_storage(backend):
+    backend.storage.fail_put = True
+
+
+def _break_renders(backend, kind, error):
+    real_add = backend.renders.add
+
+    def add(user_id, session_id, **kwargs):
+        if (kwargs["template_id"] == "cover_letter") is (kind == "cover_letter"):
+            raise error
+        return real_add(user_id, session_id, **kwargs)
+
+    backend.renders.add = add
+
+
+@pytest.mark.parametrize(
+    "break_delivery",
+    [_break_storage, lambda b: _break_renders(b, "cv", DbUnavailable())],
+    ids=["upload", "renders-insert"],
+)
+def test_no_stored_cv_fails_the_session_and_refunds(client, ready, break_delivery):
+    break_delivery(ready)
+    ready.pipeline.result = _eligible(cover_letter={"body": "x"})
+    tid = _start(client, cover_letter=True)
+    assert ready.sessions.raw(tid)["status"] == "failed"
+    assert FakeCoverLetterRenderer.calls == []
+    assert _captured(ready, tid) == 0
+
+
+def test_no_tailored_cv_fails_the_session_and_refunds(client, ready):
+    ready.pipeline.result = _eligible(tailored_cv=None)
+    tid = _start(client)
+    assert ready.sessions.raw(tid)["status"] == "failed"
+    assert _captured(ready, tid) == 0
+
+
+def test_a_cv_render_row_conflict_is_still_a_success(client, ready):
+    _break_renders(ready, "cv", DbConflict())
+    ready.pipeline.result = _eligible()
+    tid = _start(client)
+    assert ready.sessions.raw(tid)["status"] == "succeeded"
+    assert _captured(ready, tid) == 8
+
+
+def _raise_on_render(backend):
+    FakeCoverLetterRenderer.raise_on_render = RuntimeError("letter failed")
+
+
+def _fail_letter_upload(backend):
+    real_put = backend.storage.put
+
+    def put(bucket, path, data, content_type):
+        if path.endswith("cover_letter.pdf"):
+            raise RuntimeError("upload failed")
+        real_put(bucket, path, data, content_type)
+
+    backend.storage.put = put
+
+
+@pytest.mark.parametrize(
+    ("letter", "break_delivery"),
+    [
+        (None, lambda b: None),
+        ({"body": "x"}, _raise_on_render),
+        ({"body": "x"}, _fail_letter_upload),
+        ({"body": "x"}, lambda b: _break_renders(b, "cover_letter", DbUnavailable())),
+    ],
+    ids=["skipped", "render", "upload", "renders-insert"],
+)
+def test_an_undelivered_cover_letter_is_not_charged(client, ready, letter, break_delivery):
+    break_delivery(ready)
+    ready.pipeline.result = _eligible(cover_letter=letter)
+    tid = _start(client, cover_letter=True)
+    assert ready.sessions.raw(tid)["status"] == "succeeded"
+    assert _captured(ready, tid) == 13 - 5
+
+
+def test_a_cover_letter_render_row_conflict_counts_as_delivered(client, ready):
+    _break_renders(ready, "cover_letter", DbConflict())
+    ready.pipeline.result = _eligible(cover_letter={"body": "x"})
+    tid = _start(client, cover_letter=True)
+    assert ready.sessions.raw(tid)["cover_letter_text"] == "PLAIN COVER LETTER"
+    assert _captured(ready, tid) == 13
+
+
+def test_a_letter_that_was_not_paid_for_changes_nothing(client, ready):
+    ready.pipeline.result = _eligible()
+    tid = _start(client, cover_letter=False)
+    assert _captured(ready, tid) == 8
