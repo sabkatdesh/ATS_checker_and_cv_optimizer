@@ -104,7 +104,12 @@ export default function Dashboard({ session }) {
             exit="exit"
           >
             {tab === 'home' && (
-              <HomeTab token={token} setPolling={setPolling} openCoverLetter={openCoverLetter} />
+              <HomeTab
+                token={token}
+                userId={session.user.id}
+                setPolling={setPolling}
+                openCoverLetter={openCoverLetter}
+              />
             )}
             {tab === 'profile' && <ProfileTab token={token} />}
             {tab === 'history' && <HistoryTab token={token} openCoverLetter={openCoverLetter} />}

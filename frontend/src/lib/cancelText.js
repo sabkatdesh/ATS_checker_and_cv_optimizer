@@ -3,7 +3,7 @@
 
 export function cancelWarning(pausedStatus) {
   const kept = pausedStatus === 'awaiting_cover_letter_options'
-    ? 'Your CV is already rewritten, so only half the price, rounded up, is returned.'
+    ? 'You will not get the CV or the cover letter. It is already rewritten, so only half the price, rounded up, is returned.'
     : 'The analysis is done, so an analysis fee of 2 credits is kept.'
   return `Cancel this CV? ${kept}`
 }

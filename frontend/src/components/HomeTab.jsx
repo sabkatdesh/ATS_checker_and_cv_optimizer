@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Coins, Layers, Download, AlertCircle, CheckCircle, Loader2, HelpCircle, Mail, Sparkles } from 'lucide-react'
 import { api } from '../api.js'
+import { createActiveRunStore, isRunGone, pollOutcome, stoppedNotice } from '../lib/activeRun.js'
 import { errorMessage } from '../lib/apiErrors.js'
 import { cancelNotice, cancelWarning } from '../lib/cancelText.js'
 import TemplatePickerModal from './TemplatePickerModal.jsx'
@@ -11,6 +12,9 @@ const BACKOFF_AFTER_MS = 5 * 60 * 1000
 const MAX_INTERVAL = 30000
 
 const CIRCUMFERENCE = 2 * Math.PI * 34 // r=34
+
+const activeRuns = createActiveRunStore()
+const ENDED_NOTICE = 'That generation had already ended. Check your history.'
 
 function ScoreRing({ value, label, sub, color }) {
   const [displayed, setDisplayed] = useState(0)
@@ -47,7 +51,7 @@ function ScoreRing({ value, label, sub, color }) {
   )
 }
 
-export default function HomeTab({ token, setPolling, openCoverLetter }) {
+export default function HomeTab({ token, userId, setPolling, openCoverLetter }) {
   const [jd, setJd] = useState('')
   const [coverLetter, setCoverLetter] = useState(false)
   const [clTone, setClTone] = useState('formal')
@@ -59,8 +63,9 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
   const [offerCredits, setOfferCredits] = useState(false)
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('') // outcome of the last cancel
-  const [threadId, setThreadId] = useState(null)
-  const [sessionData, setSessionData] = useState(null)
+  // A run left open by a tab switch or a reload is picked up again.
+  const [threadId, setThreadId] = useState(() => activeRuns.load(userId))
+  const [sessionData, setSessionData] = useState(() => (threadId ? { status: 'running' } : null))
   const [gapAnswers, setGapAnswers] = useState([])
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
@@ -114,11 +119,22 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
     let stopped = false // a poll in flight at reset must not bring the old run back
 
     const poll = async () => {
-      const { data, ok } = await api.getStatus(token, threadId)
-      if (stopped || !ok) return
-      setSessionData(data)
-      const terminal = ['complete', 'ineligible', 'error'].includes(data.status)
-      if (terminal) { setPolling(false); clearTimeout(timerRef.current); return }
+      const res = await api.getStatus(token, threadId)
+        .catch(() => ({ data: {}, status: 0, ok: false }))
+      if (stopped) return
+      const outcome = pollOutcome(res)
+      if (outcome === 'gone' || outcome === 'stopped') {
+        handleReset()
+        setNotice(outcome === 'gone' ? ENDED_NOTICE : stoppedNotice(res.data.status))
+        return
+      }
+      if (res.ok) setSessionData(res.data)
+      if (outcome === 'finished') {
+        activeRuns.clear(userId, threadId)
+        setPolling(false)
+        clearTimeout(timerRef.current)
+        return
+      }
       const elapsed = Date.now() - startTimeRef.current
       if (elapsed > BACKOFF_AFTER_MS) {
         intervalRef.current = Math.min(intervalRef.current * 1.5, MAX_INTERVAL)
@@ -128,7 +144,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
 
     poll()
     return () => { stopped = true; clearTimeout(timerRef.current); setPolling(false) }
-  }, [threadId])
+  }, [threadId, token]) // a refreshed token restarts the poll
 
   async function handleGenerate(e) {
     e.preventDefault()
@@ -160,6 +176,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
       if (data.balance != null) setBalance(data.balance)
       // Leave the form at once, so it cannot be sent again before the first poll.
       setSessionData({ status: 'running' })
+      activeRuns.save(userId, data.thread_id)
       setThreadId(data.thread_id)
       return
     }
@@ -186,7 +203,10 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
     const res = await send()
     setSending(false)
     if (res.ok) setSessionData(prev => ({ ...prev, status: 'running' }))
-    else setError(errorMessage(res, 'Could not send your answer. Please try again.'))
+    else if (isRunGone(res)) {
+      handleReset()
+      setNotice(ENDED_NOTICE)
+    } else setError(errorMessage(res, 'Could not send your answer. Please try again.'))
   }
 
   async function handleHitlSubmit(e) {
@@ -216,9 +236,9 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
     if (res.ok) {
       handleReset()
       setNotice(cancelNotice(res.data))
-    } else if (res.data.code === 'JOB_NOT_CANCELLABLE') {
+    } else if (isRunGone(res)) {
       handleReset()
-      setNotice('That generation had already ended. Check your history.')
+      setNotice(ENDED_NOTICE)
     } else {
       setError(errorMessage(res, 'Could not cancel. Please try again.'))
     }
@@ -226,6 +246,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
 
   function handleReset() {
     clearTimeout(timerRef.current)
+    activeRuns.clear(userId, threadId)
     setThreadId(null)
     setSessionData(null)
     setJd('')
@@ -380,7 +401,10 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
       <div className="page">
         <div className="hitl-header" style={{ marginBottom: 22 }}>
           <div className="hitl-header-title">Customize your cover letter</div>
-          <div className="hitl-header-sub">Your CV is ready. Choose how the cover letter should read.</div>
+          <div className="hitl-header-sub">
+            Your CV is rewritten. Choose how the cover letter should read: you get both once this
+            step is done. Cancelling here delivers no CV and keeps half the price.
+          </div>
         </div>
         {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
         <form onSubmit={handleClOptions}>
@@ -406,7 +430,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
               Generate cover letter
             </button>
             <button className="btn btn-ghost" type="button" disabled={sending} onClick={handleCancel}>
-              Cancel
+              Cancel without CV (half refund)
             </button>
           </div>
         </form>

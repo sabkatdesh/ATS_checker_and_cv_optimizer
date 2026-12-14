@@ -9,9 +9,14 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const stillRunning = (res) =>
   res.status === 409 && res.data.code === 'IDEMPOTENCY_IN_PROGRESS'
 
+// 32 hex characters. Unlike randomUUID, getRandomValues also works on plain http.
+const randomKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+
 // send(path, token, body, headers) resolves to { data, status, ok } and throws on a
 // network failure, which is reported here as status 0.
-export function createIdempotentPoster({ send, newKey = () => crypto.randomUUID(), sleep = pause }) {
+export function createIdempotentPoster({ send, newKey = randomKey, sleep = pause }) {
   const open = new Map() // path -> { fingerprint, key }
 
   return async function post(path, token, body, extraHeaders) {

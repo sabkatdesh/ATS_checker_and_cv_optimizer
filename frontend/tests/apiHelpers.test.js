@@ -114,6 +114,7 @@ test('the cancel notice reports what came back', () => {
 test('the cancel warning names what each pause keeps', () => {
   assert.match(cancelWarning('awaiting_hitl'), /analysis fee of 2 credits/)
   assert.match(cancelWarning('awaiting_cover_letter_options'), /half the price, rounded up/)
+  assert.match(cancelWarning('awaiting_cover_letter_options'), /will not get the CV/)
 })
 
 test('cancel sends a key and reuses it after a network error', async () => {
@@ -121,4 +122,23 @@ test('cancel sends a key and reuses it after a network error', async () => {
   await post('/sessions/a/cancel', 't')
   await post('/sessions/a/cancel', 't')
   assert.deepEqual(keys, ['key-1', 'key-1'])
+})
+
+test('default keys work without randomUUID and match the server pattern', async (t) => {
+  const real = globalThis.crypto
+  // Outside a secure context only getRandomValues exists.
+  const insecure = { getRandomValues: (bytes) => real.getRandomValues(bytes) }
+  Object.defineProperty(globalThis, 'crypto', { value: insecure, configurable: true })
+  t.after(() => Object.defineProperty(globalThis, 'crypto', { value: real, configurable: true }))
+  const keys = []
+  const post = createIdempotentPoster({
+    send: async (path, token, body, headers) => {
+      keys.push(headers['Idempotency-Key'])
+      return OK
+    },
+  })
+  await post('/sessions/start', 't', { a: 1 })
+  await post('/sessions/start', 't', { a: 1 })
+  for (const key of keys) assert.match(key, /^[A-Za-z0-9-]{8,64}$/)
+  assert.notEqual(keys[0], keys[1])
 })
