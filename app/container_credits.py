@@ -10,12 +10,18 @@ from app.adapters.db.credit_ops_repo import PgCreditOpsRepo
 from app.adapters.db.credit_repo import PgCreditRepo
 from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.adapters.db.idempotency_repo import PgIdempotencyStore
+from app.adapters.db.ledger_audit_repo import PgLedgerAuditRepo
 from app.adapters.db.payment_repo import PgPaymentRepo
 from app.adapters.db.tier_upgrade_repo import PgTierUpgradeRepo
 from app.adapters.payments.registry import provider_for
 from app.config.settings import AppSettings
 from app.domain.credits.pricing import PricingTable
-from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
+from app.ports.credits import (
+    CreditOpsRepo,
+    GenerationStartRepo,
+    LedgerAuditRepo,
+    TierUpgradeRepo,
+)
 from app.ports.idempotency import IdempotencyStore
 from app.ports.payments import PaymentProvider, PaymentRepo
 from app.ports.repositories import (
@@ -79,6 +85,7 @@ class CreditsWiring:
         self._credits = credits
         self._credit_ops = credit_ops
         self._pricing: PricingTable | None = None
+        self._ledger_audit: LedgerAuditRepo | None = None
 
     @property
     def credits(self) -> CreditReadRepo:
@@ -107,6 +114,13 @@ class CreditsWiring:
             if self._tier_upgrades is None:
                 self._tier_upgrades = PgTierUpgradeRepo(self.pool)
             return self._tier_upgrades
+
+    @property
+    def ledger_audit(self) -> LedgerAuditRepo:
+        with self._lock:
+            if self._ledger_audit is None:
+                self._ledger_audit = PgLedgerAuditRepo(self.pool)
+            return self._ledger_audit
 
     @property
     def payment_repo(self) -> PaymentRepo:

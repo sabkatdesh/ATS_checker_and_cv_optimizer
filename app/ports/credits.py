@@ -38,6 +38,40 @@ class TierUpgrade:
     charged: int
 
 
+@dataclass(frozen=True)
+class Drift:
+    """A user whose balance row, ledger sums and open reservations disagree."""
+
+    user_id: str
+    balance: int
+    ledger_balance: int
+    held: int
+    ledger_held: int
+
+
+@dataclass(frozen=True)
+class StuckHold:
+    """A held reservation nothing will settle; both session fields are None if it was deleted."""
+
+    reservation_id: str
+    session_id: str | None
+    status: str | None
+
+
+class LedgerAuditRepo(Protocol):
+    """Read-only checks across all users."""
+
+    def balance_drift(self) -> list[Drift]:
+        """Users where sum(delta_balance) is not the balance, sum(delta_held) or the open
+        reservations are not held, or ledger rows or holds have no balance row."""
+        ...
+
+    def stuck_holds(self, older_than_s: int = 300) -> list[StuckHold]:
+        """Holds of sessions finished (or gone) more than `older_than_s` ago, or of runs
+        silent for over an hour. A paused (awaiting_input) session keeps its hold."""
+        ...
+
+
 class TierUpgradeRepo(Protocol):
     def upgrade(
         self,
