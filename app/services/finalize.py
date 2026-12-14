@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 PDF = "application/pdf"
 
 
-def _store_pdf(
+def store_pdf(
     c: Container, user_id: str, thread_id: str, kind: str, data: bytes, template_id: str
 ) -> str:
     """Upload to the private bucket and record a renders row; returns the render id."""
@@ -103,7 +103,7 @@ def finalize_session(
                 bangla=bool(profile.get("bangla_mode", False)),
                 domain=domain,
             )
-            render_id = _store_pdf(c, user_id, thread_id, "cv", pdf_bytes, template_id)
+            render_id = store_pdf(c, user_id, thread_id, "cv", pdf_bytes, template_id)
             cv_delivered = True
             logger.info("[PDF] Uploaded successfully for %s", thread_id)
         except DbConflict:
@@ -145,7 +145,7 @@ def finalize_session(
             )
             # Plain text version — stored so frontend can show editable draft
             cover_letter_text = cl_service.to_plain_text(cl_result, candidate_name)
-            _store_pdf(c, user_id, thread_id, "cover_letter", cl_pdf_bytes, COVER_LETTER_RENDER)
+            store_pdf(c, user_id, thread_id, "cover_letter", cl_pdf_bytes, COVER_LETTER_RENDER)
             letter_delivered = True
         except DbConflict:
             letter_delivered = True  # the text is stored on the session

@@ -12,6 +12,8 @@ from app.domain.credits.errors import UnknownTier
 from app.domain.credits.refund_policy import RefundRules
 
 _STRICT_SHAPE = ConfigDict(frozen=True, extra="forbid")
+# What a session with no recorded tier is taken to have paid for.
+DEFAULT_TIER = "standard"
 
 
 class OptionPrices(BaseModel):

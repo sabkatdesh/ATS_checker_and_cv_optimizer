@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.ports.auth import TokenVerifier
-from app.ports.credits import CreditOpsRepo, GenerationStartRepo
+from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
 from app.ports.pipeline import PipelineRunner
@@ -32,6 +32,7 @@ from tests.fakes.memory_repos import (
     MemoryTemplateRepo,
 )
 from tests.fakes.memory_session_repos import MemoryRenderRepo, MemorySessionRepo
+from tests.fakes.memory_tier_upgrade import MemoryTierUpgrade
 from tests.pipeline.scripted_gateway import ScriptedGateway
 
 # Type-conformance checks: drift between the fakes and the ports fails mypy.
@@ -50,6 +51,9 @@ _credit_ops: CreditOpsRepo = MemoryCreditOps(MemoryCreditRepo())
 _guards: GuardRepo = MemoryGuardRepo(MemoryProfileRepo(), MemoryCreditRepo())
 _idempotency: IdempotencyStore = MemoryIdempotencyStore()
 _generation_start: GenerationStartRepo = MemoryGenerationStart(
+    MemorySessionRepo(), MemoryCreditOps(MemoryCreditRepo())
+)
+_tier_upgrades: TierUpgradeRepo = MemoryTierUpgrade(
     MemorySessionRepo(), MemoryCreditOps(MemoryCreditRepo())
 )
 
@@ -75,6 +79,7 @@ class FakeBackend:
     credits: MemoryCreditRepo = field(default_factory=MemoryCreditRepo)
     credit_ops: MemoryCreditOps = field(init=False)
     generation_start: MemoryGenerationStart = field(init=False)
+    tier_upgrades: MemoryTierUpgrade = field(init=False)
     guards: MemoryGuardRepo = field(init=False)
     idempotency: MemoryIdempotencyStore = field(default_factory=MemoryIdempotencyStore)
 
@@ -83,6 +88,7 @@ class FakeBackend:
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
         self.credit_ops = MemoryCreditOps(self.credits)
         self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops)
+        self.tier_upgrades = MemoryTierUpgrade(self.sessions, self.credit_ops)
 
     def repos(self) -> dict[str, Any]:
         """Container keyword overrides for every fake persistence port."""
@@ -97,6 +103,7 @@ class FakeBackend:
             "credits": self.credits,
             "credit_ops": self.credit_ops,
             "generation_start": self.generation_start,
+            "tier_upgrades": self.tier_upgrades,
             "guards": self.guards,
             "idempotency": self.idempotency,
         }

@@ -32,7 +32,7 @@ from app.pipeline.service import PipelineService
 from app.ports.auth import TokenVerifier
 from app.ports.background import BackgroundRunner
 from app.ports.blob_storage import BlobStorage
-from app.ports.credits import CreditOpsRepo, GenerationStartRepo
+from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.embeddings import EmbeddingProvider
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
@@ -115,6 +115,7 @@ class Container(CreditsWiring):
         credit_ops: CreditOpsRepo | None = None,
         idempotency: IdempotencyStore | None = None,
         generation_start: GenerationStartRepo | None = None,
+        tier_upgrades: TierUpgradeRepo | None = None,
         guards: GuardRepo | None = None,
         checkpointer: CheckpointerFactory | None = None,
     ) -> None:
@@ -133,7 +134,7 @@ class Container(CreditsWiring):
         self._templates = templates
         self._sessions = sessions
         self._renders = renders
-        self._init_credits(credits, credit_ops, idempotency, generation_start)
+        self._init_credits(credits, credit_ops, idempotency, generation_start, tier_upgrades)
         self._guards = guards
         self._checkpointer = checkpointer
         self.active_runs = ActiveRuns()

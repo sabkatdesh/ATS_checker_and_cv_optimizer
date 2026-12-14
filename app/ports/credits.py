@@ -1,5 +1,6 @@
 """Ports for credit operations. Balances change only through the SQL functions."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -27,6 +28,29 @@ class NewSession:
     template_id: str
     paid_tier: str
     price_credits: int
+
+
+@dataclass(frozen=True)
+class TierUpgrade:
+    """The session's paid tier after an upgrade request, and what that request charged."""
+
+    paid_tier: str | None
+    charged: int
+
+
+class TierUpgradeRepo(Protocol):
+    def upgrade(
+        self,
+        user_id: str,
+        session_id: str,
+        to_tier: str,
+        charge_for: Callable[[str | None], int],
+        idem: str,
+    ) -> TierUpgrade:
+        """In one transaction, serialised per session: read paid_tier, charge
+        charge_for(paid_tier) with CreditOpsRepo.tier_upgrade and, when that is above 0, raise
+        paid_tier to `to_tier`. Raises its errors; then nothing is charged or changed."""
+        ...
 
 
 class GenerationStartRepo(Protocol):

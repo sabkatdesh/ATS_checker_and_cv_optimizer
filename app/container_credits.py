@@ -9,9 +9,10 @@ from app.adapters.db.credit_ops_repo import PgCreditOpsRepo
 from app.adapters.db.credit_repo import PgCreditRepo
 from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.adapters.db.idempotency_repo import PgIdempotencyStore
+from app.adapters.db.tier_upgrade_repo import PgTierUpgradeRepo
 from app.config.settings import AppSettings
 from app.domain.credits.pricing import PricingTable
-from app.ports.credits import CreditOpsRepo, GenerationStartRepo
+from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
 from app.ports.repositories import (
     CreditReadRepo,
@@ -51,9 +52,11 @@ class CreditsWiring:
         credit_ops: CreditOpsRepo | None,
         idempotency: IdempotencyStore | None,
         generation_start: GenerationStartRepo | None,
+        tier_upgrades: TierUpgradeRepo | None,
     ) -> None:
         self.clock: Callable[[], datetime] = lambda: datetime.now(UTC)
         self._generation_start = generation_start
+        self._tier_upgrades = tier_upgrades
         self._idempotency = idempotency
         self._credits = credits
         self._credit_ops = credit_ops
@@ -81,6 +84,13 @@ class CreditsWiring:
             return self._generation_start
 
     @property
+    def tier_upgrades(self) -> TierUpgradeRepo:
+        with self._lock:
+            if self._tier_upgrades is None:
+                self._tier_upgrades = PgTierUpgradeRepo(self.pool)
+            return self._tier_upgrades
+
+    @property
     def credits_service(self) -> CreditsService:
         """Stateless, so built per use from the shared repositories."""
         return CreditsService(
@@ -92,6 +102,7 @@ class CreditsWiring:
             credits=self.credits,
             credit_ops=self.credit_ops,
             generation_start=self.generation_start,
+            tier_upgrades=self.tier_upgrades,
             clock=self.clock,
         )
 

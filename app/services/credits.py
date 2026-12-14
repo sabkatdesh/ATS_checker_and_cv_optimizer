@@ -7,8 +7,20 @@ from zoneinfo import ZoneInfo
 from app.config.credit_settings import LimitSettings
 from app.domain.credits.day import DayWindow, day_window
 from app.domain.credits.errors import DailyLimitReached, UnknownTemplate
-from app.domain.credits.pricing import PriceQuote, PricingTable, quote
-from app.ports.credits import CreditOpsRepo, GenerationStartRepo, NewSession
+from app.domain.credits.pricing import (
+    DEFAULT_TIER,
+    PriceQuote,
+    PricingTable,
+    quote,
+    upgrade_charge,
+)
+from app.ports.credits import (
+    CreditOpsRepo,
+    GenerationStartRepo,
+    NewSession,
+    TierUpgrade,
+    TierUpgradeRepo,
+)
 from app.ports.repositories import (
     CreditReadRepo,
     JsonDict,
@@ -32,6 +44,7 @@ class CreditsService:
         credits: CreditReadRepo,
         credit_ops: CreditOpsRepo,
         generation_start: GenerationStartRepo,
+        tier_upgrades: TierUpgradeRepo,
         clock: Callable[[], datetime],
     ) -> None:
         self._pricing, self._limits, self._clock = pricing, limits, clock
@@ -39,6 +52,7 @@ class CreditsService:
         self._master_profiles = master_profiles
         self._credits, self._credit_ops = credits, credit_ops
         self._generation_start = generation_start
+        self._tier_upgrades = tier_upgrades
 
     def _template(self, user_id: str, requested: str | None) -> JsonDict:
         """The requested template, else the profile's preferred one, else classic. Only an
@@ -85,6 +99,15 @@ class CreditsService:
             )
         except DailyLimitReached as exc:
             raise DailyLimitReached(exc.limit, window.seconds_left) from None
+
+    def upgrade(self, user_id: str, session_id: str, tier: str) -> TierUpgrade:
+        """Charge what `tier` costs above the tier already paid for; never refunds."""
+
+        def charge_for(paid: str | None) -> int:
+            return upgrade_charge(self._pricing, paid or DEFAULT_TIER, tier)
+
+        key = f"upgrade:{session_id}:{tier}"
+        return self._tier_upgrades.upgrade(user_id, session_id, tier, charge_for, key)
 
     def _today(self) -> DayWindow:
         return day_window(self._clock(), ZoneInfo(self._limits.day_timezone))

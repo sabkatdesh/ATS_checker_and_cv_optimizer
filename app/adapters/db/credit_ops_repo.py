@@ -12,7 +12,7 @@ RESERVE_SQL = (
     "select public.credits_reserve(%(user_id)s, %(session_id)s, %(amount)s, %(idem)s)::text as id"
 )
 _SETTLE = "select public.credits_settle(%(reservation_id)s, %(capture)s, %(idem)s)"
-_TIER_UPGRADE = (
+TIER_UPGRADE_SQL = (
     "select public.credits_tier_upgrade(%(user_id)s, %(session_id)s, %(from_tier)s, "
     "%(to_tier)s, %(amount)s, %(idem)s) as balance"
 )
@@ -57,7 +57,7 @@ class PgCreditOpsRepo:
             "idem": idem,
         }
         with map_credit_errors(required=amount), self._pool.connection() as conn:
-            row = conn.execute(_TIER_UPGRADE, params).fetchone()
+            row = conn.execute(TIER_UPGRADE_SQL, params).fetchone()
         return int(row["balance"])
 
     def open_reservation(self, user_id: str, session_id: str) -> ReservationRow | None:

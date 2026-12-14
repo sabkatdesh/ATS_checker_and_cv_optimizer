@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.domain.questions.reply import reply_from_request
 
@@ -22,3 +22,7 @@ class HITLReplyRequest(BaseModel):
 
     def to_reply(self) -> Mapping[str, Any] | str | None:
         return reply_from_request(self.user_qna, self.answers, self.skipped)
+
+
+class SwitchTemplateRequest(BaseModel):
+    template_id: str = Field(min_length=1, max_length=64)
