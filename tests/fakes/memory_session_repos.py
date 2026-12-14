@@ -142,6 +142,17 @@ class MemorySessionRepo:
         if row is not None:
             row.update(fields)
 
+    def update_if_status(
+        self, user_id: str, session_id: str, expected_status: str, /, **fields: Any
+    ) -> bool:
+        self._enter("update_if_status", (user_id, session_id, expected_status), fields)
+        check_update_columns(fields)
+        row = self._owned(user_id, session_id)
+        if row is None or row["status"] != expected_status:
+            return False
+        row.update(fields)
+        return True
+
     def transition(
         self,
         user_id: str,

@@ -12,6 +12,7 @@ from app.api.routers import (
     health,
     profiles,
     sessions,
+    sessions_credits,
     templates,
     user_settings,
 )
@@ -51,6 +52,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(user_settings.router)
     app.include_router(billing.router)
     app.include_router(sessions.router)
+    app.include_router(sessions_credits.router)
     app.include_router(cover_letters.router)
     return app
 

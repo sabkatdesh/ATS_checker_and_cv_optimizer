@@ -12,8 +12,13 @@ from app.container import Container
 _log = structlog.get_logger("pipeline")
 
 
-def finish_session(c: Container, user_id: str, thread_id: str, **fields: Any) -> None:
+def finish_session(
+    c: Container, user_id: str, thread_id: str, *, expected: str = "running", **fields: Any
+) -> bool:
     """Write the terminal row (with `pipeline_summary`) before deleting the checkpoints.
+
+    The row is written only while it is still `expected`. False means someone else ended the
+    session first: nothing is changed, and settling is theirs.
 
     No summary (the reader failed) means the checkpoints stay for the prune sweep. The row update
     raises as before; a failed delete is only logged.
@@ -26,9 +31,12 @@ def finish_session(c: Container, user_id: str, thread_id: str, **fields: Any) ->
     except Exception as exc:
         archived = False
         _log.warning("pipeline.summary_archive_failed", error_type=type(exc).__name__)
-    c.sessions.update(user_id, thread_id, **fields)
+    if not c.sessions.update_if_status(user_id, thread_id, expected, **fields):
+        _log.info("pipeline.session_already_ended", session_id=thread_id)
+        return False
     if archived:
         drop_checkpoints(c, thread_id)
+    return True
 
 
 def drop_checkpoints(c: Container, thread_id: str) -> None:

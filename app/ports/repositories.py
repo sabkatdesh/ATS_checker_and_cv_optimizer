@@ -124,6 +124,12 @@ class SessionRepo(Protocol):
         """Only SESSION_UPDATABLE columns; raises ValueError for anything else."""
         ...
 
+    def update_if_status(
+        self, user_id: str, session_id: str, expected_status: str, /, **fields: Any
+    ) -> bool:
+        """update() only while the row is still in expected_status; True when written."""
+        ...
+
     def transition(
         self,
         user_id: str,

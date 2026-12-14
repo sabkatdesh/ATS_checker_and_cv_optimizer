@@ -69,3 +69,7 @@ class FakePipeline:
     def cancel(self, thread_id: str) -> bool:
         self.calls.append(("cancel", (thread_id,), {}))
         return self.cancel_result
+
+    def cancel_live(self, thread_id: str) -> bool:
+        self.calls.append(("cancel_live", (thread_id,), {}))
+        return self.cancel_result

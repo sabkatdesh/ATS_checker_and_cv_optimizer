@@ -40,13 +40,13 @@ class _Factory:
 
 def _container(log: list, error: Exception | None = None) -> tuple[Container, FakeBackend]:
     backend = backend_with_session(USER_A, TID)
-    real_update = backend.sessions.update
+    real_update = backend.sessions.update_if_status
 
-    def update(user_id, session_id, **fields):
+    def update(user_id, session_id, expected, /, **fields):
         log.append(("update", fields.get("status"), fields.get("pipeline_summary")))
-        real_update(user_id, session_id, **fields)
+        return real_update(user_id, session_id, expected, **fields)
 
-    backend.sessions.update = update  # type: ignore[method-assign]
+    backend.sessions.update_if_status = update  # type: ignore[method-assign]
     backend.pipeline.summary_value = SUMMARY
     c = Container(
         AppSettings(_env_file=None, env="test"),

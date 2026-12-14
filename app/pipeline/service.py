@@ -120,6 +120,10 @@ class PipelineService:
         self._runs.open(thread_id)
         return self._runs.cancel(thread_id)
 
+    def cancel_live(self, thread_id: str) -> bool:
+        """Cancel an open run only: a restart's leftover checkpoint is not one."""
+        return self._runs.cancel(thread_id)
+
     def summary(self, thread_id: str) -> SessionSummary | None:
         return summarize(
             self._graph.get_state(_config(thread_id)).values,

@@ -9,7 +9,7 @@ from app.api.idempotency import run_idempotent
 from app.api.schemas.cover_letters import CoverLetterEditRequest, CoverLetterOptionsRequest
 from app.container import Container
 from app.domain.sessions.status import legacy_status
-from app.services.generation import resume_after_cover_letter_options
+from app.services.generation import resume_after_cover_letter_options, submit_resume
 from app.services.pdf_links import signed_pdf_url
 
 router = APIRouter()
@@ -59,16 +59,15 @@ def _resume_with_options(
     if not c.sessions.transition(user_id, sid, session.status, session.awaiting_kind, "running"):
         raise not_waiting
 
-    c.runner.submit(
-        partial(
-            resume_after_cover_letter_options,
-            c,
-            user_id=user_id,
-            thread_id=sid,
-            tone=tone,
-            length=length,
-        )
+    run = partial(
+        resume_after_cover_letter_options,
+        c,
+        user_id=user_id,
+        thread_id=sid,
+        tone=tone,
+        length=length,
     )
+    submit_resume(c, user_id, sid, run)
 
     return 200, {"status": "resumed", "message": "Generating cover letter. Keep polling /status."}
 

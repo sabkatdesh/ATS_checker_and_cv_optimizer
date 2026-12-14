@@ -18,7 +18,7 @@ from app.domain.sessions.status import TERMINAL_STATUSES, legacy_status
 from app.ports.credits import NewSession
 from app.ports.repositories import SessionRow
 from app.services.credits import CreditsService
-from app.services.generation import resume_after_answers, run_new_session
+from app.services.generation import resume_after_answers, run_new_session, submit_resume
 from app.services.session_view import list_view, status_view
 
 router = APIRouter()
@@ -212,15 +212,8 @@ def _resume_with_answers(
     if not c.sessions.transition(user_id, sid, session.status, session.awaiting_kind, "running"):
         raise not_waiting
 
-    c.runner.submit(
-        partial(
-            resume_after_answers,
-            c,
-            user_id=user_id,
-            thread_id=sid,
-            reply=body.to_reply(),
-        )
-    )
+    run = partial(resume_after_answers, c, user_id=user_id, thread_id=sid, reply=body.to_reply())
+    submit_resume(c, user_id, sid, run)
 
     return 200, {"status": "resumed", "message": "Pipeline resumed. Keep polling /status"}
 

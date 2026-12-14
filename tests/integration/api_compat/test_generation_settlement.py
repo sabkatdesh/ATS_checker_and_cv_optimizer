@@ -157,14 +157,14 @@ def test_renders_the_template_that_was_priced(client, ready):
 def test_a_lost_status_write_on_success_refunds(client, ready):
     """The CV never reached the user, so the run counts as failed."""
     ready.pipeline.result = _eligible()
-    real_update = ready.sessions.update
+    real_update = ready.sessions.update_if_status
 
-    def fail_success(user_id, session_id, **fields):
+    def fail_success(user_id, session_id, expected, **fields):
         if fields.get("status") == "succeeded":
             raise RuntimeError("write lost")
-        real_update(user_id, session_id, **fields)
+        return real_update(user_id, session_id, expected, **fields)
 
-    ready.sessions.update = fail_success
+    ready.sessions.update_if_status = fail_success
     tid = _start(client)
     assert ready.sessions.raw(tid)["status"] == "failed"
     assert _captured(ready, tid) == 0
@@ -172,7 +172,7 @@ def test_a_lost_status_write_on_success_refunds(client, ready):
 
 def test_a_failed_run_is_refunded_even_if_the_status_write_fails(client, ready):
     ready.pipeline.error = RuntimeError("boom")
-    ready.sessions.raise_on["update"] = RuntimeError("database down")
+    ready.sessions.raise_on["update_if_status"] = RuntimeError("database down")
 
     def like_a_thread(fn):  # a background thread's error never reaches the request
         with suppress(RuntimeError):

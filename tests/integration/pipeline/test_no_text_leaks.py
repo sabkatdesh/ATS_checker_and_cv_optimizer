@@ -83,6 +83,7 @@ def test_full_run_leaks_no_text(caplog: pytest.LogCaptureFixture) -> None:
             cover_letter_length=None,
         )
         assert legacy_status_of(c.sessions, USER_A, TID) == "awaiting_hitl"
+        c.sessions.transition(USER_A, TID, "awaiting_input", "questions", "running")  # the reply
         resume_after_answers(c, user_id=USER_A, thread_id=TID, reply=f"Two years {ANS_SENTINEL}")
     assert legacy_status_of(c.sessions, USER_A, TID) == "complete"
     assert any(e["event"] == "pipeline.llm_call" for e in logs)

@@ -45,7 +45,14 @@ def finalize_session(
        tailored CV and pipeline summary, deletes the thread's checkpoints, then settles the
        reservation; a paid cover letter that was not delivered is not charged. An ineligible
        run, or one that leaves no stored CV PDF, ends here too.
+
+    Does nothing for a session that is no longer running (cancelled or failed meanwhile), and
+    settles only after winning the status write.
     """
+    session = c.sessions.get(user_id, thread_id)
+    if session is None or session.status != "running":
+        logger.info("Not finalizing %s: the session is no longer running", thread_id)
+        return
     ats_score = ats_score_of(result.get("ats"))
     eligibility = result.get("eligibility")
     eligibility_score = eligibility.score if eligibility is not None else None
@@ -54,7 +61,7 @@ def finalize_session(
 
     # Check if eligible — only generate PDF if eligible
     if not result.get("eligible"):
-        finish_session(
+        if finish_session(
             c,
             user_id,
             thread_id,
@@ -62,14 +69,13 @@ def finalize_session(
             awaiting_kind=None,
             jd_domain=domain,
             score_breakdown=scores,
-        )
-        settle_session(c, user_id, thread_id, "ineligible", "analysed")
+        ):
+            settle_session(c, user_id, thread_id, "ineligible", "analysed")
         return
 
     profile = profile or {}
-    session = c.sessions.get(user_id, thread_id)
     # The template priced at start, not the profile's current preference.
-    template_id = (session.template_id if session else None) or "classic"
+    template_id = session.template_id or "classic"
     render_id = None
     cv_delivered = False
     structured_cv = result.get("tailored_cv")
@@ -107,7 +113,7 @@ def finalize_session(
             logger.exception("[PDF] Generation failed for %s", thread_id)
 
     if not cv_delivered:  # no CV to hand over: the run failed and costs nothing
-        finish_session(
+        if finish_session(
             c,
             user_id,
             thread_id,
@@ -116,8 +122,8 @@ def finalize_session(
             jd_domain=domain,
             score_breakdown=scores,
             tailored_cv=tailored,
-        )
-        settle_session(c, user_id, thread_id, "failed", "rewrite_started")
+        ):
+            settle_session(c, user_id, thread_id, "failed", "rewrite_started")
         return
 
     # ── Cover letter PDF (optional) ─────────────────────────────────────────────
@@ -147,7 +153,7 @@ def finalize_session(
         except Exception:
             logger.exception("Cover letter PDF generation failed for %s", thread_id)
 
-    finish_session(
+    succeeded = finish_session(
         c,
         user_id,
         thread_id,
@@ -161,7 +167,9 @@ def finalize_session(
         cover_letter_text=cover_letter_text,
         tailored_cv=tailored,
     )
-    letter_paid = bool(session and session.options.get("cover_letter"))
+    if not succeeded:
+        return
+    letter_paid = bool(session.options.get("cover_letter"))
     settle_session(
         c,
         user_id,

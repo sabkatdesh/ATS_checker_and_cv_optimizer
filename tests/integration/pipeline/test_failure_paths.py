@@ -78,6 +78,7 @@ def test_failure_after_answers_is_also_an_error_session():
     c = _container(script)
     _start(c)
     assert legacy_status_of(c.sessions, USER_A, TID) == "awaiting_hitl"
+    c.sessions.transition(USER_A, TID, "awaiting_input", "questions", "running")  # the reply
     resume_after_answers(c, user_id=USER_A, thread_id=TID, reply="my private answer")
     assert legacy_status_of(c.sessions, USER_A, TID) == "error"
     assert FakePdfRenderer.calls == []

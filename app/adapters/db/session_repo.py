@@ -159,9 +159,19 @@ class PgSessionRepo:
         return [r["id"] for r in rows]
 
     def update(self, user_id: str, session_id: str, **fields: Any) -> None:
+        self._write(user_id, session_id, None, fields)
+
+    def update_if_status(
+        self, user_id: str, session_id: str, expected_status: str, /, **fields: Any
+    ) -> bool:
+        return self._write(user_id, session_id, expected_status, fields)
+
+    def _write(
+        self, user_id: str, session_id: str, expected_status: str | None, fields: JsonDict
+    ) -> bool:
         check_update_columns(fields)
         if not fields or not is_uuid(session_id):
-            return
+            return False
         # Column names come only from the allow-list above, never from input.
         assignments = ", ".join(f"{col} = %({col})s" for col in fields)
         sql = (
@@ -173,8 +183,12 @@ class PgSessionRepo:
             for col, v in fields.items()
         }
         params.update(user_id=user_id, session_id=session_id)
+        if expected_status is not None:
+            sql += " and status = %(expected_status)s"
+            params["expected_status"] = expected_status
         with map_db_errors(), self._pool.connection() as conn:
-            conn.execute(sql, params)
+            cur = conn.execute(sql, params)
+        return bool(cur.rowcount == 1)
 
     def transition(
         self,

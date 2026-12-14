@@ -48,6 +48,7 @@ from app.ports.repositories import (
     TemplateRepo,
 )
 from app.ports.usage import UsageSink
+from app.services.active_runs import ActiveRuns
 
 
 def _default_storage(settings: AppSettings, supabase: Callable[[], SupabaseClient]) -> BlobStorage:
@@ -135,6 +136,7 @@ class Container(CreditsWiring):
         self._init_credits(credits, credit_ops, idempotency, generation_start)
         self._guards = guards
         self._checkpointer = checkpointer
+        self.active_runs = ActiveRuns()
         self._llm = llm
         self._embeddings = embeddings
         self.prompts = PromptLibrary()

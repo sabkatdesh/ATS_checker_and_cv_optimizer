@@ -53,3 +53,22 @@ def test_memory_transition_matches_once_and_accepts_upper_case_ids():
     assert (repo.raw(SID)["status"], repo.raw(SID)["awaiting_kind"]) == ("running", None)
     assert repo.get(UID, SID.upper()) is not None
     assert repo.transition("someone-else", SID, "running", None, "failed") is False
+
+
+def test_update_if_status_is_a_guarded_update():
+    pool = RecordingPool(rowcount=1)
+    repo = PgSessionRepo(pool)
+    assert repo.update_if_status(UID, SID, "running", status="failed") is True
+    sql, params = pool.log[0]
+    assert_user_scoped(sql)
+    assert sql.endswith("and status = %(expected_status)s")
+    assert (params["expected_status"], params["status"]) == ("running", "failed")
+
+
+def test_update_if_status_loser_and_malformed_id_are_false():
+    assert not PgSessionRepo(RecordingPool(rowcount=0)).update_if_status(
+        UID, SID, "running", status="failed"
+    )
+    pool = RecordingPool()
+    assert not PgSessionRepo(pool).update_if_status(UID, "nope", "running", status="failed")
+    assert pool.log == []
