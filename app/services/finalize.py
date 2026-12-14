@@ -1,12 +1,15 @@
 import hashlib
 import logging
 
+from pydantic import BaseModel
+
 from app.adapters.db.errors import DbConflict
 from app.container import Container
 from app.pipeline.summary import ats_score_of
 from app.ports.blob_storage import RENDERS_BUCKET, render_path
 from app.ports.pipeline import JsonDict
 from app.ports.repositories import COVER_LETTER_RENDER
+from app.services.settlement import settle_session
 from app.services.terminal import finish_session
 
 logger = logging.getLogger(__name__)
@@ -39,7 +42,8 @@ def finalize_session(
     2. Optionally generates cover letter PDF (WeasyPrint via CoverLetterService)
     3. Uploads both PDFs to the private renders bucket and records renders rows
     4. Marks the session succeeded (current_render_id points at the CV render), stores the
-       pipeline summary, then deletes the thread's checkpoints
+       tailored CV and pipeline summary, deletes the thread's checkpoints, then settles the
+       reservation. An ineligible run or a CV that cannot be rendered ends here too.
     """
     ats_score = ats_score_of(result.get("ats"))
     eligibility = result.get("eligibility")
@@ -58,10 +62,13 @@ def finalize_session(
             jd_domain=domain,
             score_breakdown=scores,
         )
+        settle_session(c, user_id, thread_id, "ineligible", "analysed")
         return
 
     profile = profile or {}
-    template_id = profile.get("preferred_template", "classic")
+    session = c.sessions.get(user_id, thread_id)
+    # The template priced at start, not the profile's current preference.
+    template_id = (session.template_id if session else None) or "classic"
     render_id = None
     structured_cv = result.get("tailored_cv")
     if not structured_cv:
@@ -70,7 +77,14 @@ def finalize_session(
             thread_id,
             list(result.keys()),
         )
+    # Stored so another template can re-render this CV.
+    tailored = (
+        structured_cv.model_dump(mode="json")
+        if isinstance(structured_cv, BaseModel)
+        else structured_cv
+    )
     if structured_cv:
+        pdf_bytes = None
         try:
             logger.info(
                 "[PDF] Generating for %s, template=%s, domain=%s", thread_id, template_id, domain
@@ -82,12 +96,28 @@ def finalize_session(
                 bangla=bool(profile.get("bangla_mode", False)),
                 domain=domain,
             )
+        except Exception:
+            logger.exception("[PDF] Generation failed for %s", thread_id)
+        if pdf_bytes is None:  # no CV to hand over: the run failed and costs nothing
+            finish_session(
+                c,
+                user_id,
+                thread_id,
+                status="failed",
+                awaiting_kind=None,
+                jd_domain=domain,
+                score_breakdown=scores,
+                tailored_cv=tailored,
+            )
+            settle_session(c, user_id, thread_id, "failed", "rewrite_started")
+            return
+        try:
             render_id = _store_pdf(c, user_id, thread_id, "cv", pdf_bytes, template_id)
             logger.info("[PDF] Uploaded successfully for %s", thread_id)
         except DbConflict:
             logger.warning("[PDF] Render row conflict for %s; no PDF link recorded", thread_id)
         except Exception:
-            logger.exception("[PDF] Generation failed for %s", thread_id)
+            logger.exception("[PDF] Upload failed for %s", thread_id)
 
     # ── Cover letter PDF (optional) ─────────────────────────────────────────────
     cover_letter_text = None
@@ -125,4 +155,6 @@ def finalize_session(
         score_breakdown=scores,
         current_render_id=render_id,
         cover_letter_text=cover_letter_text,
+        tailored_cv=tailored,
     )
+    settle_session(c, user_id, thread_id, "succeeded", "rewrite_started")

@@ -33,6 +33,7 @@ def ready(backend):
         {"id": "retired", "tier": "premium", "is_active": False},
     ]
     fund(backend, USER_A, 100)
+    backend.pipeline.next_nodes = ["await_answers"]  # a paused run keeps its hold
     return backend
 
 

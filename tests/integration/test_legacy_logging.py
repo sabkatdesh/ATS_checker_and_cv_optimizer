@@ -12,7 +12,7 @@ JD = (
 ) * 3
 
 
-def test_pdf_failure_logs_traceback_and_session_completes(client, backend, caplog):  # noqa: F811
+def test_pdf_failure_logs_traceback_and_fails_the_session(client, backend, caplog):  # noqa: F811
     from types import SimpleNamespace
 
     from app.domain.ats.schemas import AtsMatch
@@ -34,6 +34,6 @@ def test_pdf_failure_logs_traceback_and_session_completes(client, backend, caplo
     with caplog.at_level(logging.ERROR):
         r = client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
     row = backend.sessions.raw(r.json()["thread_id"])
-    assert row["status"] == "succeeded"
-    assert row["current_render_id"] is None
+    assert row["status"] == "failed"
+    assert row.get("current_render_id") is None
     assert any(rec.exc_info for rec in caplog.records if rec.levelno >= logging.ERROR)

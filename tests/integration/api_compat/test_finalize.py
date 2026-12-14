@@ -64,7 +64,7 @@ def test_ineligible(client, backend):
     assert backend.storage.objects == {}
     assert backend.renders.rows == {}
     assert FakePdfRenderer.calls == []
-    assert _ledger_kinds(backend) == ["adjustment", "reserve"]  # nothing settles yet
+    assert _ledger_kinds(backend) == ["adjustment", "reserve", "capture", "release"]
 
 
 def test_complete_cv_only(client, backend):
@@ -88,7 +88,7 @@ def test_complete_cv_only(client, backend):
             },
         )
     ]
-    assert _ledger_kinds(backend) == ["adjustment", "reserve"]  # nothing settles yet
+    assert _ledger_kinds(backend) == ["adjustment", "reserve", "capture"]
 
 
 def test_complete_records_a_render_row_keyed_by_content_hash(client, backend):
@@ -105,6 +105,7 @@ def test_complete_records_a_render_row_keyed_by_content_hash(client, backend):
 
 
 def test_complete_uses_profile_template(client, backend):
+    backend.templates.rows.append({"id": "modern", "tier": "standard", "is_active": True})
     _run(
         client,
         backend,
@@ -142,10 +143,10 @@ def test_complete_with_cover_letter(client, backend):
     assert markers == ["classic", "cover_letter"]
 
 
-def test_pdf_failure_still_completes(client, backend):
+def test_pdf_render_failure_fails_the_session(client, backend):
     FakePdfRenderer.raise_on_render = RuntimeError("render failed")
     _, row = _run(client, backend, _eligible())
-    assert row["status"] == "complete"
+    assert row["status"] == "error"
     assert row["pdf_url"] is None
 
 
