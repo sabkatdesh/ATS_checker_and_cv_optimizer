@@ -2,6 +2,7 @@ import pytest
 
 from app.adapters.db.credit_ops_repo import PgCreditOpsRepo
 from app.adapters.db.credit_repo import PgCreditRepo
+from app.adapters.db.idempotency_repo import PgIdempotencyStore
 from app.config.settings import AppSettings, ConfigError
 from app.container import Container
 from tests.fakes.backend import FakeBackend
@@ -38,3 +39,11 @@ def test_bad_price_list_is_a_config_error(tmp_path):
     container = Container(_settings(pricing={"file": tmp_path / "missing.yaml"}))
     with pytest.raises(ConfigError):
         container.validate_pricing_config()
+
+
+def test_idempotency_store_defaults_to_postgres_and_can_be_overridden():
+    container = Container(_settings(), pool=RecordingPool())
+    assert isinstance(container.idempotency, PgIdempotencyStore)
+    assert container.idempotency is container.idempotency
+    backend = FakeBackend()
+    assert Container(_settings(), **backend.repos()).idempotency is backend.idempotency

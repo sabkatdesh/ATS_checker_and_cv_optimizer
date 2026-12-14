@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 
 from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
+from app.api.idempotency import run_idempotent
 from app.api.schemas.sessions import HITLReplyRequest, StartSessionRequest
 from app.container import Container
 from app.domain.common import uuid7
@@ -115,6 +116,7 @@ def hitl_reply(
     thread_id: str,
     body: HITLReplyRequest,
     authorization: str = Header(None),
+    idempotency_key: str | None = Header(None),
     c: Container = Depends(get_container),
 ):
     """
@@ -122,6 +124,20 @@ def hitl_reply(
     Resumes the pipeline from where it paused.
     """
     user_id = require_user_id(c, authorization)
+    return run_idempotent(
+        c,
+        user_id,
+        idempotency_key,
+        "POST /sessions/{id}/reply",
+        {"thread_id": thread_id, "body": body.model_dump(mode="json")},
+        partial(_resume_with_answers, c, user_id, thread_id, body),
+        required=False,
+    )
+
+
+def _resume_with_answers(
+    c: Container, user_id: str, thread_id: str, body: HITLReplyRequest
+) -> tuple[int, dict[str, Any]]:
     session = require_session(c, user_id, thread_id)
 
     not_waiting = HTTPException(status_code=400, detail="Session is not waiting for your input")
@@ -143,7 +159,7 @@ def hitl_reply(
         )
     )
 
-    return {"status": "resumed", "message": "Pipeline resumed. Keep polling /status"}
+    return 200, {"status": "resumed", "message": "Pipeline resumed. Keep polling /status"}
 
 
 @router.get("/sessions/{thread_id}/status")

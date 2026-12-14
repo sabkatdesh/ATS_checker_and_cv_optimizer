@@ -2,14 +2,17 @@
 
 import re
 from datetime import datetime
+from functools import partial
 
 from fastapi import APIRouter, Depends, Header, Request
 
 from app.api.deps import get_container, require_user, require_user_id
 from app.api.errors import AppError
+from app.api.idempotency import run_idempotent
 from app.config.settings import ConfigError
 from app.container import Container
 from app.domain.credits.bonus import load_disposable_domains
+from app.ports.auth import VerifiedUser
 from app.ports.repositories import BonusUnavailable, JsonDict
 from app.services.signup_bonus import BonusDeps, claim_signup_bonus
 
@@ -85,10 +88,25 @@ def claim_bonus(
     request: Request,
     authorization: str = Header(None),
     x_device_id: str | None = Header(None),
+    idempotency_key: str | None = Header(None),
     c: Container = Depends(get_container),
 ):
     """One-time signup bonus; repeat calls are no-ops that report the current state."""
     user = require_user(c, authorization)
+    return run_idempotent(
+        c,
+        user.user_id,
+        idempotency_key,
+        "POST /billing/claim-signup-bonus",
+        {},
+        partial(_claim, c, user, request, x_device_id),
+        required=False,
+    )
+
+
+def _claim(
+    c: Container, user: VerifiedUser, request: Request, x_device_id: str | None
+) -> tuple[int, JsonDict]:
     deps = BonusDeps(c.profiles, c.credits, c.guards, c.settings.bonus, load_disposable_domains())
     api = c.settings.api
     ip = client_ip(request, api.trusted_proxy_hops, api.client_ip_header)
@@ -109,4 +127,4 @@ def claim_bonus(
         raise AppError(
             "EMAIL_NOT_VERIFIED", 403, "Email not verified", "Verify your email to claim credits."
         )
-    return {"status": outcome, "balance": balance}
+    return 200, {"status": outcome, "balance": balance}

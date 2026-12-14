@@ -1,13 +1,15 @@
-"""Credit wiring for Container: the credit repositories and the price list."""
+"""Credit wiring for Container: credit repositories, price list, idempotency store."""
 
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Any
 
 from app.adapters.db.credit_ops_repo import PgCreditOpsRepo
 from app.adapters.db.credit_repo import PgCreditRepo
+from app.adapters.db.idempotency_repo import PgIdempotencyStore
 from app.config.settings import AppSettings
 from app.domain.credits.pricing import PricingTable
 from app.ports.credits import CreditOpsRepo
+from app.ports.idempotency import IdempotencyStore
 from app.ports.repositories import CreditReadRepo
 
 if TYPE_CHECKING:
@@ -26,8 +28,12 @@ class CreditsWiring:
         def pool(self) -> "ConnectionPool": ...
 
     def _init_credits(
-        self, credits: CreditReadRepo | None, credit_ops: CreditOpsRepo | None
+        self,
+        credits: CreditReadRepo | None,
+        credit_ops: CreditOpsRepo | None,
+        idempotency: IdempotencyStore | None,
     ) -> None:
+        self._idempotency = idempotency
         self._credits = credits
         self._credit_ops = credit_ops
         self._pricing: PricingTable | None = None
@@ -45,6 +51,13 @@ class CreditsWiring:
             if self._credit_ops is None:
                 self._credit_ops = PgCreditOpsRepo(self.pool)
             return self._credit_ops
+
+    @property
+    def idempotency(self) -> IdempotencyStore:
+        with self._lock:
+            if self._idempotency is None:
+                self._idempotency = PgIdempotencyStore(self.pool)
+            return self._idempotency
 
     @property
     def pricing(self) -> PricingTable:

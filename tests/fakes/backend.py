@@ -3,6 +3,7 @@ from typing import Any
 
 from app.ports.auth import TokenVerifier
 from app.ports.credits import CreditOpsRepo
+from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
 from app.ports.pipeline import PipelineRunner
 from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
@@ -20,6 +21,7 @@ from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_pipeline import FakePipeline
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 from tests.fakes.memory_credit_ops import MemoryCreditOps
+from tests.fakes.memory_idempotency import MemoryIdempotencyStore
 from tests.fakes.memory_repos import (
     MemoryCreditRepo,
     MemoryGuardRepo,
@@ -44,6 +46,7 @@ _renders: RenderRepo = MemoryRenderRepo()
 _credits: CreditReadRepo = MemoryCreditRepo()
 _credit_ops: CreditOpsRepo = MemoryCreditOps(MemoryCreditRepo())
 _guards: GuardRepo = MemoryGuardRepo(MemoryProfileRepo(), MemoryCreditRepo())
+_idempotency: IdempotencyStore = MemoryIdempotencyStore()
 
 
 @dataclass
@@ -60,6 +63,7 @@ class FakeBackend:
     credits: MemoryCreditRepo = field(default_factory=MemoryCreditRepo)
     credit_ops: MemoryCreditOps = field(init=False)
     guards: MemoryGuardRepo = field(init=False)
+    idempotency: MemoryIdempotencyStore = field(default_factory=MemoryIdempotencyStore)
 
     def __post_init__(self) -> None:
         self.sessions = MemorySessionRepo(self.renders)
@@ -79,6 +83,7 @@ class FakeBackend:
             "credits": self.credits,
             "credit_ops": self.credit_ops,
             "guards": self.guards,
+            "idempotency": self.idempotency,
         }
 
 
