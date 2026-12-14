@@ -1,0 +1,6 @@
+version: 1
+tiers: {standard: 8, designed: 10, premium: 12}   # order = rank
+options: {cover_letter: 5, deep_tailoring: 3}
+max_price: 20
+profile_import: {price: 2, first_free: true}      # not charged until M6
+refunds: {analysis_fee: 2, after_rewrite_refund_ratio: 0.5}

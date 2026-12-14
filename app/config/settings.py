@@ -16,6 +16,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from pydantic_settings.exceptions import SettingsError
 
+from app.config.credit_settings import LimitSettings, PaymentsSettings, PricingSettings
 from app.config.db_settings import (
     AuthSettings,
     BonusSettings,
@@ -100,6 +101,9 @@ class AppSettings(BaseSettings):
         default_factory=BonusSettings, validation_alias=AliasChoices("bonus", "guards")
     )
     deletion: DeletionSettings = Field(default_factory=DeletionSettings)
+    pricing: PricingSettings = Field(default_factory=PricingSettings)
+    limits: LimitSettings = Field(default_factory=LimitSettings)
+    payments: PaymentsSettings = Field(default_factory=PaymentsSettings)
     sentry_dsn: SecretStr | None = None
     supabase_url_legacy: str | None = Field(default=None, validation_alias="SUPABASE_URL")
     supabase_secret_key: SecretStr | None = Field(
