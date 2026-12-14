@@ -1,3 +1,5 @@
+import { createIdempotentPoster } from './lib/idempotency.js'
+
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 function headers(token) {
@@ -16,17 +18,22 @@ async function request(method, path, token, body, extraHeaders) {
   return { data, status: res.status, ok: res.ok }
 }
 
+// Mutating calls that carry an Idempotency-Key; a network failure comes back as status 0.
+const post = createIdempotentPoster({
+  send: (path, token, body, headers) => request('POST', path, token, body, headers),
+})
+
 export const api = {
   getProfile: (token) => request('GET', '/profile', token),
   saveProfile: (token, body) => request('POST', '/profile', token, body),
   importCV: (token, cv_text) => request('POST', '/profile/import-cv', token, { cv_text }),
 
-  startSession: (token, body) => request('POST', '/sessions/start', token, body),
+  startSession: (token, body) => post('/sessions/start', token, body),
   getStatus: (token, threadId) => request('GET', `/sessions/${threadId}/status`, token),
   replyHitl: (token, threadId, user_qna) =>
-    request('POST', `/sessions/${threadId}/reply`, token, { user_qna }),
+    post(`/sessions/${threadId}/reply`, token, { user_qna }),
   submitCoverLetterOptions: (token, threadId, tone, length) =>
-    request('POST', `/sessions/${threadId}/cover-letter-options`, token, { tone, length }),
+    post(`/sessions/${threadId}/cover-letter-options`, token, { tone, length }),
   saveCoverLetter: (token, threadId, text) =>
     request('POST', `/sessions/${threadId}/cover-letter`, token, { text }),
   getSessions: (token) => request('GET', '/sessions', token),
@@ -38,6 +45,13 @@ export const api = {
 
   getBalance: (token) => request('GET', '/billing/balance', token),
   claimSignupBonus: (token, deviceId) =>
-    request('POST', '/billing/claim-signup-bonus', token, undefined, { 'X-Device-Id': deviceId }),
-  getBillingHistory: (token) => request('GET', '/billing/history', token),
+    post('/billing/claim-signup-bonus', token, undefined, { 'X-Device-Id': deviceId }),
+  // Without templateId the server picks the preferred template, as /sessions/start does.
+  getPriceQuote: (token, { templateId, coverLetter }) => {
+    const query = new URLSearchParams({ cover_letter: coverLetter })
+    if (templateId) query.set('template_id', templateId)
+    return request('GET', `/billing/price-quote?${query}`, token)
+  },
+  getLedger: (token, cursor) =>
+    request('GET', `/billing/ledger${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, token),
 }

@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createIdempotentPoster } from '../src/lib/idempotency.js'
+import { errorMessage } from '../src/lib/apiErrors.js'
+
+const OK = { ok: true, status: 202, data: {} }
+const IN_PROGRESS = {
+  ok: false,
+  status: 409,
+  data: { code: 'IDEMPOTENCY_IN_PROGRESS', retry_after: 1 },
+}
+
+// A poster whose transport answers from `replies` (an Error is thrown) and records the keys.
+function poster(replies) {
+  const keys = []
+  let n = 0
+  const post = createIdempotentPoster({
+    send: async (path, token, body, headers) => {
+      keys.push(headers['Idempotency-Key'])
+      const next = replies.shift() ?? OK
+      if (next instanceof Error) throw next
+      return next
+    },
+    newKey: () => `key-${++n}`,
+    sleep: async () => {},
+  })
+  return { post, keys }
+}
+
+test('a retry after a network error reuses the key', async () => {
+  const { post, keys } = poster([new TypeError('offline')])
+  const failed = await post('/sessions/start', 't', { a: 1 })
+  assert.deepEqual(failed, { data: {}, status: 0, ok: false })
+  await post('/sessions/start', 't', { a: 1 })
+  assert.deepEqual(keys, ['key-1', 'key-1'])
+})
+
+test('a changed body gets a new key', async () => {
+  const { post, keys } = poster([new TypeError('offline')])
+  await post('/sessions/start', 't', { quoted_price: 8 })
+  await post('/sessions/start', 't', { quoted_price: 13 })
+  assert.deepEqual(keys, ['key-1', 'key-2'])
+})
+
+test('after a success the same body is a new submission', async () => {
+  const { post, keys } = poster([])
+  await post('/sessions/start', 't', { a: 1 })
+  await post('/sessions/start', 't', { a: 1 })
+  assert.deepEqual(keys, ['key-1', 'key-2'])
+})
+
+test('keys are tracked per path', async () => {
+  const { post, keys } = poster([new TypeError('offline'), new TypeError('offline')])
+  await post('/sessions/a/reply', 't', { user_qna: 'x' })
+  await post('/sessions/b/reply', 't', { user_qna: 'x' })
+  await post('/sessions/a/reply', 't', { user_qna: 'x' })
+  assert.deepEqual(keys, ['key-1', 'key-2', 'key-1'])
+})
+
+test('an in-progress answer is retried with the same key', async () => {
+  const { post, keys } = poster([IN_PROGRESS, IN_PROGRESS])
+  const res = await post('/sessions/start', 't', { a: 1 })
+  assert.equal(res.ok, true)
+  assert.deepEqual(keys, ['key-1', 'key-1', 'key-1'])
+})
+
+test('in-progress retries are bounded and the key is kept', async () => {
+  const { post, keys } = poster(Array(5).fill(IN_PROGRESS))
+  const res = await post('/sessions/start', 't', { a: 1 })
+  assert.equal(res.status, 409)
+  assert.equal(keys.length, 5)
+  await post('/sessions/start', 't', { a: 1 })
+  assert.equal(keys.at(-1), 'key-1')
+})
+
+const problem = (status, data) => errorMessage({ status, data }, 'fallback')
+
+test('credit problems have their own messages', () => {
+  assert.equal(
+    problem(402, { code: 'INSUFFICIENT_CREDITS', credits_required: 8, credits_available: 3 }),
+    'You need 8 credits, you have 3.',
+  )
+  assert.equal(
+    problem(409, { code: 'PRICE_CHANGED', price: 13 }),
+    'Price updated to 13 credits — confirm?',
+  )
+  assert.equal(
+    problem(429, { code: 'DAILY_LIMIT_REACHED', retry_after: 7201 }),
+    'Daily limit reached — try again in 3h.',
+  )
+  assert.equal(
+    problem(429, { code: 'DAILY_LIMIT_REACHED', retry_after: 90 }),
+    'Daily limit reached — try again in 2m.',
+  )
+})
+
+test('other responses use a string detail, else the fallback', () => {
+  assert.equal(problem(400, { detail: 'Too short' }), 'Too short')
+  assert.equal(problem(422, { detail: [{ msg: 'bad' }] }), 'fallback')
+  assert.equal(problem(502, {}), 'fallback')
+  assert.match(problem(0, {}), /Could not reach the server/)
+})

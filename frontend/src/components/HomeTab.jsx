@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Coins, Layers, Download, AlertCircle, CheckCircle, Loader2, HelpCircle, Mail, Sparkles } from 'lucide-react'
 import { api } from '../api.js'
+import { errorMessage } from '../lib/apiErrors.js'
 import TemplatePickerModal from './TemplatePickerModal.jsx'
 
 const BASE_INTERVAL = 3500
@@ -51,30 +52,57 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
   const [clTone, setClTone] = useState('formal')
   const [clLength, setClLength] = useState('standard')
   const [balance, setBalance] = useState(null)
-  const [costPerCv, setCostPerCv] = useState(0)
+  const [quote, setQuote] = useState(null) // { choice, price } or { choice, error }
+  const [quoteAttempt, setQuoteAttempt] = useState(0)
+  const [confirmChoice, setConfirmChoice] = useState(null) // choice whose price changed
+  const [offerCredits, setOfferCredits] = useState(false)
+  const [sending, setSending] = useState(false)
   const [threadId, setThreadId] = useState(null)
   const [sessionData, setSessionData] = useState(null)
   const [gapAnswers, setGapAnswers] = useState([])
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
   const [showTemplatePicker, setShowTemplatePicker] = useState(false)
-  const [template, setTemplate] = useState('classic')
+  // null until picked here: the server then uses the profile's preferred template.
+  const [pickedTemplate, setPickedTemplate] = useState(() => localStorage.getItem('cv_template'))
   const [accentColor, setAccentColor] = useState('#4361ee')
 
   const startTimeRef = useRef(null)
   const intervalRef = useRef(BASE_INTERVAL)
   const timerRef = useRef(null)
 
+  const template = pickedTemplate || 'classic'
+  // What the price depends on; a quote only counts for the choice it was asked for.
+  const choice = `${pickedTemplate || ''}|${coverLetter}`
+  const currentQuote = quote?.choice === choice ? quote : null
+  const price = currentQuote?.price ?? null
+  const needsConfirm = confirmChoice === choice
+
+  function loadBalance() {
+    api.getBalance(token)
+      .then(({ data, ok }) => { if (ok) setBalance(data.balance) })
+      .catch(() => {})
+  }
+
   useEffect(() => {
-    api.getBalance(token).then(({ data }) => {
-      setBalance(data.balance ?? 0)
-      setCostPerCv(data.cost_per_cv ?? 0)
-    })
-    const saved = localStorage.getItem('cv_template')
+    loadBalance()
     const savedColor = localStorage.getItem('cv_accent')
-    if (saved) setTemplate(saved)
     if (savedColor) setAccentColor(savedColor)
   }, [token])
+
+  useEffect(() => {
+    let stale = false
+    const failed = (res) => ({ choice, error: errorMessage(res, 'Could not load the price.') })
+    api.getPriceQuote(token, { templateId: pickedTemplate, coverLetter })
+      .then(res => { if (!stale) setQuote(res.ok ? { choice, price: res.data.price } : failed(res)) })
+      .catch(() => { if (!stale) setQuote(failed({ status: 0, data: {} })) })
+    return () => { stale = true }
+  }, [token, choice, quoteAttempt])
+
+  function clearProblem() {
+    setError('')
+    setOfferCredits(false)
+  }
 
   useEffect(() => {
     if (!threadId) { setPolling(false); return }
@@ -101,11 +129,13 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
 
   async function handleGenerate(e) {
     e.preventDefault()
+    if (price === null) return
     if (jd.trim().length < 50) {
       setError('Please paste a complete job description (at least 50 characters).')
       return
     }
-    setError('')
+    clearProblem()
+    setConfirmChoice(null)
     setStarting(true)
     setSessionData(null)
 
@@ -114,18 +144,45 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
       cover_letter: coverLetter,
       cover_letter_tone: coverLetter ? clTone : null,
       cover_letter_length: coverLetter ? clLength : null,
+      quoted_price: price,
     }
+    if (pickedTemplate) body.template_id = pickedTemplate
 
-    const { data, status } = await api.startSession(token, body)
+    const res = await api.startSession(token, body)
+    const { data, status, ok } = res
     setStarting(false)
 
-    if (status === 200) {
+    if (ok) {
+      if (data.balance != null) setBalance(data.balance)
+      // Leave the form at once, so it cannot be sent again before the first poll.
+      setSessionData({ status: 'running' })
       setThreadId(data.thread_id)
-    } else if (status === 400 && data.detail?.toLowerCase().includes('profile')) {
+      return
+    }
+    if (data.code === 'PRICE_CHANGED') {
+      setQuote({ choice, price: data.price })
+      setConfirmChoice(choice)
+      return
+    }
+    if (data.code === 'INSUFFICIENT_CREDITS') {
+      setBalance(data.credits_available)
+      setOfferCredits(true)
+    }
+    if (status === 400 && String(data.detail).toLowerCase().includes('profile')) {
       setError('Please complete your profile first before generating a CV.')
     } else {
-      setError(data.detail || 'Something went wrong. Please try again.')
+      setError(errorMessage(res, 'Something went wrong. Please try again.'))
     }
+  }
+
+  // A reply to a paused run: resume polling on success, else say why it failed.
+  async function resumeRun(send) {
+    clearProblem()
+    setSending(true)
+    const res = await send()
+    setSending(false)
+    if (res.ok) setSessionData(prev => ({ ...prev, status: 'running' }))
+    else setError(errorMessage(res, 'Could not send your answer. Please try again.'))
   }
 
   async function handleHitlSubmit(e) {
@@ -136,16 +193,13 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
       setError('Please answer all questions (at least 3 characters each).')
       return
     }
-    setError('')
     const qna = gaps.map((g, i) => `Q${i+1}: ${g}\nA${i+1}: ${gapAnswers[i] || ''}`).join('\n\n')
-    const { ok } = await api.replyHitl(token, threadId, qna)
-    if (ok) setSessionData(prev => ({ ...prev, status: 'running' }))
+    await resumeRun(() => api.replyHitl(token, threadId, qna))
   }
 
   async function handleClOptions(e) {
     e.preventDefault()
-    const { ok } = await api.submitCoverLetterOptions(token, threadId, clTone, clLength)
-    if (ok) setSessionData(prev => ({ ...prev, status: 'running' }))
+    await resumeRun(() => api.submitCoverLetterOptions(token, threadId, clTone, clLength))
   }
 
   function handleReset() {
@@ -154,11 +208,12 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
     setSessionData(null)
     setJd('')
     setGapAnswers([])
-    setError('')
+    clearProblem()
+    loadBalance() // the finished run settled its hold
   }
 
   function handleTemplateSelect(tmpl, color) {
-    setTemplate(tmpl)
+    setPickedTemplate(tmpl)
     setAccentColor(color)
     localStorage.setItem('cv_template', tmpl)
     localStorage.setItem('cv_accent', color)
@@ -286,7 +341,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
             </div>
           ))}
           <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn-primary" type="submit" disabled={sending}>
               <CheckCircle size={15} />
               Submit and continue
             </button>
@@ -305,6 +360,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
           <div className="hitl-header-title">Customize your cover letter</div>
           <div className="hitl-header-sub">Your CV is ready. Choose how the cover letter should read.</div>
         </div>
+        {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
         <form onSubmit={handleClOptions}>
           <div className="cl-options-grid">
             <div className="field" style={{ marginBottom: 0 }}>
@@ -323,7 +379,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
             </div>
           </div>
           <div style={{ marginTop: 18 }}>
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn-primary" type="submit" disabled={sending}>
               <Mail size={15} />
               Generate cover letter
             </button>
@@ -377,26 +433,56 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
       {error && (
         <div className="alert alert-error">
           <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-          {error}
+          <div>
+            {error}
+            {offerCredits && (
+              <div style={{ marginTop: 8 }}>
+                <button className="btn btn-secondary" type="button" disabled style={{ fontSize: 12.5 }}>
+                  Buy credits (coming soon)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {balance !== null && (
-        <div className="balance-bar">
-          <div className="balance-chip">
-            <Coins size={14} color="var(--warning)" />
-            Balance: <strong>{balance} coins</strong>
-          </div>
-          <div className="balance-sep" />
-          <div className="balance-chip">
-            Cost: <strong>{costPerCv} coins per CV</strong>
-          </div>
-          <button className="btn btn-secondary" style={{ fontSize: 12.5, padding: '6px 14px' }} onClick={() => setShowTemplatePicker(true)}>
-            <Layers size={13} />
-            {template.charAt(0).toUpperCase() + template.slice(1)}
-          </button>
+      {needsConfirm && price !== null && (
+        <div className="alert alert-warning" role="status">
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          {errorMessage({ status: 409, data: { code: 'PRICE_CHANGED', price } }, '')}
         </div>
       )}
+
+      {currentQuote?.error && (
+        <div className="alert alert-error">
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <div>
+            {currentQuote.error}{' '}
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => { setQuote(null); setQuoteAttempt(n => n + 1) }}
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="balance-bar">
+        <div className="balance-chip">
+          <Coins size={14} color="var(--warning)" />
+          Balance: <strong>{balance ?? '…'} credits</strong>
+        </div>
+        <div className="balance-sep" />
+        <div className="balance-chip">
+          Price: <strong>{price ?? '…'} credits</strong>
+        </div>
+        <button className="btn btn-secondary" style={{ fontSize: 12.5, padding: '6px 14px' }} disabled={starting} onClick={() => setShowTemplatePicker(true)}>
+          <Layers size={13} />
+          {template.charAt(0).toUpperCase() + template.slice(1)}
+        </button>
+      </div>
 
       <form onSubmit={handleGenerate}>
         <div className="field">
@@ -412,7 +498,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
 
         <div className="card" style={{ marginBottom: 18 }}>
           <label className="checkbox-label">
-            <input type="checkbox" checked={coverLetter} onChange={e => setCoverLetter(e.target.checked)} />
+            <input type="checkbox" checked={coverLetter} disabled={starting} onChange={e => setCoverLetter(e.target.checked)} />
             Also generate a tailored cover letter
           </label>
 
@@ -436,7 +522,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
           )}
         </div>
 
-        <button className="btn btn-primary btn-lg btn-full" disabled={starting} type="submit">
+        <button className="btn btn-primary btn-lg btn-full" disabled={starting || price === null} type="submit">
           {starting ? (
             <>
               <Loader2 size={16} style={{ animation: 'spin .7s linear infinite' }} />
@@ -445,7 +531,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
           ) : (
             <>
               <Sparkles size={16} />
-              Generate CV
+              {needsConfirm && price !== null ? `Confirm — generate for ${price} credits` : 'Generate CV'}
             </>
           )}
         </button>
