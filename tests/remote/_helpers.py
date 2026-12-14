@@ -168,10 +168,3 @@ def run_parallel[T](n: int, dsn: str, fn: Callable[[Conn, int], T]) -> list[T | 
 
     with ThreadPoolExecutor(max_workers=n) as pool:
         return list(pool.map(worker, range(n)))
-
-
-def raised(results: list[Any], code: str) -> int:
-    """How many results are a psycopg RaiseException carrying `code`."""
-    return sum(
-        1 for r in results if isinstance(r, psycopg.errors.RaiseException) and code in str(r)
-    )
