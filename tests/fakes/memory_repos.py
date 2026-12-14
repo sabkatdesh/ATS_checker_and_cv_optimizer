@@ -59,8 +59,9 @@ class MemoryCreditRepo:
     def __init__(self) -> None:
         self.balances: dict[str, tuple[int, int]] = {}
         self.ledger_rows: list[JsonDict] = []
-        self._by_key: dict[str, JsonDict] = {}
-        self._lock = threading.Lock()  # the SQL function serialises on the key; so does the fake
+        self.by_key: dict[str, JsonDict] = {}
+        # The SQL functions serialise on key and balance row; MemoryCreditOps shares this lock.
+        self.lock = threading.Lock()
 
     def balance(self, user_id: str) -> tuple[int, int]:
         return self.balances.get(user_id, (0, 0))
@@ -71,7 +72,7 @@ class MemoryCreditRepo:
         return mine[:limit]
 
     def grant(self, user_id: str, amount: int, kind: str, idem: str) -> int:
-        with self._lock:
+        with self.lock:
             return self._grant(user_id, amount, kind, idem)
 
     def _grant(self, user_id: str, amount: int, kind: str, idem: str) -> int:
@@ -81,27 +82,43 @@ class MemoryCreditRepo:
             raise ValueError("credits_grant rejected: INVALID_AMOUNT")
         if kind not in _GRANT_KINDS:
             raise ValueError("credits_grant rejected: INVALID_KIND")
-        old = self._by_key.get(idem)
+        old = self.by_key.get(idem)
         if old is not None:
             if (old["user_id"], old["kind"]) != (user_id, kind):
                 raise ValueError("credits_grant rejected: IDEMPOTENCY_MISMATCH")
             return self.balance(user_id)[0]
+        self.append(user_id, kind, idem, delta_balance=amount)
+        balance, held = self.balance(user_id)
+        self.balances[user_id] = (balance + amount, held)
+        return balance + amount
+
+    def append(
+        self,
+        user_id: str,
+        kind: str,
+        idem: str,
+        *,
+        delta_balance: int = 0,
+        delta_held: int = 0,
+        reservation_id: str | None = None,
+        session_id: str | None = None,
+        reason: str | None = None,
+    ) -> None:
+        """Add one ledger row; the caller holds the lock and has checked the key."""
         row: JsonDict = {
             "id": len(self.ledger_rows) + 1,
             "user_id": user_id,
             "kind": kind,
-            "delta_balance": amount,
-            "delta_held": 0,
-            "reason": None,
-            "session_id": None,
+            "delta_balance": delta_balance,
+            "delta_held": delta_held,
+            "reason": reason,
+            "reservation_id": reservation_id,
+            "session_id": session_id,
             "idempotency_key": idem,
             "created_at": datetime.now(UTC),
         }
         self.ledger_rows.append(row)
-        self._by_key[idem] = row
-        balance, held = self.balance(user_id)
-        self.balances[user_id] = (balance + amount, held)
-        return balance + amount
+        self.by_key[idem] = row
 
 
 LIFETIME_DAY = date(1970, 1, 1)

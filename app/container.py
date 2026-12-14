@@ -8,7 +8,6 @@ from psycopg_pool import ConnectionPool
 from app.adapters.auth.factory import build_token_verifier
 from app.adapters.background.thread_runner import ThreadRunner
 from app.adapters.db.checkpointer_select import select_checkpointer
-from app.adapters.db.credit_repo import PgCreditRepo
 from app.adapters.db.errors import DbUnavailable
 from app.adapters.db.guard_repo import PgGuardRepo
 from app.adapters.db.master_profile_repo import PgMasterProfileRepo
@@ -24,6 +23,7 @@ from app.adapters.storage.supabase_storage import SupabaseBlobStorage
 from app.adapters.usage.memory_sink import MemoryUsageSink
 from app.config.llm_routes import RouteTable
 from app.config.settings import AppSettings, ConfigError, load_settings
+from app.container_credits import CreditsWiring
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
 from app.pipeline.graph import build_state_graph
@@ -32,6 +32,7 @@ from app.pipeline.service import PipelineService
 from app.ports.auth import TokenVerifier
 from app.ports.background import BackgroundRunner
 from app.ports.blob_storage import BlobStorage
+from app.ports.credits import CreditOpsRepo
 from app.ports.embeddings import EmbeddingProvider
 from app.ports.llm import LLMGateway
 from app.ports.pipeline import PipelineRunner
@@ -88,7 +89,7 @@ def _default_runner(settings: AppSettings) -> BackgroundRunner:
     return ThreadRunner()
 
 
-class Container:
+class Container(CreditsWiring):
     def __init__(
         self,
         settings: AppSettings,
@@ -109,6 +110,7 @@ class Container:
         sessions: SessionRepo | None = None,
         renders: RenderRepo | None = None,
         credits: CreditReadRepo | None = None,
+        credit_ops: CreditOpsRepo | None = None,
         guards: GuardRepo | None = None,
         checkpointer: CheckpointerFactory | None = None,
     ) -> None:
@@ -127,7 +129,7 @@ class Container:
         self._templates = templates
         self._sessions = sessions
         self._renders = renders
-        self._credits = credits
+        self._init_credits(credits, credit_ops)
         self._guards = guards
         self._checkpointer = checkpointer
         self._llm = llm
@@ -200,13 +202,6 @@ class Container:
             if self._renders is None:
                 self._renders = PgRenderRepo(self.pool)
             return self._renders
-
-    @property
-    def credits(self) -> CreditReadRepo:
-        with self._lock:
-            if self._credits is None:
-                self._credits = PgCreditRepo(self.pool)
-            return self._credits
 
     @property
     def guards(self) -> GuardRepo:

@@ -44,7 +44,7 @@ def test_grant_sets_profile_and_counts_both_buckets():
     env = make()
     assert env.claim() == ("granted", 100)
     assert env.credits.ledger_rows[0]["kind"] == "signup_bonus"
-    assert list(env.credits._by_key) == [f"signup_bonus:{UID}"]
+    assert list(env.credits.by_key) == [f"signup_bonus:{UID}"]
     assert env.profiles.bonus_state(UID).granted_at is not None
     assert env.guards.counts[(guard_hash("ip", "1.2.3.4", PEPPER), DAY1)] == 1
     assert env.guards.counts[(guard_hash("device", "dev-1", PEPPER), LIFETIME)] == 1

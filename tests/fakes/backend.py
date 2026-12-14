@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.ports.auth import TokenVerifier
+from app.ports.credits import CreditOpsRepo
 from app.ports.llm import LLMGateway
 from app.ports.pipeline import PipelineRunner
 from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
@@ -18,6 +19,7 @@ from tests.fakes.fake_auth import TOKEN_A, FakeAuth
 from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_pipeline import FakePipeline
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_repos import (
     MemoryCreditRepo,
     MemoryGuardRepo,
@@ -40,6 +42,7 @@ _templates: TemplateRepo = MemoryTemplateRepo()
 _sessions: SessionRepo = MemorySessionRepo()
 _renders: RenderRepo = MemoryRenderRepo()
 _credits: CreditReadRepo = MemoryCreditRepo()
+_credit_ops: CreditOpsRepo = MemoryCreditOps(MemoryCreditRepo())
 _guards: GuardRepo = MemoryGuardRepo(MemoryProfileRepo(), MemoryCreditRepo())
 
 
@@ -55,11 +58,13 @@ class FakeBackend:
     renders: MemoryRenderRepo = field(default_factory=MemoryRenderRepo)
     sessions: MemorySessionRepo = field(init=False)
     credits: MemoryCreditRepo = field(default_factory=MemoryCreditRepo)
+    credit_ops: MemoryCreditOps = field(init=False)
     guards: MemoryGuardRepo = field(init=False)
 
     def __post_init__(self) -> None:
         self.sessions = MemorySessionRepo(self.renders)
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
+        self.credit_ops = MemoryCreditOps(self.credits)
 
     def repos(self) -> dict[str, Any]:
         """Container keyword overrides for every fake persistence port."""
@@ -72,6 +77,7 @@ class FakeBackend:
             "sessions": self.sessions,
             "renders": self.renders,
             "credits": self.credits,
+            "credit_ops": self.credit_ops,
             "guards": self.guards,
         }
 
