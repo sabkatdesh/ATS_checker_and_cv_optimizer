@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +22,14 @@ sys.path.insert(0, str(ROOT))
 
 import sentry_sdk  # noqa: E402
 import structlog  # noqa: E402
+from sentry_sdk.integrations.logging import ignore_logger  # noqa: E402
 
 PURGE_HOURS = 24
 MAX_IDS = 10  # of each kind, in the log line
+LOGGER = "check_ledger"
 VIOLATION = "credits.invariant_violation"
 
-_log = structlog.get_logger("credits")
+_log = structlog.get_logger(LOGGER)
 
 
 def _build() -> Any:
@@ -37,6 +40,8 @@ def _build() -> Any:
     container = build_container()
     configure_logging(container.settings.obs)
     init_sentry(container.settings)
+    # Sentry would turn each error log into a second event beside the explicit capture.
+    ignore_logger(LOGGER)
     return container
 
 
@@ -51,7 +56,7 @@ def check(audit: Any) -> int:
         VIOLATION,
         drift_count=len(drift),
         stuck_count=len(stuck),
-        user_ids=[d.user_id for d in drift[:MAX_IDS]],
+        drift=[asdict(d) for d in drift[:MAX_IDS]],
         reservation_ids=[h.reservation_id for h in stuck[:MAX_IDS]],
     )
     with sentry_sdk.new_scope() as scope:
