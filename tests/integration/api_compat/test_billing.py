@@ -10,13 +10,22 @@ def test_balance_is_available_credits(client, backend):
     backend.credits.balances[USER_A] = (7, 2)
     r = client.get("/billing/balance", headers=auth_header())
     assert r.status_code == 200
-    assert r.json() == {"balance": 5, "cost_per_cv": 0}
+    assert r.json() == {
+        "balance": 5,
+        "held": 2,
+        "total": 7,
+        "cost_per_cv": 8,
+        "buy_credits_live": False,
+    }
 
 
 def test_balance_without_a_row_is_zero(client):
     assert client.get("/billing/balance", headers=auth_header()).json() == {
         "balance": 0,
-        "cost_per_cv": 0,
+        "held": 0,
+        "total": 0,
+        "cost_per_cv": 8,
+        "buy_credits_live": False,
     }
 
 

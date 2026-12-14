@@ -5,7 +5,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from app.config.credit_settings import LimitSettings
-from app.domain.credits.day import day_window
+from app.domain.credits.day import DayWindow, day_window
 from app.domain.credits.errors import DailyLimitReached, UnknownTemplate
 from app.domain.credits.pricing import PriceQuote, PricingTable, quote
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, NewSession
@@ -78,15 +78,29 @@ class CreditsService:
 
     def start(self, new: NewSession) -> str:
         """Create the session and hold its price; returns the reservation id."""
-        window = day_window(self._clock(), ZoneInfo(self._limits.day_timezone))
-        capped = self._profiles.never_paid(new.user_id)
-        cap = self._limits.never_paid_daily_generations if capped else None
+        window, cap = self._today(), self._daily_cap(new.user_id)
         try:
             return self._generation_start.start(
                 new, new.price_credits, f"reserve:{new.session_id}", cap, window.start_utc
             )
         except DailyLimitReached as exc:
             raise DailyLimitReached(exc.limit, window.seconds_left) from None
+
+    def _today(self) -> DayWindow:
+        return day_window(self._clock(), ZoneInfo(self._limits.day_timezone))
+
+    def _daily_cap(self, user_id: str) -> int | None:
+        """Only accounts that have never paid are capped."""
+        capped = self._profiles.never_paid(user_id)
+        return self._limits.never_paid_daily_generations if capped else None
+
+    def daily_remaining(self, user_id: str) -> int | None:
+        """Starts left today; None when the account is not capped."""
+        cap = self._daily_cap(user_id)
+        if cap is None:
+            return None
+        used = self._generation_start.count_today(user_id, self._today().start_utc)
+        return max(0, cap - used)
 
     def release(self, reservation_id: str) -> None:
         """Return the whole hold of a run that never started."""
