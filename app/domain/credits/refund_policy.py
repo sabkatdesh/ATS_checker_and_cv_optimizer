@@ -45,7 +45,7 @@ def cancel_progress(node: str, when: When, rewrite_passes: int) -> Progress:
     if (
         node in _PAST_REWRITE
         or (node == "rewrite" and when != "before")
-        or (node == "ats_score" and rewrite_passes > 0)
+        or (node in ("ats_score", "rewrite") and rewrite_passes > 0)  # looped back
     ):
         return "rewrite_started"
     if (

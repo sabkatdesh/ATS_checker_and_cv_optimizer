@@ -85,5 +85,9 @@ def test_ats_score_after_a_rewrite_pass_counts_as_rewrite_started(when):
     assert cancel_progress("ats_score", when, 1) == "rewrite_started"
 
 
+def test_cancel_before_a_loop_back_rewrite_counts_as_rewrite_started():
+    assert cancel_progress("rewrite", "before", 1) == "rewrite_started"
+
+
 def test_unknown_node_is_not_analysed():
     assert cancel_progress("nope", "after", 0) == "not_analysed"
