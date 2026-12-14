@@ -5,6 +5,7 @@ from functools import partial
 
 import pytest
 
+from app.domain.common import uuid7
 from app.domain.credits.errors import InsufficientCredits
 from app.services.template_switch import SwitchResult, switch_template
 from tests.remote._credit_helpers import (
@@ -18,24 +19,24 @@ from tests.remote._credit_helpers import (
 from tests.remote._helpers import Conn, assert_invariant, grant, new_key
 
 SESSION_LOCK_SEED = 1
-DESIGNED, PREMIUM = "m5test-designed", "m5test-premium"
 
 
 @pytest.fixture
-def templates(backend_conn: Conn) -> Iterator[None]:
-    """Fixed ids and an upsert, so a crashed run's rows are reused and then removed."""
+def templates(backend_conn: Conn) -> Iterator[tuple[str, str]]:
+    """(designed_id, premium_id): active only for this test, with ids no other run shares."""
+    run = uuid7()
+    designed, premium = f"m5test-designed-{run}", f"m5test-premium-{run}"
     try:
-        for template_id, tier in ((DESIGNED, "designed"), (PREMIUM, "premium")):
+        for template_id, tier in ((designed, "designed"), (premium, "premium")):
             backend_conn.execute(
                 "insert into public.templates (id, name, tier, is_active) "
-                "values (%s, 'm5test', %s, true) "
-                "on conflict (id) do update set tier = excluded.tier, is_active = true",
+                "values (%s, 'm5test', %s, true)",
                 (template_id, tier),
             )
-        yield
+        yield designed, premium
     finally:
         backend_conn.execute(
-            "delete from public.templates where id = any(%s)", ([DESIGNED, PREMIUM],)
+            "delete from public.templates where id = any(%s)", ([designed, premium],)
         )
 
 
@@ -62,20 +63,20 @@ def _upgrades(conn: Conn, uid: str) -> list[tuple[int, str, str, str]]:
 def test_upgrade_charges_four_then_nothing(
     templates, user_a, backend_conn: Conn, backend_pool, remote_env
 ) -> None:
-    uid = user_a.id
+    uid, (designed, premium) = user_a.id, templates
     grant(backend_conn, uid, 20, new_key("m5-tier"))
     sid = _finished(backend_conn, uid)
     c = app_container(backend_pool, remote_env)
-    assert c.credits_service.priced_template(uid, PREMIUM, False, False)[1].total == 12
+    assert c.credits_service.priced_template(uid, premium, False, False)[1].total == 12
 
-    first = switch_template(c, uid, sid, PREMIUM)
-    assert first == SwitchResult(PREMIUM, "premium", 4, 16)
-    second = switch_template(c, uid, sid, DESIGNED)
-    assert second == SwitchResult(DESIGNED, "premium", 0, 16)
-    assert switch_template(c, uid, sid, PREMIUM).charged == 0
+    first = switch_template(c, uid, sid, premium)
+    assert first == SwitchResult(premium, "premium", 4, 16)
+    second = switch_template(c, uid, sid, designed)
+    assert second == SwitchResult(designed, "premium", 0, 16)
+    assert switch_template(c, uid, sid, premium).charged == 0
 
     row = session_row(backend_conn, sid)
-    assert row is not None and (row["paid_tier"], row["template_id"]) == ("premium", PREMIUM)
+    assert row is not None and (row["paid_tier"], row["template_id"]) == ("premium", premium)
     assert row["current_render_id"] is not None
     key = f"upgrade:{sid}:premium"
     assert _upgrades(backend_conn, uid) == [(-4, "standard->premium", sid, key)]

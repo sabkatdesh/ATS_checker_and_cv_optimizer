@@ -5,13 +5,16 @@ from collections.abc import Iterator
 
 import pytest
 
+from app.adapters.db import payment_repo
+from app.adapters.db.errors import DbInvalidData
 from app.adapters.db.payment_repo import PgPaymentRepo
 from app.adapters.db.profile_repo import PgProfileRepo
 from app.domain.common import uuid7
+from app.domain.credits.errors import CreditsRejected
 from app.services.payment_webhook import WebhookDeps, handle_webhook
 from tests.fakes.fake_payment_provider import SIGNATURE_HEADER, FakePaymentProvider, sign
 from tests.remote._credit_helpers import ledger_rows, run_together, wide_pool
-from tests.remote._helpers import Conn, assert_invariant, one, scalar
+from tests.remote._helpers import Conn, assert_invariant, grant, new_key, one, scalar
 
 PROVIDER = "fake"
 
@@ -92,6 +95,45 @@ def test_payment_grants_once(user_a, records: Records, backend_conn: Conn, backe
     assert _deliver(backend_pool, records.event_id(), intent) == "ignored"  # second event id
     assert len(_purchases(backend_conn, uid)) == 1
     assert assert_invariant(backend_conn, uid) == (50, 0)
+
+
+def _assert_unpaid(conn: Conn, pool, uid: str, intent: str, balance_held: tuple[int, int]) -> None:
+    assert _status(conn, intent) == "created"
+    assert PgProfileRepo(pool).never_paid(uid) is True
+    assert _purchases(conn, uid) == []
+    assert assert_invariant(conn, uid) == balance_held
+
+
+def test_fulfil_with_a_used_key_leaves_the_intent_unpaid(
+    user_a, records: Records, backend_conn: Conn, backend_pool
+) -> None:
+    uid, intent = user_a.id, records.intent(user_a.id)
+    key = new_key("m5-used-purchase-key")
+    grant(backend_conn, uid, 5, key, kind="adjustment")
+
+    with pytest.raises(CreditsRejected) as exc:
+        PgPaymentRepo(backend_pool).fulfil(intent, PROVIDER, key)
+
+    assert exc.value.code == "IDEMPOTENCY_MISMATCH"
+    _assert_unpaid(backend_conn, backend_pool, uid, intent, (5, 0))
+
+
+def test_fulfil_failing_after_the_grant_rolls_it_back(
+    user_a,
+    records: Records,
+    backend_conn: Conn,
+    backend_pool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uid, intent = user_a.id, records.intent(user_a.id)
+    # The last statement of the transaction fails, after the grant and the intent update.
+    broken = "select 1 / 0 from public.profiles where user_id = %(user_id)s"
+    monkeypatch.setattr(payment_repo, "_HAS_PAID", broken)
+
+    with pytest.raises(DbInvalidData):
+        PgPaymentRepo(backend_pool).fulfil(intent, PROVIDER, new_key("m5-rollback"))
+
+    _assert_unpaid(backend_conn, backend_pool, uid, intent, (0, 0))
 
 
 def test_redelivery_after_a_lost_mark_does_not_grant_again(

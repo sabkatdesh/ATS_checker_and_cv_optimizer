@@ -19,6 +19,8 @@ from tests.remote._credit_helpers import (
 from tests.remote._helpers import Conn, assert_invariant, grant, new_key, scalar
 
 ROUTE = "POST /sessions/start"
+# About 14 years: the purge is global, so it must reach only the row this test dates 2000.
+PURGE_HOURS = 24 * 365 * 14
 
 
 def test_begin_complete_replay_and_mismatch(user_a, backend_pool) -> None:
@@ -56,8 +58,12 @@ def test_purge_removes_only_old_keys(user_a, backend_conn: Conn, backend_pool) -
         "insert into public.idempotency_keys (user_id, key, created_at) values (%s, %s, %s)",
         (uid, old, datetime(2000, 1, 1, tzinfo=UTC)),
     )
-    # A horizon of about 14 years: the purge is global, and only the row dated 2000 is older.
-    assert store.purge_older_than(24 * 365 * 14) >= 1
+    others = (
+        "select count(*) from public.idempotency_keys "
+        "where created_at < now() - make_interval(hours => %s) and user_id <> %s"
+    )
+    assert scalar(backend_conn, others, (PURGE_HOURS, uid)) == 0, "the purge would hit others"
+    assert store.purge_older_than(PURGE_HOURS) == 1
     sql = "select array_agg(key) from public.idempotency_keys where user_id = %s"
     assert scalar(backend_conn, sql, (uid,)) == [fresh]
 

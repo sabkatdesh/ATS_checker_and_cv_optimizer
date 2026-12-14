@@ -84,4 +84,6 @@ def test_twenty_reserves_of_ten_against_a_hundred(
     assert all("INSUFFICIENT_CREDITS" in str(r) for r in lost)
     assert {r["id"] for r in reservations(backend_conn, uid)} == set(won)
     assert assert_invariant(backend_conn, uid) == (100, 100)
-    assert PgLedgerAuditRepo(backend_pool).balance_drift() == []
+    audit = PgLedgerAuditRepo(backend_pool)
+    ours = [d for d in audit.balance_drift() if d.user_id == uid]
+    assert ours == []

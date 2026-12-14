@@ -60,6 +60,7 @@ def test_pages_neither_skip_nor_repeat_tied_rows(user_a, backend_conn: Conn, bac
 def test_another_users_cursor_returns_only_own_rows(
     user_a, user_b, backend_conn: Conn, backend_pool
 ) -> None:
+    grant(backend_conn, user_b.id, 3, new_key("m5-theirs-old"))  # older than a's row
     grant(backend_conn, user_a.id, 5, new_key("m5-mine"))
     grant(backend_conn, user_b.id, 7, new_key("m5-theirs"))  # newer than a's row
     repo = PgCreditOpsRepo(backend_pool)
