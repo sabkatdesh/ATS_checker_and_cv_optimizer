@@ -34,6 +34,7 @@ export const api = {
     post(`/sessions/${threadId}/reply`, token, { user_qna }),
   submitCoverLetterOptions: (token, threadId, tone, length) =>
     post(`/sessions/${threadId}/cover-letter-options`, token, { tone, length }),
+  cancelSession: (token, threadId) => post(`/sessions/${threadId}/cancel`, token),
   saveCoverLetter: (token, threadId, text) =>
     request('POST', `/sessions/${threadId}/cover-letter`, token, { text }),
   getSessions: (token) => request('GET', '/sessions', token),

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Coins, Layers, Download, AlertCircle, CheckCircle, Loader2, HelpCircle, Mail, Sparkles } from 'lucide-react'
 import { api } from '../api.js'
 import { errorMessage } from '../lib/apiErrors.js'
+import { cancelNotice, cancelWarning } from '../lib/cancelText.js'
 import TemplatePickerModal from './TemplatePickerModal.jsx'
 
 const BASE_INTERVAL = 3500
@@ -57,6 +58,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
   const [confirmChoice, setConfirmChoice] = useState(null) // choice whose price changed
   const [offerCredits, setOfferCredits] = useState(false)
   const [sending, setSending] = useState(false)
+  const [notice, setNotice] = useState('') // outcome of the last cancel
   const [threadId, setThreadId] = useState(null)
   const [sessionData, setSessionData] = useState(null)
   const [gapAnswers, setGapAnswers] = useState([])
@@ -109,10 +111,11 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
     setPolling(true)
     startTimeRef.current = Date.now()
     intervalRef.current = BASE_INTERVAL
+    let stopped = false // a poll in flight at reset must not bring the old run back
 
     const poll = async () => {
       const { data, ok } = await api.getStatus(token, threadId)
-      if (!ok) return
+      if (stopped || !ok) return
       setSessionData(data)
       const terminal = ['complete', 'ineligible', 'error'].includes(data.status)
       if (terminal) { setPolling(false); clearTimeout(timerRef.current); return }
@@ -124,7 +127,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
     }
 
     poll()
-    return () => { clearTimeout(timerRef.current); setPolling(false) }
+    return () => { stopped = true; clearTimeout(timerRef.current); setPolling(false) }
   }, [threadId])
 
   async function handleGenerate(e) {
@@ -135,6 +138,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
       return
     }
     clearProblem()
+    setNotice('')
     setConfirmChoice(null)
     setStarting(true)
     setSessionData(null)
@@ -200,6 +204,24 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
   async function handleClOptions(e) {
     e.preventDefault()
     await resumeRun(() => api.submitCoverLetterOptions(token, threadId, clTone, clLength))
+  }
+
+  // Leave a paused run: only the API call releases its held credits.
+  async function handleCancel() {
+    if (!window.confirm(cancelWarning(sessionData.status))) return
+    clearProblem()
+    setSending(true)
+    const res = await api.cancelSession(token, threadId)
+    setSending(false)
+    if (res.ok) {
+      handleReset()
+      setNotice(cancelNotice(res.data))
+    } else if (res.data.code === 'JOB_NOT_CANCELLABLE') {
+      handleReset()
+      setNotice('That generation had already ended. Check your history.')
+    } else {
+      setError(errorMessage(res, 'Could not cancel. Please try again.'))
+    }
   }
 
   function handleReset() {
@@ -345,7 +367,7 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
               <CheckCircle size={15} />
               Submit and continue
             </button>
-            <button className="btn btn-ghost" type="button" onClick={handleReset}>Cancel</button>
+            <button className="btn btn-ghost" type="button" disabled={sending} onClick={handleCancel}>Cancel</button>
           </div>
         </form>
       </div>
@@ -378,10 +400,13 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
               </select>
             </div>
           </div>
-          <div style={{ marginTop: 18 }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
             <button className="btn btn-primary" type="submit" disabled={sending}>
               <Mail size={15} />
               Generate cover letter
+            </button>
+            <button className="btn btn-ghost" type="button" disabled={sending} onClick={handleCancel}>
+              Cancel
             </button>
           </div>
         </form>
