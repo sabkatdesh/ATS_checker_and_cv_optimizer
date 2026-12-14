@@ -27,8 +27,20 @@ class RecordingConnection:
         self.log.append((sql, params))
         return _Cursor(self._rows, self._rowcount)
 
+    @contextmanager
+    def transaction(self):
+        self.log.append(("begin", None))
+        try:
+            yield
+        except BaseException:
+            self.log.append(("rollback", None))
+            raise
+        self.log.append(("commit", None))
+
 
 class RecordingPool:
+    connection_class = RecordingConnection
+
     def __init__(self, rows: list[Any] | None = None, rowcount: int = 1) -> None:
         self.rows = rows or []
         self.rowcount = rowcount
@@ -39,7 +51,7 @@ class RecordingPool:
     def connection(self, timeout: float | None = None):
         if self.raise_on_connect is not None:
             raise self.raise_on_connect
-        yield RecordingConnection(self.rows, self.log, self.rowcount)
+        yield self.connection_class(self.rows, self.log, self.rowcount)
 
 
 _INSERT_COLUMNS = re.compile(r"insert into [\w.]+ \(([^)]*)\)", re.I)

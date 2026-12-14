@@ -16,7 +16,7 @@ from app.domain.cv.rewrite import RewrittenCV
 from app.main import create_app
 from app.pipeline.state import RunOptions
 from app.services.profile_import import import_profile
-from tests.fakes.backend import FakeBackend, auth_header
+from tests.fakes.backend import FakeBackend, auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 
@@ -55,9 +55,11 @@ def container() -> Container:
     FakePdfRenderer.raise_on_render = None
     FakeCoverLetterRenderer.calls.clear()
     FakeCoverLetterRenderer.raise_on_render = None
+    backend = FakeBackend()
+    fund(backend, USER_A)
     return Container(
         AppSettings(_env_file=None, env="test", llm={"default_provider": "fake"}),
-        **FakeBackend().repos(),
+        **backend.repos(),
         runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
@@ -117,8 +119,8 @@ def test_usage_records_cover_every_pipeline_step(container):
 def test_api_start_and_reply_offline(container):
     container.master_profiles.upsert_default(USER_A, _profile())
     client = TestClient(create_app(container), raise_server_exceptions=False)
-    r = client.post("/sessions/start", json={"job_description": JD}, headers=auth_header())
-    assert r.status_code == 200
+    r = client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
+    assert r.status_code == 202
     tid = r.json()["thread_id"]
     status = client.get(f"/sessions/{tid}/status", headers=auth_header()).json()
     assert status["status"] == "awaiting_hitl"

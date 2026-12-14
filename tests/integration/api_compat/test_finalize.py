@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from app.domain.ats.schemas import AtsMatch
 from app.pipeline.state import RunOptions
-from tests.fakes.backend import auth_header
+from tests.fakes.backend import auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 
@@ -25,11 +25,16 @@ def _run(client, backend, result, profile=None):
     }
     backend.pipeline.next_nodes = []
     backend.pipeline.result = result
-    r = client.post("/sessions/start", json={"job_description": JD}, headers=auth_header())
-    assert r.status_code == 200
+    fund(backend, USER_A)
+    r = client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
+    assert r.status_code == 202
     tid = r.json()["thread_id"]
     status = client.get(f"/sessions/{tid}/status", headers=auth_header()).json()
     return tid, status
+
+
+def _ledger_kinds(backend):
+    return [row["kind"] for row in backend.credits.ledger_rows]
 
 
 def _signed(tid, kind):
@@ -59,7 +64,7 @@ def test_ineligible(client, backend):
     assert backend.storage.objects == {}
     assert backend.renders.rows == {}
     assert FakePdfRenderer.calls == []
-    assert backend.credits.ledger_rows == []
+    assert _ledger_kinds(backend) == ["adjustment", "reserve"]  # nothing settles yet
 
 
 def test_complete_cv_only(client, backend):
@@ -83,7 +88,7 @@ def test_complete_cv_only(client, backend):
             },
         )
     ]
-    assert backend.credits.ledger_rows == []  # generation is free until M5
+    assert _ledger_kinds(backend) == ["adjustment", "reserve"]  # nothing settles yet
 
 
 def test_complete_records_a_render_row_keyed_by_content_hash(client, backend):

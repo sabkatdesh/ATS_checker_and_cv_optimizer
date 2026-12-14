@@ -165,6 +165,14 @@ def test_a_failed_store_write_keeps_the_key_and_returns_the_result(container, st
     assert isinstance(store.begin(USER_A, KEY, ROUTE, _stored_hash(store)), InProgress)
 
 
+@pytest.mark.parametrize("bad", [object(), float("nan")], ids=["type", "nan"])
+def test_an_unbuildable_response_releases_the_key(container, store, bad):
+    """Nothing that cannot be sent may be stored, and the key must not stay held."""
+    with pytest.raises((TypeError, ValueError)):
+        _run(container, lambda: (200, {"x": bad}))
+    assert store.rows == {}
+
+
 def test_a_failed_release_does_not_hide_the_handler_error(container, store):
     store.fail_release = True
     with pytest.raises(RuntimeError, match="boom"):

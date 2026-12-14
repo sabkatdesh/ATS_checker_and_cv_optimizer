@@ -22,6 +22,7 @@ _LIGHT = (
     "s.id::text as id, s.user_id::text as user_id, s.status, s.awaiting_kind, s.jd_text, "
     "s.jd_domain, s.template_id, s.options, s.score_before, s.score_after, s.score_breakdown, "
     "s.cover_letter_text, s.current_render_id::text as current_render_id, s.created_at, "
+    "s.paid_tier, s.price_credits, "
     "r.pdf_path as pdf_path, "
     "(select c.pdf_path from public.renders c where c.session_id = s.id "
     "and c.user_id = s.user_id and c.template_id = 'cover_letter' "
@@ -40,9 +41,9 @@ _LIST = (
 _IDS = "select s.id::text as id from public.cv_sessions s where s.user_id = %(user_id)s"
 _CREATE = (
     "insert into public.cv_sessions "
-    "(id, user_id, status, jd_text, source_cv, options, template_id) "
+    "(id, user_id, status, jd_text, source_cv, options, template_id, paid_tier, price_credits) "
     "values (%(session_id)s, %(user_id)s, 'running', %(jd_text)s, %(source_cv)s, "
-    "%(options)s, %(template_id)s)"
+    "%(options)s, %(template_id)s, %(paid_tier)s, %(price_credits)s)"
 )
 
 _TRANSITION = (
@@ -74,6 +75,38 @@ def _row(r: JsonDict) -> SessionRow:
         created_at=created if isinstance(created, datetime) else None,
         pdf_path=r.get("pdf_path"),
         cover_letter_pdf_path=r.get("cover_letter_pdf_path"),
+        paid_tier=r.get("paid_tier"),
+        price_credits=r.get("price_credits"),
+    )
+
+
+def insert_session(
+    conn: Any,
+    user_id: str,
+    session_id: str,
+    *,
+    jd_text: str,
+    source_cv: JsonDict,
+    options: JsonDict,
+    template_id: str,
+    paid_tier: str | None = None,
+    price_credits: int | None = None,
+) -> None:
+    """Insert a running session on the caller's connection (and so in its transaction)."""
+    if not is_uuid(session_id):
+        raise ValueError("session_id must be a canonical UUID")
+    conn.execute(
+        _CREATE,
+        {
+            "user_id": user_id,
+            "session_id": session_id,
+            "jd_text": jd_text,
+            "source_cv": Jsonb(source_cv),
+            "options": Jsonb(options),
+            "template_id": template_id,
+            "paid_tier": paid_tier,
+            "price_credits": price_credits,
+        },
     )
 
 
@@ -97,18 +130,16 @@ class PgSessionRepo:
         options: JsonDict,
         template_id: str,
     ) -> None:
-        if not is_uuid(session_id):
-            raise ValueError("session_id must be a canonical UUID")
-        params = {
-            "user_id": user_id,
-            "session_id": session_id,
-            "jd_text": jd_text,
-            "source_cv": Jsonb(source_cv),
-            "options": Jsonb(options),
-            "template_id": template_id,
-        }
         with map_db_errors(), self._pool.connection() as conn:
-            conn.execute(_CREATE, params)
+            insert_session(
+                conn,
+                user_id,
+                session_id,
+                jd_text=jd_text,
+                source_cv=source_cv,
+                options=options,
+                template_id=template_id,
+            )
 
     def get(self, user_id: str, session_id: str) -> SessionRow | None:
         if not is_uuid(session_id):

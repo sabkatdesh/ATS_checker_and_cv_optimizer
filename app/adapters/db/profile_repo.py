@@ -17,6 +17,7 @@ _BONUS_STATE = (
     "select email_verified_at, bonus_granted_at, bonus_review_at "
     "from public.profiles where user_id = %(user_id)s"
 )
+_NEVER_PAID = "select never_paid from public.profiles where user_id = %(user_id)s"
 _MARK_GRANTED = (
     "update public.profiles set bonus_granted_at = coalesce(bonus_granted_at, now()) "
     "where user_id = %(user_id)s"
@@ -48,6 +49,11 @@ class PgProfileRepo:
         if not row:
             return BonusState(None, None, None)
         return BonusState(row["email_verified_at"], row["bonus_granted_at"], row["bonus_review_at"])
+
+    def never_paid(self, user_id: str) -> bool:
+        with map_db_errors(), self._pool.connection() as conn:
+            row = conn.execute(_NEVER_PAID, {"user_id": user_id}).fetchone()
+        return bool(row["never_paid"]) if row else True
 
     def mark_bonus(self, user_id: str, *, granted: bool) -> None:
         sql = _MARK_GRANTED if granted else _MARK_REVIEW

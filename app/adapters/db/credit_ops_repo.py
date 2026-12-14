@@ -8,7 +8,7 @@ from app.adapters.db.errors import map_db_errors
 from app.ports.credits import ReservationRow
 from app.ports.repositories import JsonDict, is_uuid
 
-_RESERVE = (
+RESERVE_SQL = (
     "select public.credits_reserve(%(user_id)s, %(session_id)s, %(amount)s, %(idem)s)::text as id"
 )
 _SETTLE = "select public.credits_settle(%(reservation_id)s, %(capture)s, %(idem)s)"
@@ -37,7 +37,7 @@ class PgCreditOpsRepo:
     def reserve(self, user_id: str, session_id: str, amount: int, idem: str) -> str:
         params = {"user_id": user_id, "session_id": session_id, "amount": amount, "idem": idem}
         with map_credit_errors(required=amount), self._pool.connection() as conn:
-            row = conn.execute(_RESERVE, params).fetchone()
+            row = conn.execute(RESERVE_SQL, params).fetchone()
         return str(row["id"])
 
     def settle(self, reservation_id: str, capture: int, idem: str) -> None:

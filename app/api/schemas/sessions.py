@@ -11,6 +11,8 @@ class StartSessionRequest(BaseModel):
     cover_letter: bool = False
     cover_letter_tone: str | None = None  # "formal" | "conversational"
     cover_letter_length: str | None = None  # "short" | "standard"
+    template_id: str | None = None  # default: the profile's preferred template
+    quoted_price: int | None = None  # the price the client showed; refused if it differs
 
 
 class HITLReplyRequest(BaseModel):

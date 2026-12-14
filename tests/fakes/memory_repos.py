@@ -11,6 +11,10 @@ class MemoryProfileRepo:
     def __init__(self) -> None:
         self.prefs: dict[str, JsonDict] = {}
         self.bonus: dict[str, dict[str, datetime | None]] = {}
+        self.paid: set[str] = set()
+
+    def never_paid(self, user_id: str) -> bool:
+        return user_id not in self.paid
 
     def get_preferences(self, user_id: str) -> JsonDict:
         return dict(self.prefs.get(user_id, {}))
@@ -47,7 +51,10 @@ class MemoryTemplateRepo:
         self.rows: list[JsonDict] = []
 
     def list_active(self) -> list[JsonDict]:
-        return list(self.rows)
+        return [r for r in self.rows if r.get("is_active", True)]
+
+    def get_active(self, template_id: str) -> JsonDict | None:
+        return next((dict(r) for r in self.list_active() if r["id"] == template_id), None)
 
 
 _GRANT_KINDS = ("signup_bonus", "purchase", "adjustment", "refund_admin")

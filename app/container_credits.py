@@ -1,16 +1,25 @@
 """Credit wiring for Container: credit repositories, price list, idempotency store."""
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.adapters.db.credit_ops_repo import PgCreditOpsRepo
 from app.adapters.db.credit_repo import PgCreditRepo
+from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.adapters.db.idempotency_repo import PgIdempotencyStore
 from app.config.settings import AppSettings
 from app.domain.credits.pricing import PricingTable
-from app.ports.credits import CreditOpsRepo
+from app.ports.credits import CreditOpsRepo, GenerationStartRepo
 from app.ports.idempotency import IdempotencyStore
-from app.ports.repositories import CreditReadRepo
+from app.ports.repositories import (
+    CreditReadRepo,
+    MasterProfileRepo,
+    ProfileRepo,
+    TemplateRepo,
+)
+from app.services.credits import CreditsService
 
 if TYPE_CHECKING:
     from psycopg_pool import ConnectionPool
@@ -27,12 +36,24 @@ class CreditsWiring:
         @property
         def pool(self) -> "ConnectionPool": ...
 
+        @property
+        def templates(self) -> TemplateRepo: ...
+
+        @property
+        def profiles(self) -> ProfileRepo: ...
+
+        @property
+        def master_profiles(self) -> MasterProfileRepo: ...
+
     def _init_credits(
         self,
         credits: CreditReadRepo | None,
         credit_ops: CreditOpsRepo | None,
         idempotency: IdempotencyStore | None,
+        generation_start: GenerationStartRepo | None,
     ) -> None:
+        self.clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+        self._generation_start = generation_start
         self._idempotency = idempotency
         self._credits = credits
         self._credit_ops = credit_ops
@@ -51,6 +72,28 @@ class CreditsWiring:
             if self._credit_ops is None:
                 self._credit_ops = PgCreditOpsRepo(self.pool)
             return self._credit_ops
+
+    @property
+    def generation_start(self) -> GenerationStartRepo:
+        with self._lock:
+            if self._generation_start is None:
+                self._generation_start = PgGenerationStartRepo(self.pool)
+            return self._generation_start
+
+    @property
+    def credits_service(self) -> CreditsService:
+        """Stateless, so built per use from the shared repositories."""
+        return CreditsService(
+            pricing=self.pricing,
+            limits=self.settings.limits,
+            templates=self.templates,
+            profiles=self.profiles,
+            master_profiles=self.master_profiles,
+            credits=self.credits,
+            credit_ops=self.credit_ops,
+            generation_start=self.generation_start,
+            clock=self.clock,
+        )
 
     @property
     def idempotency(self) -> IdempotencyStore:

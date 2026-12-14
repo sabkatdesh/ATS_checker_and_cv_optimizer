@@ -26,6 +26,14 @@ class DailyLimitReached(Exception):
         self.retry_after_s = retry_after_s
 
 
+class UnknownTemplate(Exception):
+    """The requested template does not exist or is not active."""
+
+    def __init__(self, template_id: str) -> None:
+        super().__init__("unknown template")
+        self.template_id = template_id
+
+
 class UnknownTier(Exception):
     def __init__(self, tier: str) -> None:
         super().__init__(f"unknown pricing tier {tier!r}")

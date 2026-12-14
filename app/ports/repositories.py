@@ -24,6 +24,10 @@ class ProfileRepo(Protocol):
 
     def mark_bonus(self, user_id: str, *, granted: bool) -> None: ...
 
+    def never_paid(self, user_id: str) -> bool:
+        """True until the first purchase, and for a user with no profiles row."""
+        ...
+
 
 class MasterProfileRepo(Protocol):
     def get_default(self, user_id: str) -> JsonDict | None: ...
@@ -33,6 +37,10 @@ class MasterProfileRepo(Protocol):
 
 class TemplateRepo(Protocol):
     def list_active(self) -> list[JsonDict]: ...
+
+    def get_active(self, template_id: str) -> JsonDict | None:
+        """None for an unknown or inactive template."""
+        ...
 
 
 # cv_sessions columns that update() may write; anything else is a programming error.
@@ -52,6 +60,8 @@ SESSION_UPDATABLE = frozenset(
         "trust_report",
         "cover_letter_text",
         "current_render_id",
+        "paid_tier",
+        "price_credits",
     }
 )
 SESSION_JSON_COLUMNS = frozenset(
@@ -84,6 +94,8 @@ class SessionRow:
     created_at: datetime | None = None
     pdf_path: str | None = None
     cover_letter_pdf_path: str | None = None
+    paid_tier: str | None = None
+    price_credits: int | None = None
 
 
 class SessionRepo(Protocol):

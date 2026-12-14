@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from app.domain.parsing.input_validator import validate_jd
 from app.domain.questions.schemas import GapQuestion
 from app.pipeline.state import RunOptions
-from tests.fakes.backend import auth_header
+from tests.fakes.backend import fund, start_headers
 from tests.fakes.fake_auth import USER_A
 
 JD = (
@@ -16,7 +16,7 @@ JD = (
 
 def _start(client, **body):
     return client.post(
-        "/sessions/start", json={"job_description": JD, **body}, headers=auth_header()
+        "/sessions/start", json={"job_description": JD, **body}, headers=start_headers()
     )
 
 
@@ -30,6 +30,7 @@ COMPLETE = {
 
 def _ready(backend, profile=None):
     backend.master_profiles.upsert_default(USER_A, profile or dict(COMPLETE))
+    fund(backend, USER_A)
 
 
 def _row(backend, r):
@@ -41,7 +42,9 @@ def _creates(backend):
 
 
 def test_invalid_jd_400_before_profile_check(client):
-    r = client.post("/sessions/start", json={"job_description": "too short"}, headers=auth_header())
+    r = client.post(
+        "/sessions/start", json={"job_description": "too short"}, headers=start_headers()
+    )
     assert r.status_code == 400
     assert r.json() == {"detail": validate_jd("too short").user_message}
 
@@ -52,16 +55,10 @@ def test_no_profile_400(client):
     assert r.json() == {"detail": "Please complete your profile first before generating a CV"}
 
 
-def test_start_needs_no_credits_while_generation_is_free(client, backend):
-    _ready(backend)
-    assert backend.credits.balance(USER_A) == (0, 0)
-    assert _start(client).status_code == 200
-
-
 def test_start_response_shape(client, backend):
     _ready(backend)
     r = _start(client)
-    assert r.status_code == 200
+    assert r.status_code == 202
     body = r.json()
     assert uuid.UUID(body["thread_id"]).version == 7
     assert backend.sessions.get(USER_A, body["thread_id"]) is not None
@@ -111,7 +108,7 @@ def test_start_pipeline_error_sets_error(client, backend):
     _ready(backend)
     backend.pipeline.error = RuntimeError("boom")
     r = _start(client)
-    assert r.status_code == 200
+    assert r.status_code == 202
     assert _row(backend, r)["status"] == "failed"
 
 

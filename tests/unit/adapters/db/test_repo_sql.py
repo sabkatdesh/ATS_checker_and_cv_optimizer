@@ -115,3 +115,22 @@ def test_save_preferences_without_a_profile_row_is_a_conflict():
     pool = RecordingPool(rowcount=0)
     with pytest.raises(DbConflict):
         PgProfileRepo(pool).save_preferences(UID, {"accent_color": "#fff"})
+
+
+def test_get_active_template_filters_on_id_and_active():
+    pool = RecordingPool(rows=[{"id": "classic", "tier": "standard"}])
+    assert PgTemplateRepo(pool).get_active("classic") == {"id": "classic", "tier": "standard"}
+    sql, params = pool.log[0]
+    assert "is_active" in sql and "id = %(id)s" in sql
+    assert params == {"id": "classic"}
+    assert PgTemplateRepo(RecordingPool()).get_active("nope") is None
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [([{"never_paid": True}], True), ([{"never_paid": False}], False), ([], True)],
+)
+def test_never_paid_is_true_unless_the_row_says_otherwise(rows, expected):
+    pool = RecordingPool(rows=rows)
+    assert PgProfileRepo(pool).never_paid(UID) is expected
+    assert_user_scoped(pool.log[0][0])

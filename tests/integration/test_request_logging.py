@@ -7,7 +7,7 @@ import pytest
 
 from app.config.settings import ObsSettings
 from app.observability.logging import configure_logging
-from tests.fakes.backend import auth_header
+from tests.fakes.backend import auth_header, fund, start_headers
 from tests.integration.api_compat.conftest import backend, client  # noqa: F401
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -54,7 +54,8 @@ def test_sessions_start_logs_no_jd_text(client, backend, buf):  # noqa: F811
         "education": [{"degree": "BSc"}],
     }
     backend.pipeline.next_nodes = []
-    client.post("/sessions/start", json={"job_description": JD}, headers=auth_header())
+    fund(backend, USER_A)
+    client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
     words = JD.split()
     text = buf.getvalue()
     for i in range(0, len(words) - 6, 3):

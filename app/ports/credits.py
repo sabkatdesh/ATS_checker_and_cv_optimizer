@@ -15,6 +15,41 @@ class ReservationRow:
     status: str
 
 
+@dataclass(frozen=True)
+class NewSession:
+    """The cv_sessions row a priced start inserts."""
+
+    user_id: str
+    session_id: str
+    jd_text: str
+    source_cv: JsonDict
+    options: JsonDict
+    template_id: str
+    paid_tier: str
+    price_credits: int
+
+
+class GenerationStartRepo(Protocol):
+    def start(
+        self,
+        new: NewSession,
+        amount: int,
+        idem: str,
+        daily_cap: int | None,
+        day_start_utc: datetime,
+    ) -> str:
+        """Insert the session and reserve `amount` in one transaction; returns the
+        reservation id. With a `daily_cap`, concurrent starts of one user are serialised
+        and count_today() must be below it. Raises DailyLimitReached (retry_after_s is 0:
+        the caller owns the clock and the time zone) or the errors of
+        CreditOpsRepo.reserve; either way nothing is stored."""
+        ...
+
+    def count_today(self, user_id: str, day_start_utc: datetime) -> int:
+        """The user's sessions created since `day_start_utc`; failed ones do not count."""
+        ...
+
+
 class CreditOpsRepo(Protocol):
     """Rejections raise app.domain.credits.errors: InsufficientCredits, AlreadySettled or
     CreditsRejected."""

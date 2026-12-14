@@ -78,6 +78,8 @@ def run_idempotent(
         )
     try:
         status, body = handler()
+        # Rendered before storing: a body that cannot be sent is never kept.
+        response = JSONResponse(body, status_code=status)
     except BaseException:
         _release(c, user_id, key)
         raise
@@ -89,4 +91,4 @@ def run_idempotent(
         except Exception as exc:
             # The work is done: keep the key held, so a retry cannot run it a second time.
             _log.error("idempotency.complete_failed", error_type=type(exc).__name__)
-    return JSONResponse(body, status_code=status)
+    return response

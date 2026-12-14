@@ -1,8 +1,9 @@
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.ports.auth import TokenVerifier
-from app.ports.credits import CreditOpsRepo
+from app.ports.credits import CreditOpsRepo, GenerationStartRepo
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
 from app.ports.pipeline import PipelineRunner
@@ -21,6 +22,7 @@ from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_pipeline import FakePipeline
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 from tests.fakes.memory_credit_ops import MemoryCreditOps
+from tests.fakes.memory_generation_start import MemoryGenerationStart
 from tests.fakes.memory_idempotency import MemoryIdempotencyStore
 from tests.fakes.memory_repos import (
     MemoryCreditRepo,
@@ -47,6 +49,16 @@ _credits: CreditReadRepo = MemoryCreditRepo()
 _credit_ops: CreditOpsRepo = MemoryCreditOps(MemoryCreditRepo())
 _guards: GuardRepo = MemoryGuardRepo(MemoryProfileRepo(), MemoryCreditRepo())
 _idempotency: IdempotencyStore = MemoryIdempotencyStore()
+_generation_start: GenerationStartRepo = MemoryGenerationStart(
+    MemorySessionRepo(), MemoryCreditOps(MemoryCreditRepo())
+)
+
+
+def _seeded_templates() -> MemoryTemplateRepo:
+    """The default template, as the seed migration leaves it."""
+    repo = MemoryTemplateRepo()
+    repo.rows = [{"id": "classic", "tier": "standard", "is_active": True}]
+    return repo
 
 
 @dataclass
@@ -57,11 +69,12 @@ class FakeBackend:
     storage: FakeBlobStorage = field(default_factory=FakeBlobStorage)
     profiles: MemoryProfileRepo = field(default_factory=MemoryProfileRepo)
     master_profiles: MemoryMasterProfileRepo = field(default_factory=MemoryMasterProfileRepo)
-    templates: MemoryTemplateRepo = field(default_factory=MemoryTemplateRepo)
+    templates: MemoryTemplateRepo = field(default_factory=_seeded_templates)
     renders: MemoryRenderRepo = field(default_factory=MemoryRenderRepo)
     sessions: MemorySessionRepo = field(init=False)
     credits: MemoryCreditRepo = field(default_factory=MemoryCreditRepo)
     credit_ops: MemoryCreditOps = field(init=False)
+    generation_start: MemoryGenerationStart = field(init=False)
     guards: MemoryGuardRepo = field(init=False)
     idempotency: MemoryIdempotencyStore = field(default_factory=MemoryIdempotencyStore)
 
@@ -69,6 +82,7 @@ class FakeBackend:
         self.sessions = MemorySessionRepo(self.renders)
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
         self.credit_ops = MemoryCreditOps(self.credits)
+        self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops)
 
     def repos(self) -> dict[str, Any]:
         """Container keyword overrides for every fake persistence port."""
@@ -82,6 +96,7 @@ class FakeBackend:
             "renders": self.renders,
             "credits": self.credits,
             "credit_ops": self.credit_ops,
+            "generation_start": self.generation_start,
             "guards": self.guards,
             "idempotency": self.idempotency,
         }
@@ -89,6 +104,15 @@ class FakeBackend:
 
 def auth_header(token: str = TOKEN_A) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def start_headers(token: str = TOKEN_A) -> dict[str, str]:
+    """Auth plus a fresh Idempotency-Key, which /sessions/start requires."""
+    return {**auth_header(token), "Idempotency-Key": str(uuid.uuid4())}
+
+
+def fund(backend: FakeBackend, user_id: str, amount: int = 100) -> None:
+    backend.credits.grant(user_id, amount, "adjustment", f"seed:{uuid.uuid4()}")
 
 
 def backend_with_session(user_id: str, session_id: str, jd_text: str = "jd") -> FakeBackend:

@@ -1,6 +1,6 @@
 import logging
 
-from tests.fakes.backend import auth_header
+from tests.fakes.backend import fund, start_headers
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.integration.api_compat.conftest import backend, client  # noqa: F401
@@ -24,6 +24,7 @@ def test_pdf_failure_logs_traceback_and_session_completes(client, backend, caplo
         "education": [{"degree": "BSc"}],
     }
     backend.pipeline.next_nodes = []
+    fund(backend, USER_A)
     backend.pipeline.result = {
         "eligible": True,
         "ats": AtsMatch(applies=True, score=82),
@@ -31,7 +32,7 @@ def test_pdf_failure_logs_traceback_and_session_completes(client, backend, caplo
         "tailored_cv": {"full_name": "Test Person"},
     }
     with caplog.at_level(logging.ERROR):
-        r = client.post("/sessions/start", json={"job_description": JD}, headers=auth_header())
+        r = client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
     row = backend.sessions.raw(r.json()["thread_id"])
     assert row["status"] == "succeeded"
     assert row["current_render_id"] is None
