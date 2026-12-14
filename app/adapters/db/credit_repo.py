@@ -13,7 +13,7 @@ _LEDGER = (
     "created_at from public.credit_ledger where user_id = %(user_id)s "
     "order by created_at desc, id desc limit %(limit)s"
 )
-_GRANT = "select public.credits_grant(%(user_id)s, %(amount)s, %(kind)s, %(idem)s) as balance"
+GRANT_SQL = "select public.credits_grant(%(user_id)s, %(amount)s, %(kind)s, %(idem)s) as balance"
 
 
 class PgCreditRepo:
@@ -35,7 +35,7 @@ class PgCreditRepo:
         params = {"user_id": user_id, "amount": amount, "kind": kind, "idem": idem}
         try:
             with map_credit_errors(), self._pool.connection() as conn:
-                row = conn.execute(_GRANT, params).fetchone()
+                row = conn.execute(GRANT_SQL, params).fetchone()
         except CreditsRejected as exc:
             raise ValueError(f"credits_grant rejected: {exc.code}") from None
         return int(row["balance"]) if row else 0

@@ -23,7 +23,7 @@ from app.adapters.storage.supabase_storage import SupabaseBlobStorage
 from app.adapters.usage.memory_sink import MemoryUsageSink
 from app.config.llm_routes import RouteTable
 from app.config.settings import AppSettings, ConfigError, load_settings
-from app.container_credits import CreditsWiring
+from app.container_credits import CreditsWiring, PaymentPorts
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
 from app.pipeline.graph import build_state_graph
@@ -116,6 +116,7 @@ class Container(CreditsWiring):
         idempotency: IdempotencyStore | None = None,
         generation_start: GenerationStartRepo | None = None,
         tier_upgrades: TierUpgradeRepo | None = None,
+        payments: PaymentPorts | None = None,
         guards: GuardRepo | None = None,
         checkpointer: CheckpointerFactory | None = None,
     ) -> None:
@@ -134,7 +135,9 @@ class Container(CreditsWiring):
         self._templates = templates
         self._sessions = sessions
         self._renders = renders
-        self._init_credits(credits, credit_ops, idempotency, generation_start, tier_upgrades)
+        self._init_credits(
+            credits, credit_ops, idempotency, generation_start, tier_upgrades, payments
+        )
         self._guards = guards
         self._checkpointer = checkpointer
         self.active_runs = ActiveRuns()

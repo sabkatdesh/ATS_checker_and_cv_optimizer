@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -9,11 +10,14 @@ from app.adapters.db.credit_ops_repo import PgCreditOpsRepo
 from app.adapters.db.credit_repo import PgCreditRepo
 from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.adapters.db.idempotency_repo import PgIdempotencyStore
+from app.adapters.db.payment_repo import PgPaymentRepo
 from app.adapters.db.tier_upgrade_repo import PgTierUpgradeRepo
+from app.adapters.payments.registry import provider_for
 from app.config.settings import AppSettings
 from app.domain.credits.pricing import PricingTable
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
+from app.ports.payments import PaymentProvider, PaymentRepo
 from app.ports.repositories import (
     CreditReadRepo,
     MasterProfileRepo,
@@ -24,6 +28,14 @@ from app.services.credits import CreditsService
 
 if TYPE_CHECKING:
     from psycopg_pool import ConnectionPool
+
+
+@dataclass(frozen=True)
+class PaymentPorts:
+    """Overrides for the payment provider and records; None means the configured default."""
+
+    provider: PaymentProvider | None = None
+    repo: PaymentRepo | None = None
 
 
 class CreditsWiring:
@@ -53,7 +65,13 @@ class CreditsWiring:
         idempotency: IdempotencyStore | None,
         generation_start: GenerationStartRepo | None,
         tier_upgrades: TierUpgradeRepo | None,
+        payments: PaymentPorts | None,
     ) -> None:
+        ports = payments or PaymentPorts()
+        config = self.settings.payments
+        # Built now (no I/O), so an unknown PAYMENTS__PROVIDER fails at boot.
+        self.payment_provider = ports.provider or provider_for(config.provider, config)
+        self._payment_repo = ports.repo
         self.clock: Callable[[], datetime] = lambda: datetime.now(UTC)
         self._generation_start = generation_start
         self._tier_upgrades = tier_upgrades
@@ -89,6 +107,13 @@ class CreditsWiring:
             if self._tier_upgrades is None:
                 self._tier_upgrades = PgTierUpgradeRepo(self.pool)
             return self._tier_upgrades
+
+    @property
+    def payment_repo(self) -> PaymentRepo:
+        with self._lock:
+            if self._payment_repo is None:
+                self._payment_repo = PgPaymentRepo(self.pool)
+            return self._payment_repo
 
     @property
     def credits_service(self) -> CreditsService:

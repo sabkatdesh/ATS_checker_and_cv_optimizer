@@ -121,6 +121,19 @@ def price_quote(
     }
 
 
+@router.post("/billing/checkout")
+def checkout(authorization: str = Header(None), c: Container = Depends(get_container)):
+    """No credit packs or prices are defined yet, so there is nothing to make a payment
+    intent from: the route stays closed until a real provider brings them."""
+    require_user_id(c, authorization)
+    raise AppError(
+        "PAYMENTS_NOT_AVAILABLE",
+        503,
+        "Payments not available",
+        "Buying credits is not available yet.",
+    )
+
+
 _DEVICE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 

@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.container_credits import PaymentPorts
 from app.ports.auth import TokenVerifier
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
@@ -19,11 +20,13 @@ from app.ports.repositories import (
 )
 from tests.fakes.fake_auth import TOKEN_A, FakeAuth
 from tests.fakes.fake_blob_storage import FakeBlobStorage
+from tests.fakes.fake_payment_provider import FakePaymentProvider
 from tests.fakes.fake_pipeline import FakePipeline
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_generation_start import MemoryGenerationStart
 from tests.fakes.memory_idempotency import MemoryIdempotencyStore
+from tests.fakes.memory_payments import MemoryPaymentRepo
 from tests.fakes.memory_repos import (
     MemoryCreditRepo,
     MemoryGuardRepo,
@@ -82,6 +85,8 @@ class FakeBackend:
     tier_upgrades: MemoryTierUpgrade = field(init=False)
     guards: MemoryGuardRepo = field(init=False)
     idempotency: MemoryIdempotencyStore = field(default_factory=MemoryIdempotencyStore)
+    payment_provider: FakePaymentProvider = field(default_factory=FakePaymentProvider)
+    payment_repo: MemoryPaymentRepo = field(init=False)
 
     def __post_init__(self) -> None:
         self.sessions = MemorySessionRepo(self.renders)
@@ -89,6 +94,7 @@ class FakeBackend:
         self.credit_ops = MemoryCreditOps(self.credits)
         self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops)
         self.tier_upgrades = MemoryTierUpgrade(self.sessions, self.credit_ops)
+        self.payment_repo = MemoryPaymentRepo(self.credits, self.profiles)
 
     def repos(self) -> dict[str, Any]:
         """Container keyword overrides for every fake persistence port."""
@@ -106,6 +112,7 @@ class FakeBackend:
             "tier_upgrades": self.tier_upgrades,
             "guards": self.guards,
             "idempotency": self.idempotency,
+            "payments": PaymentPorts(self.payment_provider, self.payment_repo),
         }
 
 

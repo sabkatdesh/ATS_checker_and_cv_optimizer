@@ -30,3 +30,9 @@ class PaymentsSettings(BaseModel):
     buy_credits_live: bool = False
     provider: str = "null"
     webhook_secret: SecretStr | None = None
+
+    @field_validator("webhook_secret")
+    @classmethod
+    def _blank_is_unset(cls, v: SecretStr | None) -> SecretStr | None:
+        """An empty HMAC key would let anyone sign a webhook."""
+        return v if v is not None and v.get_secret_value().strip() else None

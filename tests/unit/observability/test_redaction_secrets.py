@@ -186,3 +186,9 @@ def test_sentry_strict_no_secret_anywhere():
     for leaked in ("hunter2pw", "SECRETVAL123", JWT, "a@b.co"):
         assert leaked not in out
     assert "Accept" in out
+
+
+def test_sentry_drops_webhook_signature_headers():
+    headers = {"X-Fake-Signature": "abc123", "Stripe-Signature": "def456", "Accept": "*/*"}
+    out = scrub_event({"request": {"headers": headers}}, {})
+    assert out["request"]["headers"] == {"Accept": "*/*"}

@@ -10,6 +10,11 @@ from app.observability.redaction import REDACTED, mask_text, redact_value
 _DROPPED_HEADERS = {"authorization", "cookie"}
 
 
+def _is_dropped(header: str) -> bool:
+    name = header.lower()
+    return name in _DROPPED_HEADERS or "signature" in name  # webhook signatures
+
+
 def scrub_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
     request = event.get("request")
     if isinstance(request, dict):
@@ -23,7 +28,7 @@ def scrub_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
         if isinstance(headers, dict):
             request["headers"] = redact_value(
                 "headers",
-                {k: v for k, v in headers.items() if k.lower() not in _DROPPED_HEADERS},
+                {k: v for k, v in headers.items() if not _is_dropped(k)},
             )
     for exc in (event.get("exception") or {}).get("values", []):
         exc["value"] = REDACTED
