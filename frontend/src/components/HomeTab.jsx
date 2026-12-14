@@ -471,6 +471,8 @@ export default function HomeTab({ token, setPolling, openCoverLetter }) {
         </div>
       )}
 
+      {notice && <div className="alert alert-info" role="status">{notice}</div>}
+
       {needsConfirm && price !== null && (
         <div className="alert alert-warning" role="status">
           <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
