@@ -144,11 +144,11 @@ def finalize_session(
                 bangla=bool(profile.get("bangla_mode", False)),
             )
             # Plain text version — stored so frontend can show editable draft
-            cover_letter_text = cl_service.to_plain_text(cl_result, candidate_name)
+            draft = cl_service.to_plain_text(cl_result, candidate_name)
             store_pdf(c, user_id, thread_id, "cover_letter", cl_pdf_bytes, COVER_LETTER_RENDER)
-            letter_delivered = True
+            cover_letter_text, letter_delivered = draft, True
         except DbConflict:
-            letter_delivered = True  # the text is stored on the session
+            cover_letter_text, letter_delivered = draft, True
             logger.warning("Cover letter render row conflict for %s", thread_id)
         except Exception:
             logger.exception("Cover letter PDF generation failed for %s", thread_id)

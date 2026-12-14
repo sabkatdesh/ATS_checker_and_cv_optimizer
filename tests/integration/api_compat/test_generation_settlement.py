@@ -282,6 +282,7 @@ def test_an_undelivered_cover_letter_is_not_charged(client, ready, letter, break
     ready.pipeline.result = _eligible(cover_letter=letter)
     tid = _start(client, cover_letter=True)
     assert ready.sessions.raw(tid)["status"] == "succeeded"
+    assert ready.sessions.raw(tid)["cover_letter_text"] is None  # refunded, so not handed over
     assert _captured(ready, tid) == 13 - 5
 
 
