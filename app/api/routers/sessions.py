@@ -15,6 +15,7 @@ from app.domain.cv.minimums import check_minimums
 from app.domain.cv.profile_to_cv import profile_to_universal_cv
 from app.domain.parsing.input_validator import validate_jd
 from app.domain.sessions.status import TERMINAL_STATUSES, legacy_status
+from app.observability.alerts import alert
 from app.ports.credits import NewSession
 from app.ports.repositories import SessionRow
 from app.services.credits import CreditsService
@@ -157,7 +158,7 @@ def _balance_after_reserve(credits: CreditsService, user_id: str) -> int | None:
     try:
         return credits.available(user_id)
     except Exception as exc:
-        _log.error("credits.balance_read_failed", error_type=type(exc).__name__)
+        alert("credits.balance_read_failed", error_type=type(exc).__name__)
         return None
 
 

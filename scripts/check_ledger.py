@@ -24,6 +24,8 @@ import sentry_sdk  # noqa: E402
 import structlog  # noqa: E402
 from sentry_sdk.integrations.logging import ignore_logger  # noqa: E402
 
+from app.observability.alerts import capture_alert  # noqa: E402
+
 PURGE_HOURS = 24
 MAX_IDS = 10  # of each kind, in the log line
 LOGGER = "check_ledger"
@@ -59,11 +61,7 @@ def check(audit: Any) -> int:
         drift=[asdict(d) for d in drift[:MAX_IDS]],
         reservation_ids=[h.reservation_id for h in stuck[:MAX_IDS]],
     )
-    with sentry_sdk.new_scope() as scope:
-        # The Sentry scrubber drops message text, so the tag is what names the event.
-        scope.set_tag("check", VIOLATION)
-        scope.fingerprint = [VIOLATION]
-        sentry_sdk.capture_message(VIOLATION, level="error")
+    capture_alert(VIOLATION, tag="check")
     return 1
 
 

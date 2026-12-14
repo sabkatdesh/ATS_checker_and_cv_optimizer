@@ -5,12 +5,12 @@ hold on a finished session, which the ledger check finds, and never a charge for
 the user did not get.
 """
 
-import sentry_sdk
 import structlog
 
 from app.container import Container
 from app.domain.credits.errors import AlreadySettled
 from app.domain.credits.refund_policy import Outcome, Progress, capture_amount
+from app.observability.alerts import alert
 
 _log = structlog.get_logger("credits")
 
@@ -45,11 +45,10 @@ def settle_session(
     except AlreadySettled:
         _log.info("credits.already_settled", session_id=session_id)
     except Exception as exc:
-        _log.error(
+        alert(
             "credits.settle_failed",
             session_id=session_id,
             outcome=outcome,
             error_type=type(exc).__name__,
         )
-        sentry_sdk.capture_message("credits.settle_failed", level="error")
     return None

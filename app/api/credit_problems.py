@@ -3,9 +3,6 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-import sentry_sdk
-import structlog
-
 from app.api.errors import AppError
 from app.domain.credits.errors import (
     CreditsRejected,
@@ -14,8 +11,7 @@ from app.domain.credits.errors import (
     UnknownTemplate,
     UnknownTier,
 )
-
-_log = structlog.get_logger("credits")
+from app.observability.alerts import alert
 
 
 def _ledger_error() -> AppError:
@@ -49,12 +45,12 @@ def credit_problems(available: Callable[[], int]) -> Iterator[None]:
             "TEMPLATE_UNKNOWN", 422, "Unknown template", "This template is not available."
         ) from None
     except UnknownTier:
-        _log.error("credits.unknown_tier")
+        alert("credits.unknown_tier")
         raise _ledger_error() from None
     except CreditsRejected as exc:
-        _log.error("credits.rejected", code=exc.code)
         if exc.code != "IDEMPOTENCY_MISMATCH":
+            alert("credits.rejected", code=exc.code)
             raise _ledger_error() from None
         # Ledger keys are derived by the server, so a mismatch is a bug.
-        sentry_sdk.capture_message("credits.idempotency_mismatch", level="error")
+        alert("credits.idempotency_mismatch", code=exc.code)
         raise AppError("CREDITS_CONFLICT", 409, "Credits conflict", "Please try again.") from None

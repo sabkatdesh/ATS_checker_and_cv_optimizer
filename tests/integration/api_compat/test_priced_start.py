@@ -223,7 +223,7 @@ def test_paid_user_has_no_cap(client, ready):
 )
 def test_ledger_rejections_at_start(client, ready, monkeypatch, code, status, api_code):
     sent = []
-    monkeypatch.setattr("sentry_sdk.capture_message", lambda *a, **k: sent.append(a))
+    monkeypatch.setattr("sentry_sdk.capture_message", lambda message, **k: sent.append(message))
 
     def rejected(*args, **kwargs):
         raise CreditsRejected(code)
@@ -233,7 +233,8 @@ def test_ledger_rejections_at_start(client, ready, monkeypatch, code, status, ap
     r = _start(client, headers)
     assert (r.status_code, r.json()["code"]) == (status, api_code)
     assert code not in r.text
-    assert bool(sent) is (api_code == "CREDITS_CONFLICT")
+    conflict = api_code == "CREDITS_CONFLICT"
+    assert sent == ["credits.idempotency_mismatch" if conflict else "credits.rejected"]
     assert ready.idempotency.rows == {}
 
 

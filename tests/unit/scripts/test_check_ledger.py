@@ -1,18 +1,15 @@
-import logging
 from types import SimpleNamespace
 
 import pytest
 import sentry_sdk
-import structlog
-from pydantic import SecretStr
-from sentry_sdk.integrations import logging as sentry_logging
-from sentry_sdk.transport import Transport
 from structlog.testing import capture_logs
 
 from app.adapters.db.errors import DbUnavailable
-from app.config.settings import AppSettings
 from app.ports.credits import Drift, StuckHold
 from scripts import check_ledger as script
+from tests.fakes.sentry_capture import PII_DEPRECATION, captured_sentry
+
+pytestmark = pytest.mark.filterwarnings(PII_DEPRECATION)
 
 
 class _Audit:
@@ -183,51 +180,20 @@ def test_the_default_build_sets_up_logging_and_sentry(monkeypatch):
     assert calls == [("log", "obs"), ("sentry", c.settings), ("ignore", "check_ledger")]
 
 
-class _Collect(Transport):
-    def __init__(self, events: list) -> None:
-        super().__init__()
-        self.events = events
-
-    def capture_envelope(self, envelope) -> None:
-        event = envelope.get_event()
-        if event is not None:
-            self.events.append(event)
-
-
 @pytest.fixture
 def real_sentry(monkeypatch):
     """The real SDK and logging setup of _build, sending to a list; global state is restored."""
-    events: list = []
-    real_init = sentry_sdk.init
-    monkeypatch.setattr(
-        sentry_sdk, "init", lambda **kw: real_init(transport=_Collect(events), **kw)
-    )
-    settings = AppSettings(_env_file=None).model_copy(
-        update={"sentry_dsn": SecretStr("https://key@sentry.example.invalid/1")}
-    )
-    root = logging.getLogger()
-    handlers, level = list(root.handlers), root.level
-    config = structlog.get_config()
-    ignored = set(sentry_logging._IGNORED_LOGGERS)
+    with captured_sentry(monkeypatch) as (settings, events):
 
-    def run(audit: _Audit) -> tuple[int, list]:
-        c, _ = _container(audit)
-        c.settings = settings
-        monkeypatch.setattr("app.container.build_container", lambda: c)
-        code = script.main([])
-        sentry_sdk.flush()
-        return code, events
+        def run(audit: _Audit) -> tuple[int, list]:
+            c, _ = _container(audit)
+            c.settings = settings
+            monkeypatch.setattr("app.container.build_container", lambda: c)
+            code = script.main([])
+            sentry_sdk.flush()
+            return code, events
 
-    try:
         yield run
-    finally:
-        sentry_sdk.get_client().close()
-        sentry_sdk.get_global_scope().set_client(None)
-        sentry_logging._IGNORED_LOGGERS.clear()
-        sentry_logging._IGNORED_LOGGERS.update(ignored)
-        structlog.configure(**config)
-        root.handlers[:] = handlers
-        root.setLevel(level)
 
 
 def test_a_violation_run_sends_exactly_one_sentry_event(real_sentry):
