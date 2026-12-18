@@ -149,16 +149,21 @@ async def finish_failed(
 
 
 async def finish_cancelled(c: Container, job: JobRow) -> bool:
-    """Confirm a cancel. A job still `running` (stopped by the in-process cancel) is moved to
-    `cancelling` first; each step is a CAS, so a racing finisher can still win in between."""
+    """End a job as cancelled, whatever non-terminal status it is in.
+
+    `cancelling` is confirmed. Otherwise `cancel` runs: from `queued` or `awaiting_input` it
+    ends the job at once (that CAS is the win), from `running` it moves to `cancelling`, which
+    is then confirmed. Each step is a CAS, so a racing finisher can still win in between."""
     row = await _transition(c, job, "confirm_cancel")
     if row is None:
         now = c.job_clock.now()
-        if await _transition(c, job, "cancel", cancel_requested_at=now) is None:
-            return False
-        row = await _transition(c, job, "confirm_cancel")
+        row = await _transition(c, job, "cancel", cancel_requested_at=now)
         if row is None:
             return False
+        if row.status != "cancelled":
+            row = await _transition(c, job, "confirm_cancel")
+            if row is None:
+                return False
     refund = await asyncio.to_thread(
         _mirror_and_settle, c, row, "cancelled", {}, "cancelled", _progress(row)
     )

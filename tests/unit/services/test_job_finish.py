@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -98,6 +99,22 @@ def test_cancel_of_a_running_job_goes_through_cancelling():
     assert backend.credits.balance(USER_A) == (100, 0)
 
 
+@pytest.mark.parametrize(
+    ("status", "session_status", "progress", "captured"),
+    [("queued", "queued", "not_analysed", 0), ("awaiting_input", "awaiting_input", "analysed", 2)],
+)
+def test_cancel_of_a_queued_or_paused_job_settles_once(status, session_status, progress, captured):
+    backend, c, job, settles = _setup(status, session_status, progress)
+    assert asyncio.run(job_finish.finish_cancelled(c, job)) is True
+    assert asyncio.run(job_finish.finish_cancelled(c, job)) is False
+    assert backend.jobs.rows[job.id].status == "cancelled"
+    assert backend.sessions.raw(job.session_id)["status"] == "cancelled"
+    assert len(settles) == 1
+    assert backend.credits.balance(USER_A) == (100 - captured, 0)
+    refund = {"captured": captured, "released": PRICE - captured}
+    assert _events(backend, job) == [("cancelled", {"refund": refund})]
+
+
 def test_expired_keeps_the_analysis_fee():
     backend, c, job, _ = _setup(
         status="awaiting_input", session_status="awaiting_input", progress="analysed"
@@ -143,15 +160,18 @@ _FINISHERS: dict[str, Callable[[Container, JobRow], object]] = {
     "cancel": lambda c, job: job_finish.finish_cancelled(c, job),
 }
 _TERMINAL = {"succeed": "succeeded", "fail": "failed", "cancel": "cancelled"}
+# Balance after the winner settles a hold of 8 at `analysed`: full capture, none, the fee.
+_BALANCE_AFTER = {"succeed": 100 - PRICE, "fail": 100, "cancel": 98}
 
 
 @settings(max_examples=40, deadline=None)
 @given(
     order=st.permutations(["succeed", "fail", "cancel", "succeed", "cancel"]),
-    start=st.sampled_from(["running", "cancelling"]),
+    start=st.sampled_from(["running", "cancelling", "queued", "awaiting_input"]),
 )
 def test_racing_finishers_settle_exactly_once(order: list[str], start: str):
-    backend, c, job, settles = _setup(status=start, progress="analysed")
+    session_status = start if start in ("queued", "awaiting_input") else "running"
+    backend, c, job, settles = _setup(start, session_status, progress="analysed")
 
     async def race() -> list[object]:
         return await asyncio.gather(*(_FINISHERS[name](c, job) for name in order))  # type: ignore[misc]
@@ -163,7 +183,6 @@ def test_racing_finishers_settle_exactly_once(order: list[str], start: str):
     assert row.status == _TERMINAL[winner]
     assert backend.sessions.raw(job.session_id)["status"] == _TERMINAL[winner]
     assert len(settles) == 1
-    held = backend.credits.balance(USER_A)[1]
-    assert held == 0
+    assert backend.credits.balance(USER_A) == (_BALANCE_AFTER[winner], 0)
     terminal_events = [t for t, _ in _events(backend, job) if t in ("done", "error", "cancelled")]
     assert len(terminal_events) == 1

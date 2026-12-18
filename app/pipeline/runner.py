@@ -32,6 +32,10 @@ _log = structlog.get_logger("jobs")
 JsonDict = dict[str, Any]
 
 
+class _CheckpointLost(Exception):  # noqa: N818 - internal signal, never leaves the runner
+    """A resume delivery found no checkpoint to resume."""
+
+
 class JobRunner:
     def __init__(self, c: Container, *, cooperative_cancel: bool = True) -> None:
         self._c = c
@@ -59,15 +63,22 @@ class JobRunner:
             await self._execute(job, task, token)
         except asyncio.CancelledError:
             # A hard abort (enforce_cancel) or a shutdown: only a stop the user asked for is
-            # confirmed here; anything else is the shutdown's or the reaper's to decide.
-            current = await asyncio.to_thread(c.jobs.get_any, job.id)
-            if current is not None and current.status == "cancelling":
-                await finish_cancelled(c, current)
+            # confirmed here; anything else is the shutdown's or the reaper's to decide. Nothing
+            # may replace the CancelledError: Arq must record an abort, not a failure.
+            try:
+                await asyncio.shield(self._confirm_if_cancelling(job))
+            except Exception as exc:
+                _log.error("job.abort_finish_failed", job_id=job.id, error_type=type(exc).__name__)
             raise
         finally:
             for helper in helpers:
                 helper.cancel()
             await asyncio.gather(*helpers, return_exceptions=True)
+
+    async def _confirm_if_cancelling(self, job: JobRow) -> None:
+        current = await asyncio.to_thread(self._c.jobs.get_any, job.id)
+        if current is not None and current.status == "cancelling":
+            await finish_cancelled(self._c, current)
 
     async def _session_running(self, job: JobRow) -> bool:
         """Mirror queued -> running; a re-claimed job's session is already running."""
@@ -91,6 +102,9 @@ class JobRunner:
         except PipelineStepFailed as failure:
             _log.warning("job.step_failed", job_id=job.id, step=failure.step, code=failure.code)
             await finish_failed(c, job, failure.code)
+        except _CheckpointLost:
+            _log.warning("job.checkpoint_lost", job_id=job.id, task=task)
+            await finish_failed(c, job, "CHECKPOINT_LOST")
         except NotAwaitingInput:
             _log.warning("job.reply_not_awaited", job_id=job.id)
             await finish_failed(c, job, "INTERNAL")
@@ -115,6 +129,8 @@ class JobRunner:
             if AWAIT_ANSWERS in waiting or AWAIT_COVER_LETTER in waiting:
                 return None  # paused, with no reply for this pause: record the pause again
             return await p.acontinue(sid, hooks=hooks, cancel=token)
+        if task != "generate":  # a resume never restarts the analysis from scratch
+            raise _CheckpointLost
         session = await asyncio.to_thread(c.sessions.get, job.user_id, sid)
         if session is None:
             raise LookupError("session not found")

@@ -8,7 +8,7 @@ import pytest
 from app.adapters.clock import SystemClock
 from app.pipeline.runner import JobRunner
 from tests.fakes.fake_auth import USER_A
-from tests.integration.jobs.runner_world import PRICE, events, script, start, world
+from tests.integration.jobs.runner_world import PRICE, draft, events, script, start, world
 from tests.pipeline.scripted_gateway import Hang
 
 
@@ -83,3 +83,65 @@ def test_stop_pressed_as_the_run_pauses_cancels_it():
     assert backend.jobs.rows[job.id].status == "cancelled"
     assert backend.sessions.raw(job.session_id)["status"] == "cancelled"
     assert backend.credits.balance(USER_A) == (98, 0)  # analysed: the analysis fee
+
+
+def test_db_error_during_abort_keeps_the_cancelled_error():
+    backend, c = world(script(jd_extract=[Hang(30)]))
+    job = start(c)
+
+    def down(job_id):
+        raise RuntimeError("postgres down")
+
+    async def main() -> None:
+        run = asyncio.create_task(JobRunner(c, cooperative_cancel=False).run(job.id, "generate", 1))
+        await asyncio.sleep(0.3)
+        backend.jobs.get_any = down  # type: ignore[method-assign]
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        assert run.cancelled()
+
+    asyncio.run(main())
+    assert backend.jobs.rows[job.id].status == "running"  # the reaper's to finish
+
+
+def test_worker_crash_resumes_from_the_checkpoint():
+    backend, c = world(script(rewrite=[Hang(30), draft(), draft()]))
+    job = start(c)
+    settles: list[str] = []
+    real = backend.credit_ops.settle
+
+    def spy(reservation_id, capture, idem):
+        real(reservation_id, capture, idem)
+        settles.append(reservation_id)
+
+    backend.credit_ops.settle = spy  # type: ignore[method-assign]
+
+    async def crash() -> None:  # the worker dies mid-rewrite: the graph stops, the row stays
+        run = asyncio.create_task(JobRunner(c).run(job.id, "generate", 1))
+        await asyncio.sleep(0.3)
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+
+    asyncio.run(crash())
+    assert c.pipeline.has_checkpoint(job.session_id)
+    now = backend.clock.now()
+    assert backend.jobs.transition(job.id, "requeue", now)  # what the reaper does (Task 11)
+    seq = backend.jobs.mark_enqueued(job.id, now)
+    # jd_extract has no second scripted reply: a fresh arun would fail, acontinue must be used.
+    asyncio.run(JobRunner(c).run(job.id, "generate", seq))
+    row = backend.jobs.rows[job.id]
+    assert (row.status, row.attempt) == ("succeeded", 2)
+    assert len(backend.credit_ops.reservations) == 1 and len(settles) == 1
+    assert backend.credits.balance(USER_A) == (100 - PRICE, 0)
+
+
+def test_resume_without_a_checkpoint_fails_and_refunds():
+    backend, c = world(script())
+    job = start(c)
+    asyncio.run(JobRunner(c).run(job.id, "resume", 1))
+    row = backend.jobs.rows[job.id]
+    assert (row.status, row.error_code) == ("failed", "CHECKPOINT_LOST")
+    assert backend.credits.balance(USER_A) == (100, 0)
+    assert [e.type for e in events(backend, job)] == ["error"]  # no analysis ran
