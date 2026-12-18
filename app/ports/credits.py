@@ -31,6 +31,23 @@ class NewSession:
 
 
 @dataclass(frozen=True)
+class NewJob:
+    """The generate job a priced start inserts with its session; `now` stamps it."""
+
+    job_id: str
+    idempotency_key: str
+    now: datetime
+
+
+@dataclass(frozen=True)
+class JobLimits:
+    """Checked under the user lock: active generate jobs, and jobs created in the last hour."""
+
+    concurrency_cap: int
+    creations_per_hour: int
+
+
+@dataclass(frozen=True)
 class TierUpgrade:
     """The session's paid tier after an upgrade request, and what that request charged."""
 
@@ -95,12 +112,19 @@ class GenerationStartRepo(Protocol):
         idem: str,
         daily_cap: int | None,
         day_start_utc: datetime,
+        job: NewJob | None = None,
+        limits: JobLimits | None = None,
     ) -> str:
         """Insert the session and reserve `amount` in one transaction; returns the
         reservation id. With a `daily_cap`, concurrent starts of one user are serialised
         and count_today() must be below it. Raises DailyLimitReached (retry_after_s is 0:
         the caller owns the clock and the time zone) or the errors of
-        CreditOpsRepo.reserve; either way nothing is stored."""
+        CreditOpsRepo.reserve; either way nothing is stored.
+
+        With a `job` (and its `limits`) the user is always locked, the session starts
+        `queued`, and the same transaction checks the concurrency cap (ConcurrencyLimited,
+        retry_after_s 0) and the hourly creation limit (CreationRateLimited, retry_after_s =
+        oldest + 1h - job.now), then inserts the queued generate job holding the reservation."""
         ...
 
     def count_today(self, user_id: str, day_start_utc: datetime) -> int:

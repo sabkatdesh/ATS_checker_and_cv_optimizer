@@ -17,6 +17,7 @@ class LimitSettings(BaseModel):
     day_timezone: str = "Asia/Dhaka"  # the daily cap resets at midnight here
     concurrency_never_paid: int = 1  # queued/running/cancelling generate jobs at once
     concurrency_paid: int = 2
+    concurrency_retry_after_s: int = 30  # a hint only: when a running job ends is unknown
     job_creations_per_hour: int = 10
     api_per_min_user: int = 120
     unauth_per_min_ip: int = 30

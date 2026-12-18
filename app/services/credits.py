@@ -14,9 +14,12 @@ from app.domain.credits.pricing import (
     quote,
     upgrade_charge,
 )
+from app.domain.jobs.errors import ConcurrencyLimited
 from app.ports.credits import (
     CreditOpsRepo,
     GenerationStartRepo,
+    JobLimits,
+    NewJob,
     NewSession,
     TierUpgrade,
     TierUpgradeRepo,
@@ -90,15 +93,32 @@ class CreditsService:
     ) -> PriceQuote:
         return self.priced_template(user_id, template_id, cover_letter, deep_tailoring)[1]
 
-    def start(self, new: NewSession) -> str:
-        """Create the session and hold its price; returns the reservation id."""
-        window, cap = self._today(), self._daily_cap(new.user_id)
+    def start(self, new: NewSession, job: NewJob | None = None) -> str:
+        """Create the session (and its queued job) and hold its price; returns the reservation
+        id. Raises DailyLimitReached, ConcurrencyLimited or CreationRateLimited with retry_after."""
+        window = self._today()
+        never_paid = self._profiles.never_paid(new.user_id)
+        cap = self._limits.never_paid_daily_generations if never_paid else None
+        limits = None if job is None else self._job_limits(never_paid)
         try:
             return self._generation_start.start(
-                new, new.price_credits, f"reserve:{new.session_id}", cap, window.start_utc
+                new,
+                new.price_credits,
+                f"reserve:{new.session_id}",
+                cap,
+                window.start_utc,
+                job=job,
+                limits=limits,
             )
         except DailyLimitReached as exc:
             raise DailyLimitReached(exc.limit, window.seconds_left) from None
+        except ConcurrencyLimited as exc:
+            raise ConcurrencyLimited(exc.limit, self._limits.concurrency_retry_after_s) from None
+
+    def _job_limits(self, never_paid: bool) -> JobLimits:
+        limits = self._limits
+        concurrency = limits.concurrency_never_paid if never_paid else limits.concurrency_paid
+        return JobLimits(concurrency, limits.job_creations_per_hour)
 
     def upgrade(self, user_id: str, session_id: str, tier: str) -> TierUpgrade:
         """Charge what `tier` costs above the tier already paid for; never refunds."""

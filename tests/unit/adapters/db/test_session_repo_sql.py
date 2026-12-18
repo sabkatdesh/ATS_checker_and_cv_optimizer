@@ -73,7 +73,7 @@ def test_create_inserts_a_running_row_with_json_payloads():
         UID, SID, jd_text="jd", source_cv={"a": 1}, options={"cover_letter": True}, template_id="t"
     )
     sql, params = pool.log[0]
-    assert "'running'" in sql
+    assert "%(status)s" in sql and params["status"] == "running"
     assert params["source_cv"].obj == {"a": 1}
     assert params["options"].obj == {"cover_letter": True}
 

@@ -1,0 +1,106 @@
+"""Job runtime wiring for Container: queue, jobs and events repositories, bus, limiter, clock.
+
+With REDIS__URL the queue, bus and limiter are the Redis adapters; without it they are the
+in-process ones (tests and local runs without a worker). The repositories use the shared pool.
+"""
+
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from app.adapters.clock import SystemClock
+from app.adapters.db.job_events_repo import PgJobEventsRepo
+from app.adapters.db.jobs_repo import PgJobsRepo
+from app.adapters.progress.memory_bus import MemoryBus
+from app.adapters.progress.redis_bus import RedisBus
+from app.adapters.queue.arq_queue import ArqQueue
+from app.adapters.queue.memory_queue import MemoryQueue
+from app.adapters.ratelimit.memory_limiter import MemoryLimiter
+from app.adapters.ratelimit.redis_limiter import RedisLimiter
+from app.config.settings import AppSettings
+from app.ports.clock import Clock
+from app.ports.jobs import JobEventsRepo, JobsRepo
+from app.ports.progress import ProgressBus
+from app.ports.queue import JobQueue
+from app.ports.rate_limit import RateLimiter
+
+if TYPE_CHECKING:
+    from psycopg_pool import ConnectionPool
+
+
+@dataclass(frozen=True)
+class JobPorts:
+    """Overrides for the job runtime; None means the configured default."""
+
+    queue: JobQueue | None = None
+    jobs: JobsRepo | None = None
+    job_events: JobEventsRepo | None = None
+    bus: ProgressBus | None = None
+    limiter: RateLimiter | None = None
+    clock: Clock | None = None
+
+
+class JobsWiring:
+    """Mixin: Container provides settings, the lock and the pool."""
+
+    settings: AppSettings
+    _lock: AbstractContextManager[Any]
+
+    if TYPE_CHECKING:
+
+        @property
+        def pool(self) -> "ConnectionPool": ...
+
+    def _init_jobs(self, ports: JobPorts | None) -> None:
+        p = ports or JobPorts()
+        # Not the credits `clock` callable: job code takes the Clock port (FrozenClock in tests).
+        self.job_clock: Clock = p.clock or SystemClock()
+        self._queue, self._jobs, self._job_events = p.queue, p.jobs, p.job_events
+        self._bus, self._limiter = p.bus, p.limiter
+
+    @property
+    def queue(self) -> JobQueue:
+        with self._lock:
+            if self._queue is None:
+                redis = self.settings.redis
+                if redis.url is None:
+                    self._queue = MemoryQueue(self.job_clock)
+                else:
+                    self._queue = ArqQueue(redis.url, socket_timeout_s=redis.socket_timeout_s)
+            return self._queue
+
+    @property
+    def bus(self) -> ProgressBus:
+        with self._lock:
+            if self._bus is None:
+                redis = self.settings.redis
+                if redis.url is None:
+                    self._bus = MemoryBus(self.job_clock)
+                else:
+                    self._bus = RedisBus(redis.url, socket_timeout_s=redis.socket_timeout_s)
+            return self._bus
+
+    @property
+    def limiter(self) -> RateLimiter:
+        with self._lock:
+            if self._limiter is None:
+                redis = self.settings.redis
+                if redis.url is None:
+                    self._limiter = MemoryLimiter(self.job_clock)
+                else:
+                    self._limiter = RedisLimiter(redis.url, socket_timeout_s=redis.socket_timeout_s)
+            return self._limiter
+
+    @property
+    def jobs(self) -> JobsRepo:
+        with self._lock:
+            if self._jobs is None:
+                self._jobs = PgJobsRepo(self.pool)
+            return self._jobs
+
+    @property
+    def job_events(self) -> JobEventsRepo:
+        with self._lock:
+            if self._job_events is None:
+                self._job_events = PgJobEventsRepo(self.pool)
+            return self._job_events

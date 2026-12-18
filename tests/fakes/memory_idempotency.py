@@ -1,6 +1,7 @@
 """In-memory IdempotencyStore. Bodies round-trip through JSON, as jsonb would."""
 
 import json
+import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -23,12 +24,14 @@ class MemoryIdempotencyStore:
         self.rows: dict[tuple[str, str], _Row] = {}
         self.fail_complete = False
         self.fail_release = False
+        self._lock = threading.Lock()  # the primary key, for starts racing in threads
 
     def begin(self, user_id: str, key: str, route: str, request_hash: str) -> BeginResult:
-        row = self.rows.get((user_id, key))
-        if row is None:
-            self.rows[(user_id, key)] = _Row(route, request_hash)
-            return New()
+        with self._lock:
+            row = self.rows.get((user_id, key))
+            if row is None:
+                self.rows[(user_id, key)] = _Row(route, request_hash)
+                return New()
         if (row.route, row.request_hash) != (route, request_hash):
             return Mismatch()
         if row.status_code is None or row.body is None:

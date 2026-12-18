@@ -42,7 +42,7 @@ _IDS = "select s.id::text as id from public.cv_sessions s where s.user_id = %(us
 _CREATE = (
     "insert into public.cv_sessions "
     "(id, user_id, status, jd_text, source_cv, options, template_id, paid_tier, price_credits) "
-    "values (%(session_id)s, %(user_id)s, 'running', %(jd_text)s, %(source_cv)s, "
+    "values (%(session_id)s, %(user_id)s, %(status)s, %(jd_text)s, %(source_cv)s, "
     "%(options)s, %(template_id)s, %(paid_tier)s, %(price_credits)s)"
 )
 
@@ -91,8 +91,9 @@ def insert_session(
     template_id: str,
     paid_tier: str | None = None,
     price_credits: int | None = None,
+    status: str = "running",
 ) -> None:
-    """Insert a running session on the caller's connection (and so in its transaction)."""
+    """Insert a session on the caller's connection (and so in its transaction)."""
     if not is_uuid(session_id):
         raise ValueError("session_id must be a canonical UUID")
     conn.execute(
@@ -106,6 +107,7 @@ def insert_session(
             "template_id": template_id,
             "paid_tier": paid_tier,
             "price_credits": price_credits,
+            "status": status,
         },
     )
 

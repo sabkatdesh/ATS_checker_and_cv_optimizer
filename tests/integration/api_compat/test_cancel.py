@@ -193,11 +193,14 @@ def test_the_idempotency_key_replays_the_first_answer(client, ready):
     assert _ledger(ready, sid) == _refunded(13)
 
 
-def test_cancel_before_the_run_starts_stops_the_run(client, ready, queued):
+def test_cancel_before_the_run_starts_stops_the_run(client, ready):
     ready.pipeline.result = _eligible()
+    client.auto_drain = False  # the job stays queued until drain()
     sid = _start(client)
+    assert ready.sessions.raw(sid)["status"] == "queued"
     assert _cancel(client, sid).json() == {"status": "failed", "credits_returned": 8}
-    queued.run_all()
+    assert ready.jobs.for_session(USER_A, sid).status == "cancelled"
+    client.drain()
     assert [n for n, _, _ in ready.pipeline.calls if n == "run"] == []
     assert FakePdfRenderer.calls == []
     assert ready.sessions.raw(sid)["status"] == "failed"

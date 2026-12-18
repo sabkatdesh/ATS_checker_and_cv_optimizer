@@ -29,6 +29,14 @@ def _json(v: Any) -> Any:
     return Jsonb(v) if v is not None else None
 
 
+def insert_job(conn: Any, row: JobRow) -> None:
+    """Insert on the caller's connection (and so in its transaction)."""
+    values = [
+        _json(getattr(row, c)) if c in JSON_FIELDS else getattr(row, c) for c in _INSERT_ORDER
+    ]
+    conn.execute(q.INSERT, values)
+
+
 class PgJobsRepo:
     def __init__(self, pool: Any) -> None:
         self._pool = pool
@@ -53,10 +61,7 @@ class PgJobsRepo:
         return self._one(q.GET_ANY, (job_id,)) if is_uuid(job_id) else None
 
     def insert(self, conn: Any, row: JobRow) -> None:
-        values = [
-            _json(getattr(row, c)) if c in JSON_FIELDS else getattr(row, c) for c in _INSERT_ORDER
-        ]
-        conn.execute(q.INSERT, values)
+        insert_job(conn, row)
 
     def request_cancel(self, user_id: str, job_id: str, now: datetime) -> JobRow | None:
         return self._transition(job_id, "cancel", now, {"cancel_requested_at": now}, user_id)

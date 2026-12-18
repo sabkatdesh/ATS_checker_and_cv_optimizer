@@ -11,6 +11,7 @@ from app.container import Container
 from app.main import create_app
 from tests.fakes.backend import FakeBackend
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.legacy_jobs import DrainingClient
 
 
 @pytest.fixture
@@ -46,7 +47,10 @@ def _build_client(
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
-    return TestClient(create_app(container), raise_server_exceptions=False, follow_redirects=False)
+    # TEMPORARY until Tasks 7/8 (JobRunner): runs each queued generate job after the request,
+    # through the legacy run_new_session, as InlineRunner did inside it.
+    app = create_app(container)
+    return DrainingClient(app, raise_server_exceptions=False, follow_redirects=False)
 
 
 @pytest.fixture

@@ -24,6 +24,7 @@ from app.adapters.usage.memory_sink import MemoryUsageSink
 from app.config.llm_routes import RouteTable
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container_credits import CreditsWiring, PaymentPorts
+from app.container_jobs import JobPorts, JobsWiring
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
 from app.pipeline.graph import build_state_graph
@@ -87,11 +88,7 @@ def _default_checkpointer(
     return select_checkpointer(settings, pool)
 
 
-def _default_runner(settings: AppSettings) -> BackgroundRunner:
-    return ThreadRunner()
-
-
-class Container(CreditsWiring):
+class Container(CreditsWiring, JobsWiring):
     def __init__(
         self,
         settings: AppSettings,
@@ -119,6 +116,7 @@ class Container(CreditsWiring):
         payments: PaymentPorts | None = None,
         guards: GuardRepo | None = None,
         checkpointer: CheckpointerFactory | None = None,
+        job_ports: JobPorts | None = None,
     ) -> None:
         self.settings = settings
         # Reentrant: a default builder may read another lazy property (e.g. pipeline -> llm).
@@ -138,6 +136,7 @@ class Container(CreditsWiring):
         self._init_credits(
             credits, credit_ops, idempotency, generation_start, tier_upgrades, payments
         )
+        self._init_jobs(job_ports)
         self._guards = guards
         self._checkpointer = checkpointer
         self.active_runs = ActiveRuns()
@@ -253,7 +252,7 @@ class Container(CreditsWiring):
     def runner(self) -> BackgroundRunner:
         with self._lock:
             if self._runner is None:
-                self._runner = _default_runner(self.settings)
+                self._runner = ThreadRunner()
             return self._runner
 
     @property

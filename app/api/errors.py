@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.adapters.db.errors import DbConflict, DbInvalidData, DbUnavailable
+from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
+from app.ports.queue import QueueUnavailable
 
 _log = structlog.get_logger("api")
 
@@ -33,7 +35,36 @@ async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
         "request_id": getattr(request.state, "request_id", None),
         **exc.extras,
     }
-    return JSONResponse(body, status_code=exc.status, media_type="application/problem+json")
+    retry_after = exc.extras.get("retry_after")
+    headers = {"Retry-After": str(retry_after)} if isinstance(retry_after, int) else None
+    return JSONResponse(
+        body, status_code=exc.status, media_type="application/problem+json", headers=headers
+    )
+
+
+async def _handle_queue_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    return await _handle_app_error(
+        request,
+        AppError("QUEUE_UNAVAILABLE", 503, "Service unavailable", "Please try again shortly."),
+    )
+
+
+async def _handle_concurrency_limited(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ConcurrencyLimited)  # noqa: S101
+    detail = f"You can run {exc.limit} generation(s) at once. Wait for one to finish."
+    error = AppError(
+        "CONCURRENCY_LIMIT", 429, "Too many generations", detail, retry_after=exc.retry_after_s
+    )
+    return await _handle_app_error(request, error)
+
+
+async def _handle_creation_rate_limited(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, CreationRateLimited)  # noqa: S101
+    detail = f"You can start {exc.limit} jobs an hour. Try again later."
+    error = AppError(
+        "RATE_LIMITED", 429, "Too many requests", detail, retry_after=exc.retry_after_s
+    )
+    return await _handle_app_error(request, error)
 
 
 async def _handle_db_unavailable(request: Request, exc: Exception) -> JSONResponse:
@@ -93,6 +124,9 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DbUnavailable, _handle_db_unavailable)
     app.add_exception_handler(DbConflict, _handle_db_conflict)
     app.add_exception_handler(DbInvalidData, _handle_db_invalid_data)
+    app.add_exception_handler(QueueUnavailable, _handle_queue_unavailable)
+    app.add_exception_handler(ConcurrencyLimited, _handle_concurrency_limited)
+    app.add_exception_handler(CreationRateLimited, _handle_creation_rate_limited)
     app.add_exception_handler(psycopg.IntegrityError, _handle_db_integrity)
     app.add_exception_handler(psycopg.DataError, _handle_db_data)
     app.add_exception_handler(psycopg.OperationalError, _handle_db_operational)

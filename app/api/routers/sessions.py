@@ -1,3 +1,4 @@
+import asyncio
 from functools import partial
 from typing import Any
 
@@ -7,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from app.api.credit_problems import credit_problems
 from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
-from app.api.idempotency import run_idempotent
+from app.api.idempotency import run_idempotent, run_idempotent_async
 from app.api.schemas.sessions import HITLReplyRequest, StartSessionRequest
 from app.container import Container
 from app.domain.common import uuid7
@@ -15,11 +16,10 @@ from app.domain.cv.minimums import check_minimums
 from app.domain.cv.profile_to_cv import profile_to_universal_cv
 from app.domain.parsing.input_validator import validate_jd
 from app.domain.sessions.status import TERMINAL_STATUSES, legacy_status
-from app.observability.alerts import alert
 from app.ports.credits import NewSession
 from app.ports.repositories import SessionRow
-from app.services.credits import CreditsService
-from app.services.generation import resume_after_answers, run_new_session, submit_resume
+from app.services.generation import resume_after_answers, submit_resume
+from app.services.job_start import start_generation
 from app.services.session_view import list_view, status_view
 
 router = APIRouter()
@@ -43,7 +43,7 @@ def _pipeline_summary(c: Container, row: SessionRow) -> dict[str, Any] | None:
 
 
 @router.post("/sessions/start", status_code=202)
-def start_session(
+async def start_session(
     body: StartSessionRequest,
     authorization: str = Header(None),
     idempotency_key: str | None = Header(None),
@@ -53,24 +53,40 @@ def start_session(
     Start a CV generation session. Requires an Idempotency-Key.
     1. Validates JD
     2. Checks user has a profile that meets the minimums
-    3. Prices the template, then creates the session and reserves the price
-    4. Runs the pipeline in the background and returns thread_id (the session id)
+    3. Prices the template, then creates the session, its queued job and the hold
+    4. Queues the job for a worker and returns thread_id (the session id) and job_id
     """
-    user_id = require_user_id(c, authorization)
-    return run_idempotent(
+    user_id = await asyncio.to_thread(require_user_id, c, authorization)
+    return await run_idempotent_async(
         c,
         user_id,
         idempotency_key,
         "POST /sessions/start",
         {"body": body.model_dump(mode="json")},
-        partial(_start_generation, c, user_id, body),
+        partial(_start_generation, c, user_id, body, idempotency_key or ""),
         required=True,
     )
 
 
-def _start_generation(
-    c: Container, user_id: str, body: StartSessionRequest
+async def _start_generation(
+    c: Container, user_id: str, body: StartSessionRequest, idem_key: str
 ) -> tuple[int, dict[str, Any]]:
+    credits = c.credits_service
+    with credit_problems(partial(credits.available, user_id)):
+        new = await asyncio.to_thread(_priced_session, c, user_id, body)
+        started = await start_generation(c, user_id, new, new.price_credits, idem_key)
+    return 202, {
+        "thread_id": started.session_id,
+        "job_id": started.job_id,
+        "status": "running",  # the legacy view of a queued job
+        "message": "CV generation started. Poll /sessions/{thread_id}/status to check progress.",
+        "price": started.price,
+        "balance": started.balance,
+    }
+
+
+def _priced_session(c: Container, user_id: str, body: StartSessionRequest) -> NewSession:
+    """Validate the request and price it: the session a start inserts. Writes nothing."""
     jd_check = validate_jd(body.job_description)
     if not jd_check.is_valid:
         raise HTTPException(status_code=400, detail=jd_check.user_message)
@@ -92,87 +108,31 @@ def _start_generation(
             missing=missing,
         )
 
-    credits = c.credits_service
-    thread_id = uuid7()
-    with credit_problems(partial(credits.available, user_id)):
-        template_id, price = credits.priced_template(
-            user_id, body.template_id, body.cover_letter, deep_tailoring=False
+    template_id, price = c.credits_service.priced_template(
+        user_id, body.template_id, body.cover_letter, deep_tailoring=False
+    )
+    if body.quoted_price is not None and body.quoted_price != price.total:
+        raise AppError(
+            "PRICE_CHANGED",
+            409,
+            "Price changed",
+            "The price has changed. Confirm the new price to continue.",
+            price=price.total,
         )
-        if body.quoted_price is not None and body.quoted_price != price.total:
-            raise AppError(
-                "PRICE_CHANGED",
-                409,
-                "Price changed",
-                "The price has changed. Confirm the new price to continue.",
-                price=price.total,
-            )
-        reservation_id = credits.start(
-            NewSession(
-                user_id=user_id,
-                session_id=thread_id,
-                jd_text=body.job_description,
-                source_cv={k: v for k, v in profile.items() if k != "user_id"},
-                options={
-                    "cover_letter": bool(body.cover_letter),
-                    "cover_letter_tone": body.cover_letter_tone,
-                    "cover_letter_length": body.cover_letter_length,
-                },
-                template_id=template_id,
-                paid_tier=price.tier,
-                price_credits=price.total,
-            )
-        )
-
-    # The session and the hold are committed: nothing below may fail and leave them behind,
-    # because an error frees the key and a retry would reserve a second time.
-    balance = _balance_after_reserve(credits, user_id)
-    run = partial(
-        run_new_session,
-        c,
+    return NewSession(
         user_id=user_id,
-        thread_id=thread_id,
-        profile=profile,
-        job_description=body.job_description,
-        cover_letter=body.cover_letter,
-        cover_letter_tone=body.cover_letter_tone,
-        cover_letter_length=body.cover_letter_length,
+        session_id=uuid7(),
+        jd_text=body.job_description,
+        source_cv={k: v for k, v in profile.items() if k != "user_id"},
+        options={
+            "cover_letter": bool(body.cover_letter),
+            "cover_letter_tone": body.cover_letter_tone,
+            "cover_letter_length": body.cover_letter_length,
+        },
+        template_id=template_id,
+        paid_tier=price.tier,
+        price_credits=price.total,
     )
-    try:
-        # User polls /sessions/{thread_id}/status to check progress
-        c.runner.submit(run)
-    except Exception:
-        _abandon_start(c, user_id, thread_id, reservation_id)
-        raise
-
-    return 202, {
-        "thread_id": thread_id,
-        "status": "running",
-        "message": "CV generation started. Poll /sessions/{thread_id}/status to check progress.",
-        "price": price.total,
-        "balance": balance,
-    }
-
-
-def _balance_after_reserve(credits: CreditsService, user_id: str) -> int | None:
-    """Available credits; None when the read fails, which must not undo a started run."""
-    try:
-        return credits.available(user_id)
-    except Exception as exc:
-        alert("credits.balance_read_failed", error_type=type(exc).__name__)
-        return None
-
-
-def _abandon_start(c: Container, user_id: str, thread_id: str, reservation_id: str) -> None:
-    """The run was never scheduled: return the hold and fail the session, best effort."""
-    steps = (
-        partial(c.credits_service.release, reservation_id),
-        partial(c.sessions.update, user_id, thread_id, status="failed"),
-    )
-    for step in steps:
-        try:
-            step()
-        except Exception as exc:
-            _log.error("generation.abandon_failed", error_type=type(exc).__name__)
 
 
 @router.post("/sessions/{thread_id}/reply")

@@ -6,6 +6,7 @@ import pytest
 
 from app.adapters.db.errors import DbUnavailable
 from app.domain.credits.errors import CreditsRejected
+from app.ports.queue import QueueUnavailable
 from tests.fakes.backend import auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A, USER_B
 
@@ -248,15 +249,19 @@ def test_database_outage_503_frees_the_key(client, ready):
     assert ready.idempotency.rows == {}
 
 
-def test_unschedulable_run_returns_the_credits(client, ready):
-    def no_thread(fn):
-        raise RuntimeError("can't start new thread")
+def test_unqueueable_run_returns_the_credits(client, ready):
+    """The enqueue fails after the commit: the job and session fail and the hold goes back."""
 
-    client.app.state.container.runner.submit = no_thread
+    async def down(*args, **kwargs):
+        raise QueueUnavailable("down")
+
+    ready.queue.enqueue = down
     r = _start(client)
-    assert r.status_code == 500
+    assert (r.status_code, r.json()["code"]) == (503, "QUEUE_UNAVAILABLE")
     (row,) = ready.sessions.rows.values()
     assert row["status"] == "failed"
+    (job,) = ready.jobs.rows.values()
+    assert (job.status, job.error_code) == ("failed", "QUEUE_UNAVAILABLE")
     assert ready.credits.balance(USER_A) == (100, 0)
     assert ready.idempotency.rows == {}
 
@@ -267,19 +272,19 @@ def test_balance_read_failure_after_the_reserve_still_starts(client, ready):
 
     real_start = ready.generation_start.start
 
+    original = ready.credits.balance
+
     def start_then_lose_the_database(*args, **kwargs):
         reservation_id = real_start(*args, **kwargs)
-        ready.credits.balance, original = down, ready.credits.balance
-        client.app.state.container.runner.submit = lambda fn: restore_and_run(original, fn)
+        ready.credits.balance = down
         return reservation_id
 
-    def restore_and_run(original, fn):
-        ready.credits.balance = original
-        fn()
-
     ready.generation_start.start = start_then_lose_the_database
+    client.auto_drain = False
     r = _start(client)
     assert r.status_code == 202
     assert r.json()["balance"] is None
+    ready.credits.balance = original
+    client.drain()
     assert len(ready.credit_ops.reservations) == 1
     assert [c[0] for c in ready.pipeline.calls].count("run") == 1

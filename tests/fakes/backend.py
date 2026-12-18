@@ -2,8 +2,14 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.adapters.clock import SystemClock
+from app.adapters.progress.memory_bus import MemoryBus
+from app.adapters.queue.memory_queue import MemoryQueue
+from app.adapters.ratelimit.memory_limiter import MemoryLimiter
 from app.container_credits import PaymentPorts
+from app.container_jobs import JobPorts
 from app.ports.auth import TokenVerifier
+from app.ports.clock import Clock
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
@@ -26,6 +32,7 @@ from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_generation_start import MemoryGenerationStart
 from tests.fakes.memory_idempotency import MemoryIdempotencyStore
+from tests.fakes.memory_jobs_repo import MemoryJobEventsRepo, MemoryJobsRepo
 from tests.fakes.memory_payments import MemoryPaymentRepo
 from tests.fakes.memory_repos import (
     MemoryCreditRepo,
@@ -87,12 +94,18 @@ class FakeBackend:
     idempotency: MemoryIdempotencyStore = field(default_factory=MemoryIdempotencyStore)
     payment_provider: FakePaymentProvider = field(default_factory=FakePaymentProvider)
     payment_repo: MemoryPaymentRepo = field(init=False)
+    clock: Clock = field(default_factory=SystemClock)
+    jobs: MemoryJobsRepo = field(default_factory=MemoryJobsRepo)
+    job_events: MemoryJobEventsRepo = field(init=False)
+    queue: MemoryQueue = field(init=False)
 
     def __post_init__(self) -> None:
         self.sessions = MemorySessionRepo(self.renders)
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
         self.credit_ops = MemoryCreditOps(self.credits)
-        self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops)
+        self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops, self.jobs)
+        self.job_events = MemoryJobEventsRepo(self.jobs, lambda: self.clock.now())
+        self.queue = MemoryQueue(self.clock)
         self.tier_upgrades = MemoryTierUpgrade(self.sessions, self.credit_ops)
         self.payment_repo = MemoryPaymentRepo(self.credits, self.profiles)
 
@@ -113,6 +126,14 @@ class FakeBackend:
             "guards": self.guards,
             "idempotency": self.idempotency,
             "payments": PaymentPorts(self.payment_provider, self.payment_repo),
+            "job_ports": JobPorts(
+                queue=self.queue,
+                jobs=self.jobs,
+                job_events=self.job_events,
+                bus=MemoryBus(self.clock),
+                limiter=MemoryLimiter(self.clock),
+                clock=self.clock,
+            ),
         }
 
 

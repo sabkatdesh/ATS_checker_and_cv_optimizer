@@ -19,6 +19,7 @@ from app.services.profile_import import import_profile
 from tests.fakes.backend import FakeBackend, auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.legacy_jobs import DrainingClient
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _PROFILE = Path(__file__).resolve().parents[1] / "fixtures" / "profiles" / "jane_example.json"
@@ -118,7 +119,8 @@ def test_usage_records_cover_every_pipeline_step(container):
 
 def test_api_start_and_reply_offline(container):
     container.master_profiles.upsert_default(USER_A, _profile())
-    client = TestClient(create_app(container), raise_server_exceptions=False)
+    # TEMPORARY until Tasks 7/8: the client runs the queued generate job after each request.
+    client = DrainingClient(create_app(container), raise_server_exceptions=False)
     r = client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
     assert r.status_code == 202
     tid = r.json()["thread_id"]

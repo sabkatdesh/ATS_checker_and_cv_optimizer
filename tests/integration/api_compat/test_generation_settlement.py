@@ -1,6 +1,5 @@
 """Every way a generation ends leaves the ledger settled by outcome and stage."""
 
-from contextlib import suppress
 from types import SimpleNamespace
 
 import pytest
@@ -173,13 +172,7 @@ def test_a_lost_status_write_on_success_refunds(client, ready):
 def test_a_failed_run_is_refunded_even_if_the_status_write_fails(client, ready):
     ready.pipeline.error = RuntimeError("boom")
     ready.sessions.raise_on["update_if_status"] = RuntimeError("database down")
-
-    def like_a_thread(fn):  # a background thread's error never reaches the request
-        with suppress(RuntimeError):
-            fn()
-
-    client.app.state.container.runner.submit = like_a_thread
-    tid = _start(client)
+    tid = _start(client)  # the queued run's error never reaches the request
     assert _captured(ready, tid) == 0
 
 

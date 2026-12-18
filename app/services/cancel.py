@@ -48,14 +48,27 @@ def _cancel_paused(c: Container, user_id: str, session: SessionRow) -> Reply | N
 
 
 def _cancel_running(c: Container, user_id: str, session: SessionRow) -> Reply | None:
+    """A running session, or a queued one (its job not claimed yet)."""
     if c.pipeline.cancel_live(session.id):
         return 202, {"status": "cancelling"}
     # No run behind the row (a restart, or a run not started yet): nobody else will end it.
-    fail = partial(c.sessions.transition, user_id, session.id, "running", None, "failed")
+    fail = partial(c.sessions.transition, user_id, session.id, session.status, None, "failed")
     won = c.active_runs.if_idle(session.id, fail)
-    if won is None:  # past the graph and finishing: there is nothing left to stop
+    if not won:  # None: past the graph and finishing, nothing left to stop; False: lost the CAS
         return None
-    return _end(c, user_id, session, "failed", "failed", "not_analysed") if won else None
+    if session.status == "queued":
+        _cancel_queued_job(c, user_id, session.id)
+    return _end(c, user_id, session, "failed", "failed", "not_analysed")
+
+
+def _cancel_queued_job(c: Container, user_id: str, session_id: str) -> None:
+    """Keep the job from running (and counting toward the cap). Task 8 replaces this path."""
+    try:
+        job = c.jobs.for_session(user_id, session_id)
+        if job is not None:
+            c.jobs.request_cancel(user_id, job.id, c.job_clock.now())
+    except Exception as exc:  # the session is failed and refunded either way
+        _log.warning("pipeline.cancel_job_failed", error_type=type(exc).__name__)
 
 
 def cancel_session(c: Container, user_id: str, session: SessionRow) -> Reply | None:
@@ -68,7 +81,7 @@ def cancel_session(c: Container, user_id: str, session: SessionRow) -> Reply | N
             return 200, {"status": "cancelled"}
         if current.status == "awaiting_input":
             reply = _cancel_paused(c, user_id, current)
-        elif current.status == "running":
+        elif current.status in ("queued", "running"):
             reply = _cancel_running(c, user_id, current)
         else:
             break
