@@ -23,6 +23,7 @@ TRANSITION_FIELDS: frozenset[str] = frozenset(
         "heartbeat_at",
         "started_at",
         "enqueued_at",
+        "idempotency_key",  # cleared when an abandoned start frees its key
     }
 )
 JSON_FIELDS: frozenset[str] = frozenset({"result", "input"})

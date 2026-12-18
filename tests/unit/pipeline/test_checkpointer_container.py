@@ -19,6 +19,7 @@ def _settings(env: str, dsn: str | None = None) -> AppSettings:
         api={"cors_origins": ["https://a.example"]},
         llm={"default_provider": "fake"},
         db={"dsn": dsn},
+        redis={"url": "redis://redis.invalid:6379/0"},  # required outside dev/test; never dialled
     )
 
 

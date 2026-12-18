@@ -35,12 +35,13 @@ TABLE: dict[tuple[str, str], str] = {
     ("awaiting_input", "cancel"): "cancelled",
     ("awaiting_input", "expire"): "expired",
     ("cancelling", "cancel"): "cancelling",
+    ("queued", "abandon"): "failed",
 }
 
 
-def test_universe_is_8_by_9() -> None:
+def test_universe_is_8_by_10() -> None:
     assert len(STATUSES) == 8
-    assert len(EVENTS) == 9
+    assert len(EVENTS) == 10
 
 
 @pytest.mark.parametrize("event", EVENTS)

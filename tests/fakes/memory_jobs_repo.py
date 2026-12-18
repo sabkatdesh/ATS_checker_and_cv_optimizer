@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
+from app.adapters.db.errors import DbConflict
 from app.domain.jobs.status import CAP_COUNTED, TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.ports.jobs import REFUND_ORDER, TRANSITION_FIELDS, JobEventRow, JobRow
@@ -38,6 +39,12 @@ class MemoryJobsRepo:
 
     def insert(self, conn: Any, row: JobRow) -> None:
         with self.lock:
+            # unique (user_id, idempotency_key); NULL keys never collide, as in Postgres
+            if row.idempotency_key is not None and any(
+                (r.user_id, r.idempotency_key) == (row.user_id, row.idempotency_key)
+                for r in self.rows.values()
+            ):
+                raise DbConflict
             self.rows[row.id] = row
 
     def request_cancel(self, user_id: str, job_id: str, now: datetime) -> JobRow | None:

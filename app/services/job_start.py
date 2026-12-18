@@ -4,8 +4,11 @@ The request never waits on the pipeline; a worker runs the job. Order:
 1. ping the queue (down: nothing is written);
 2. one transaction under the user lock: concurrency cap, hourly creation limit, daily cap,
    session `queued`, reservation, job `queued`;
-3. bump enqueue_seq and enqueue. If that fails after the commit, the job is failed, the hold
-   released and the session failed, then the error is raised.
+3. bump enqueue_seq and enqueue. If that fails after the commit and the job is still queued,
+   it is abandoned (failed, key cleared), the hold released and the session failed, then the
+   error is raised. If the job is no longer queued (a worker claimed it: the enqueue reached
+   Redis after all) or its state is unknown, the start stands and the reply is a normal 202;
+   the worker or the reaper owns the job from there.
 """
 
 import asyncio
@@ -43,30 +46,37 @@ async def start_generation(
     job_id = uuid7()
     job = NewJob(job_id=job_id, idempotency_key=idem_key, now=c.job_clock.now())
     reservation_id = await asyncio.to_thread(credits.start, new, job)
-    # Committed: from here a failure must not leave a queued job holding credits.
+    # Committed: a failure here abandons the still-queued job (and raises), or else leaves the
+    # job to its worker or the reaper and the start stands.
     try:
         seq = await asyncio.to_thread(c.jobs.mark_enqueued, job_id, c.job_clock.now())
         await c.queue.enqueue("generate", job_id, enqueue_seq=seq)
     except Exception as exc:
         code = "QUEUE_UNAVAILABLE" if isinstance(exc, QueueUnavailable) else "ENQUEUE_FAILED"
-        await asyncio.to_thread(_abandon, c, user_id, new.session_id, job_id, reservation_id, code)
-        raise
+        args = (c, user_id, new.session_id, job_id, reservation_id, code)
+        if await asyncio.to_thread(_abandon, *args):
+            raise
     balance = await asyncio.to_thread(_balance_after_reserve, credits, user_id)
     return StartResult(new.session_id, job_id, price, balance)
 
 
 def _abandon(
     c: Container, user_id: str, session_id: str, job_id: str, reservation_id: str, code: str
-) -> None:
-    """Undo a start whose job was never queued, best effort. Only the request that wins the
-    job's fail transition goes on; if a worker claimed it after all, the run is the worker's."""
+) -> bool:
+    """Undo a start whose enqueue failed; True when undone. Only a still-queued job is
+    abandoned (the CAS matches `queued` alone), and its idempotency key is cleared so a retry
+    with the same key can insert a new job. False: a worker claimed it, or the DB could not be
+    reached and the reaper will enqueue it again; either way the start stands."""
     _log.warning("job.enqueue_failed", job_id=job_id, error_code=code)
     try:
-        if c.jobs.transition(job_id, "fail", c.job_clock.now(), error_code=code) is None:
-            return
-    except Exception as exc:  # the reaper finds the queued job and enqueues it again
+        now = c.job_clock.now()
+        abandoned = c.jobs.transition(job_id, "abandon", now, error_code=code, idempotency_key=None)
+    except Exception as exc:
         _log.error("job.abandon_failed", step="job", error_type=type(exc).__name__)
-        return
+        return False
+    if abandoned is None:
+        _log.info("job.enqueue_failed_but_claimed", job_id=job_id)
+        return False
     steps = (
         ("release", partial(c.credits_service.release, reservation_id)),
         ("session", partial(c.sessions.transition, user_id, session_id, "queued", None, "failed")),
@@ -74,8 +84,9 @@ def _abandon(
     for step, run in steps:
         try:
             run()
-        except Exception as exc:
+        except Exception as exc:  # the reaper releases holds of terminal jobs
             _log.error("job.abandon_failed", step=step, error_type=type(exc).__name__)
+    return True
 
 
 def _balance_after_reserve(credits: CreditsService, user_id: str) -> int | None:

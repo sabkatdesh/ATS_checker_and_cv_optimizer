@@ -69,3 +69,12 @@ def test_append_is_single_statement() -> None:
 def test_insert_honours_created_at() -> None:
     assert "coalesce(%s, now())" in jobs_sql.INSERT
     assert jobs_sql.INSERT.count("%s") == 22
+
+
+def test_abandon_matches_only_queued_and_clears_the_key():
+    sql = jobs_sql.transition_sql(
+        "abandon", {"error_code": "X", "idempotency_key": None}, user_scoped=False
+    )
+    assert "case status when 'queued' then 'failed' end" in sql
+    assert "idempotency_key = %(idempotency_key)s" in sql
+    assert "'running'" not in sql and "'cancelling'" not in sql

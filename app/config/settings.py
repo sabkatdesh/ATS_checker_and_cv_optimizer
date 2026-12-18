@@ -130,6 +130,13 @@ class AppSettings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _redis_in_deployed_envs(self) -> "AppSettings":
+        # Without Redis the API queues jobs in process, where no worker ever runs them.
+        if self.env in ("staging", "prod") and self.redis.url is None:
+            raise ValueError(f"redis.url: REDIS__URL is required when env={self.env}")
+        return self
+
+    @model_validator(mode="after")
     def _no_hs256_outside_dev(self) -> "AppSettings":
         if self.auth.hs256_secret is not None and self.env not in ("dev", "test"):
             raise ValueError(f"auth.hs256_secret: not allowed when env={self.env}")

@@ -8,6 +8,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+import structlog
+
 from app.adapters.clock import SystemClock
 from app.adapters.db.job_events_repo import PgJobEventsRepo
 from app.adapters.db.jobs_repo import PgJobsRepo
@@ -26,6 +28,8 @@ from app.ports.rate_limit import RateLimiter
 
 if TYPE_CHECKING:
     from psycopg_pool import ConnectionPool
+
+_log = structlog.get_logger("jobs")
 
 
 @dataclass(frozen=True)
@@ -63,7 +67,8 @@ class JobsWiring:
         with self._lock:
             if self._queue is None:
                 redis = self.settings.redis
-                if redis.url is None:
+                if redis.url is None:  # settings refuse this in staging and prod
+                    _log.warning("queue.in_process", reason="no REDIS__URL; jobs never run")
                     self._queue = MemoryQueue(self.job_clock)
                 else:
                     self._queue = ArqQueue(redis.url, socket_timeout_s=redis.socket_timeout_s)

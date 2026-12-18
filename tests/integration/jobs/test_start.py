@@ -9,6 +9,7 @@ from datetime import timedelta
 import httpx
 import pytest
 
+from app.adapters.db.errors import DbUnavailable
 from app.config.credit_settings import LimitSettings
 from app.config.settings import AppSettings
 from app.container import Container
@@ -199,13 +200,71 @@ def test_enqueue_fails_after_commit_compensates(backend):
     r = _start(backend, "lost-key-0001")
     assert (r.status_code, r.json()["code"]) == (503, "QUEUE_UNAVAILABLE")
     (job,) = backend.jobs.rows.values()
-    assert (job.status, job.error_code) == ("failed", "QUEUE_UNAVAILABLE")
+    assert (job.status, job.error_code, job.idempotency_key) == (
+        "failed",
+        "QUEUE_UNAVAILABLE",
+        None,
+    )
     (session,) = backend.sessions.rows.values()
     assert session["status"] == "failed"
     (reservation,) = backend.credit_ops.reservations.values()
     assert (reservation.row.status, reservation.row.captured) == ("released", 0)
     assert _invariant(backend) == (1000, 0)
     assert backend.idempotency.rows == {}
+
+
+def test_retry_with_the_same_key_after_compensation_starts(backend):
+    real_enqueue = backend.queue.enqueue
+
+    async def down(*args, **kwargs):
+        raise QueueUnavailable("down")
+
+    backend.queue.enqueue = down
+    assert _start(backend, "lost-key-0002").status_code == 503
+    backend.queue.enqueue = real_enqueue
+    r = _start(backend, "lost-key-0002")
+    assert r.status_code == 202
+    live = [j for j in backend.jobs.rows.values() if j.status == "queued"]
+    assert [j.idempotency_key for j in live] == ["lost-key-0002"]
+    assert _invariant(backend) == (1000, PRICE)
+
+
+def test_enqueue_fails_after_a_worker_claimed_the_job_keeps_the_start(backend):
+    """The enqueue timed out after Redis took the job, and a worker already claimed it."""
+
+    async def taken_then_timeout(task, job_id, *, enqueue_seq, defer_s=0):
+        backend.jobs.claim(job_id, enqueue_seq, backend.clock.now())
+        raise QueueUnavailable("timeout")
+
+    backend.queue.enqueue = taken_then_timeout
+    r = _start(backend, "claimed-key-01")
+    assert r.status_code == 202
+    (job,) = backend.jobs.rows.values()
+    assert (job.status, job.idempotency_key) == ("running", "claimed-key-01")
+    assert r.json()["job_id"] == job.id
+    (reservation,) = backend.credit_ops.reservations.values()
+    assert reservation.row.status == "held"
+    assert _invariant(backend) == (1000, PRICE)
+    assert backend.idempotency.rows  # the key is kept: a retry replays, it does not restart
+
+
+def test_enqueue_fails_and_the_db_is_unreachable_keeps_the_start(backend):
+    """The job's state is unknown: it stays queued for the reaper and the hold stays."""
+
+    async def down(*args, **kwargs):
+        raise QueueUnavailable("down")
+
+    def db_down(*args, **kwargs):
+        raise DbUnavailable
+
+    backend.queue.enqueue = down
+    backend.jobs.transition = db_down
+    r = _start(backend)
+    assert r.status_code == 202
+    (job,) = backend.jobs.rows.values()
+    assert job.status == "queued"
+    assert backend.sessions.raw(r.json()["thread_id"])["status"] == "queued"
+    assert _invariant(backend) == (1000, PRICE)
 
 
 def test_start_202_fast_with_slow_llm(backend):

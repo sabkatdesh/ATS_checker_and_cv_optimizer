@@ -9,7 +9,11 @@ from tests.fakes.backend import FakeBackend, auth_header
 
 
 def _client(env: str) -> TestClient:
-    extra = {"api": {"cors_origins": ["https://app.example.com"]}} if env == "prod" else {}
+    deployed = {
+        "api": {"cors_origins": ["https://app.example.com"]},
+        "redis": {"url": "redis://redis.invalid:6379/0"},  # required in prod; never dialled
+    }
+    extra = deployed if env == "prod" else {}
     settings = AppSettings(_env_file=None, env=env, **extra)
     backend = FakeBackend()
     container = Container(

@@ -62,7 +62,11 @@ def _cancel_running(c: Container, user_id: str, session: SessionRow) -> Reply | 
 
 
 def _cancel_queued_job(c: Container, user_id: str, session_id: str) -> None:
-    """Keep the job from running (and counting toward the cap). Task 8 replaces this path."""
+    """Keep the job from running (and counting toward the cap).
+
+    TEMPORARY bridge (M6 Task 6): Task 8 replaces it with the job cancel. Until then the
+    queued session is failed (and refunded) before the job's request_cancel, so a claim that
+    lands in between finds the session no longer queued."""
     try:
         job = c.jobs.for_session(user_id, session_id)
         if job is not None:

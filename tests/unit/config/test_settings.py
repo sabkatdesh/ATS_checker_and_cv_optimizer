@@ -20,6 +20,7 @@ VARS = [
     "AZURE_OPENAI_DEPLOYMENT",
     "AZURE_OPENAI_API_VERSION",
     "AZURE_FOUNDRY",
+    "REDIS__URL",
 ]
 
 
@@ -83,7 +84,23 @@ def test_localhost_rejected_in_prod(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_prod_with_explicit_origin_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENV", "prod")
     monkeypatch.setenv("API__CORS_ORIGINS", "https://app.example.com")
+    monkeypatch.setenv("REDIS__URL", "redis://redis.internal:6379/0")
     assert load().api.cors_origins == ["https://app.example.com"]
+
+
+@pytest.mark.parametrize("env", ["staging", "prod"])
+def test_deployed_envs_need_redis(monkeypatch: pytest.MonkeyPatch, env: str) -> None:
+    monkeypatch.setenv("ENV", env)
+    monkeypatch.setenv("API__CORS_ORIGINS", "https://app.example.com")
+    with pytest.raises(ConfigError) as e:
+        load()
+    assert "redis.url" in str(e.value)
+
+
+@pytest.mark.parametrize("env", ["dev", "test"])
+def test_local_envs_run_without_redis(monkeypatch: pytest.MonkeyPatch, env: str) -> None:
+    monkeypatch.setenv("ENV", env)
+    assert load().redis.url is None
 
 
 def test_unknown_dotenv_keys_ignored(tmp_path: Path) -> None:
