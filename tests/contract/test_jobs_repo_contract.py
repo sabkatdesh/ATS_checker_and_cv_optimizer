@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -24,6 +24,7 @@ class Harness:
     jobs: JobsRepo
     events: JobEventsRepo
     _add: Any
+    backdate: Any  # (job_id, seq, when) -> sets only that event's created_at
 
     def add(self, **kw: Any) -> JobRow:
         kw.setdefault("id", uuid7())
@@ -39,7 +40,15 @@ class Harness:
 
 def _memory() -> Iterator[Harness]:
     jobs = MemoryJobsRepo()
-    yield Harness(jobs, MemoryJobEventsRepo(jobs), lambda row: jobs.insert(None, row))
+    events = MemoryJobEventsRepo(jobs)
+
+    def backdate(job_id: str, seq: int, when: datetime) -> None:
+        events.events = [
+            replace(e, created_at=when) if (e.job_id, e.seq) == (job_id, seq) else e
+            for e in events.events
+        ]
+
+    yield Harness(jobs, events, lambda row: jobs.insert(None, row), backdate)
 
 
 def _pg() -> Iterator[Harness]:
@@ -56,6 +65,15 @@ def _pg() -> Iterator[Harness]:
     pool.open()
     jobs = PgJobsRepo(pool)
     sessions: list[str] = []
+    # Needs migration 20261218000000_job_runtime.sql: it makes jobs.session_id nullable for
+    # import_profile jobs (session_id=None rows below), so the live DB must have it applied.
+
+    def backdate(job_id: str, seq: int, when: datetime) -> None:
+        with pool.connection() as conn:
+            conn.execute(
+                "update public.job_events set created_at = %s where job_id = %s and seq = %s",
+                (when, job_id, seq),
+            )
 
     def add(row: JobRow) -> None:
         with pool.connection() as conn:
@@ -69,7 +87,7 @@ def _pg() -> Iterator[Harness]:
             jobs.insert(conn, row)
 
     try:
-        yield Harness(jobs, PgJobEventsRepo(pool), add)
+        yield Harness(jobs, PgJobEventsRepo(pool), add, backdate)
     finally:
         with pool.connection() as conn:  # cascades to jobs and job_events
             conn.execute("delete from public.cv_sessions where id = any(%s)", (sessions,))
@@ -236,11 +254,12 @@ def test_clear_results_and_prune(h: Harness) -> None:
     assert h.jobs.get_any(old.id).result is None  # type: ignore[union-attr]
     assert h.jobs.get_any(new.id).result == {"b": 1}  # type: ignore[union-attr]
     job = h.add(status="running")
-    h.events.append(job.id, "progress", {})
-    # An event stamped now survives; one older than the cutoff is removed.
-    assert h.events.prune(datetime(2000, 1, 1, tzinfo=UTC)) == 0
-    assert h.events.prune(datetime(2100, 1, 1, tzinfo=UTC)) >= 1
-    assert h.events.after(job.id, 0) == []
+    h.events.append(job.id, "progress", {"old": True})
+    h.events.append(job.id, "progress", {"old": False})
+    h.backdate(job.id, 1, datetime(2000, 1, 1, tzinfo=UTC))
+    # The cutoff only reaches the back-dated row, so a shared database loses nothing else.
+    assert h.events.prune(datetime(2000, 6, 1, tzinfo=UTC)) == 1
+    assert [e.seq for e in h.events.after(job.id, 0)] == [2]
 
 
 def test_for_session(h: Harness) -> None:
