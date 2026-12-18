@@ -1,4 +1,7 @@
+import asyncio
+import inspect
 import socket
+from collections.abc import Awaitable, Callable
 
 import pytest
 
@@ -27,3 +30,30 @@ async def _no_sleep(_delay: float) -> None:
 @pytest.fixture
 def instant_retry() -> RetryPolicy:
     return RetryPolicy(sleep=_no_sleep, rand=lambda: 1.0)
+
+
+# --- async contract tests (no pytest-asyncio): run coroutine tests with asyncio.run ---------
+
+
+@pytest.fixture
+def closers() -> list[Callable[[], Awaitable[None]]]:
+    """Async cleanups (adapter aclose) awaited in the same loop right after the test body."""
+    return []
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
+    if not inspect.iscoroutinefunction(pyfuncitem.obj):
+        return None
+    funcargs = pyfuncitem.funcargs
+    kwargs = {name: funcargs[name] for name in pyfuncitem._fixtureinfo.argnames}
+
+    async def run() -> None:
+        try:
+            await pyfuncitem.obj(**kwargs)
+        finally:
+            for close in funcargs.get("closers", []):
+                await close()
+
+    asyncio.run(run())
+    return True
