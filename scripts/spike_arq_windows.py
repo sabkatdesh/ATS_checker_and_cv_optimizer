@@ -139,7 +139,10 @@ async def check_in_process(url: str) -> dict:
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        await worker.close()
+        try:
+            await worker.close()
+        except Exception as exc:  # noqa: BLE001 - arq's close() uses signal.SIGUSR1 (absent on Windows)
+            out["worker_close_error"] = f"{type(exc).__name__}: {exc}"
         await pool.aclose()
     return out
 
