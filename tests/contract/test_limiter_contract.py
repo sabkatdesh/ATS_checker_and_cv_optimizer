@@ -61,3 +61,10 @@ async def test_limiter_window_resets(env: Env[RateLimiter]) -> None:
 async def test_limiter_down_raises_limiter_unavailable(env: Env[RateLimiter]) -> None:
     with pytest.raises(LimiterUnavailable):
         await env.make_down().hit("b", 1, 60)
+
+
+@pytest.mark.parametrize(("ttl", "expected"), [(5, 5), (1, 1), (0, 1), (-1, 60), (-2, 60)])
+def test_retry_after_never_jumps_to_window_at_window_end(ttl: int, expected: int) -> None:
+    from app.adapters.ratelimit.redis_limiter import retry_after_s
+
+    assert retry_after_s(ttl, 60) == expected

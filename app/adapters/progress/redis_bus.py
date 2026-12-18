@@ -68,6 +68,7 @@ class RedisBus:
             await it.aclose()
             with suppress(*REDIS_DOWN):
                 await pubsub.unsubscribe(channel(job_id))
+            with suppress(*REDIS_DOWN):
                 await pubsub.aclose()
 
     async def set_cancel(self, job_id: str, ttl_s: int) -> None:

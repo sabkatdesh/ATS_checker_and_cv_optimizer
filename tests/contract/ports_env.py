@@ -27,13 +27,26 @@ KINDS = [
 Closers = list[Callable[[], Awaitable[None]]]
 
 
+def check_scratch_url(url: str) -> None:
+    """Pure check (no Redis access): only a plain URL whose path db is 15 may be flushed."""
+    parsed = urlparse(url)
+    if parsed.query:
+        raise ValueError("Redis test URL must have no query string (?db= overrides the path)")
+    db = parsed.path.lstrip("/")
+    if db != str(SCRATCH_DB):
+        raise ValueError(f"Redis test URL must use scratch db {SCRATCH_DB}, got db {db or '0'}")
+
+
 def scratch_url() -> SecretStr:
     """The Redis URL, after refusing anything but db 15, with that db flushed."""
-    db = urlparse(REDIS_URL).path.lstrip("/")
-    if db != str(SCRATCH_DB):
-        pytest.fail(f"M6_REDIS_URL must use scratch db {SCRATCH_DB}, got db {db or '0'}")
+    try:
+        check_scratch_url(REDIS_URL)
+    except ValueError as exc:
+        pytest.fail(str(exc))
     client = redis.Redis.from_url(REDIS_URL)
     try:
+        if client.connection_pool.connection_kwargs.get("db") != SCRATCH_DB:
+            pytest.fail("effective Redis db is not the scratch db")
         client.flushdb()
     finally:
         client.close()

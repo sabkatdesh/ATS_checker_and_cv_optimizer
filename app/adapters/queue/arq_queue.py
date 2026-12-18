@@ -61,6 +61,8 @@ class ArqQueue:
         return arq_id
 
     async def abort(self, arq_id: str, *, timeout_s: float = 2.0) -> bool:
+        """True once the task is stopped. False after a timeout does not mean it will still run:
+        the abort marker stays, so a task that has not started yet is aborted when it starts."""
         job = Job(arq_id, self._redis, _queue_name=self._queue_name)
         try:
             if await job.status() not in _LIVE:

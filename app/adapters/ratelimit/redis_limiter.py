@@ -6,6 +6,16 @@ from app.adapters.redis_common import REDIS_DOWN, build_client
 from app.ports.rate_limit import LimiterUnavailable, RateDecision
 
 
+def retry_after_s(ttl: int, window_s: int) -> int:
+    """TTL rounds to the nearest second, so 0 means under half a second is left: wait 1s.
+
+    -1 (no expiry) and -2 (no key) are not expected after the pipeline; fall back to the window.
+    """
+    if ttl >= 1:
+        return ttl
+    return 1 if ttl == 0 else window_s
+
+
 class RedisLimiter:
     """Fixed window: INCR, EXPIRE NX (window opens at the first hit) and TTL in one pipeline."""
 
@@ -28,4 +38,4 @@ class RedisLimiter:
             raise LimiterUnavailable(type(exc).__name__) from None
         if count <= limit:
             return RateDecision(allowed=True, retry_after_s=0)
-        return RateDecision(allowed=False, retry_after_s=ttl if ttl > 0 else window_s)
+        return RateDecision(allowed=False, retry_after_s=retry_after_s(ttl, window_s))
