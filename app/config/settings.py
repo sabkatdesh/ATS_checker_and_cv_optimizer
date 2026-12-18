@@ -26,6 +26,7 @@ from app.config.db_settings import (
 )
 from app.config.llm_settings import LlmSettings
 from app.config.pipeline_settings import PipelineSettings
+from app.config.queue_settings import QueueSettings, RedisSettings
 
 Env = Literal["dev", "test", "staging", "prod"]
 
@@ -104,6 +105,8 @@ class AppSettings(BaseSettings):
     pricing: PricingSettings = Field(default_factory=PricingSettings)
     limits: LimitSettings = Field(default_factory=LimitSettings)
     payments: PaymentsSettings = Field(default_factory=PaymentsSettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
+    queue: QueueSettings = Field(default_factory=QueueSettings)
     sentry_dsn: SecretStr | None = None
     supabase_url_legacy: str | None = Field(default=None, validation_alias="SUPABASE_URL")
     supabase_secret_key: SecretStr | None = Field(

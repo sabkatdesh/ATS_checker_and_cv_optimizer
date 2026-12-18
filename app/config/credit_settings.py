@@ -15,6 +15,11 @@ class PricingSettings(BaseModel):
 class LimitSettings(BaseModel):
     never_paid_daily_generations: int = 5
     day_timezone: str = "Asia/Dhaka"  # the daily cap resets at midnight here
+    concurrency_never_paid: int = 1  # queued/running/cancelling generate jobs at once
+    concurrency_paid: int = 2
+    job_creations_per_hour: int = 10
+    api_per_min_user: int = 120
+    unauth_per_min_ip: int = 30
 
     @field_validator("day_timezone")
     @classmethod
