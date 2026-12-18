@@ -1,12 +1,12 @@
 """Cancel checkpoints around every node, progress hooks, and the cancelled session status."""
 
+import asyncio
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.adapters.llm._breaker import BreakerRegistry
 from app.adapters.llm._pricing import PriceTable
 from app.adapters.llm.fake import DEFAULT_DIR, FakeTransport
@@ -31,10 +31,11 @@ from app.pipeline.hooks import NODE_STAGES, ProgressEvent
 from app.pipeline.prompts.loader import PromptLibrary
 from app.pipeline.service import PipelineService
 from app.pipeline.state import RunOptions
-from app.services.generation import resume_after_answers, run_new_session
+from app.services.job_cancel import request_cancel
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.job_worker import answer, run_generation
 from tests.pipeline.helpers import deps_for, persona_cv, persona_jd_text, persona_profile, tech_jd
 from tests.pipeline.scripted_gateway import Hang, Outcome, ScriptedGateway
 
@@ -249,31 +250,29 @@ def _container(script: dict[str, list[Outcome]]) -> Container:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=PipelineService(build_state_graph(deps), deps.runs, MemoryCheckpointerFactory()),
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
 
 
 def test_generation_marks_cancelled():
+    """Stop pressed during the rewrite: the worker's watcher sees it and the job ends cancelled."""
     c = _container(_script(rewrite=[Hang(30)]))
-    run_new_session(
-        c,
-        user_id=USER_A,
-        thread_id=TID,
-        profile=persona_profile(),
-        job_description="job description",
-        cover_letter=False,
-        cover_letter_tone=None,
-        cover_letter_length=None,
-    )
+    job = run_generation(c, USER_A, TID, profile=persona_profile())
     assert legacy_status_of(c.sessions, USER_A, TID) == "awaiting_hitl"
-    timer = threading.Timer(0.2, c.pipeline.cancel, (TID,))
+    stops: list[str] = []
+
+    def stop() -> None:
+        stops.append(asyncio.run(request_cancel(c, USER_A, job.id)).status)
+
+    timer = threading.Timer(0.2, stop)
     timer.start()
-    c.sessions.transition(USER_A, TID, "awaiting_input", "questions", "running")  # the reply
-    resume_after_answers(c, user_id=USER_A, thread_id=TID, reply="answers")
+    ended = answer(c, USER_A, TID, "answers")
     timer.join()
+    assert stops == ["cancelling"]
+    assert ended.status == "cancelled"
     assert legacy_status_of(c.sessions, USER_A, TID) == "cancelled"
+    assert [e.type for e in c.job_events.after(job.id, 0)][-2:] == ["cancelling", "cancelled"]
     summary = c.pipeline.summary(TID)
     assert summary is not None and summary.cancelled_stage == "rewrite"
     assert summary.error_code is None

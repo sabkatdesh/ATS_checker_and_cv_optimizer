@@ -5,16 +5,15 @@ from types import SimpleNamespace
 import pytest
 from structlog.testing import capture_logs
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.pipeline.errors import PipelineCancelled, PipelineStepFailed
 from app.pipeline.summary import SessionSummary
 from app.services.finalize import finalize_session
-from app.services.generation import resume_after_answers, run_new_session
 from tests.fakes.backend import FakeBackend, backend_with_session
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.job_worker import answer, run_generation
 
 TID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a06"
 SUMMARY = SessionSummary(domain="tech", eligibility_score=70, ats_after=88)
@@ -53,7 +52,6 @@ def _container(log: list, error: Exception | None = None) -> tuple[Container, Fa
         **backend.repos(),
         pipeline=backend.pipeline,
         checkpointer=_Factory(log, error),
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
@@ -70,16 +68,7 @@ def _result() -> dict:
 
 
 def _start(c: Container) -> None:
-    run_new_session(
-        c,
-        user_id=USER_A,
-        thread_id=TID,
-        profile={},
-        job_description="jd",
-        cover_letter=False,
-        cover_letter_tone=None,
-        cover_letter_length=None,
-    )
+    run_generation(c, USER_A, TID, profile={})
 
 
 def test_terminal_session_copies_summary_then_deletes_thread():
@@ -139,7 +128,12 @@ def test_delete_failure_is_logged_not_raised():
 def test_summary_failure_keeps_checkpoints_for_the_sweep():
     log: list = []
     c, backend = _container(log)
+    backend.pipeline.next_nodes = ["await_answers"]
+    _start(c)  # paused at the questions
+    backend.pipeline.next_nodes = []
+    backend.pipeline.paused[TID] = ["await_answers"]
     backend.pipeline.summary_error = RuntimeError("reader down")
     backend.pipeline.result = _result()
-    resume_after_answers(c, user_id=USER_A, thread_id=TID, reply="x")
+    log.clear()
+    assert answer(c, USER_A, TID, "x").status == "succeeded"
     assert log == [("update", "succeeded", None)]

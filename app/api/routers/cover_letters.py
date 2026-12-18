@@ -1,3 +1,4 @@
+import asyncio
 from functools import partial
 from typing import Any
 
@@ -5,18 +6,17 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import RedirectResponse
 
 from app.api.deps import get_container, require_session, require_user_id
-from app.api.idempotency import run_idempotent
+from app.api.idempotency import run_idempotent_async
 from app.api.schemas.cover_letters import CoverLetterEditRequest, CoverLetterOptionsRequest
 from app.container import Container
-from app.domain.sessions.status import legacy_status
-from app.services.generation import resume_after_cover_letter_options, submit_resume
+from app.services.job_resume import NotWaiting, resume_job
 from app.services.pdf_links import signed_pdf_url
 
 router = APIRouter()
 
 
 @router.post("/sessions/{thread_id}/cover-letter-options")
-def submit_cover_letter_options(
+async def submit_cover_letter_options(
     thread_id: str,
     body: CoverLetterOptionsRequest,
     authorization: str = Header(None),
@@ -26,10 +26,10 @@ def submit_cover_letter_options(
     """
     Submit tone + length for cover letter generation.
     Called when the pipeline paused at cover_letter_hitl waiting for these options.
-    Resumes the pipeline which then generates the cover letter and finalises the session.
+    The same job goes back on the queue; a worker writes the letter and finalises the session.
     """
-    user_id = require_user_id(c, authorization)
-    return run_idempotent(
+    user_id = await asyncio.to_thread(require_user_id, c, authorization)
+    return await run_idempotent_async(
         c,
         user_id,
         idempotency_key,
@@ -40,36 +40,24 @@ def submit_cover_letter_options(
     )
 
 
-def _resume_with_options(
+async def _resume_with_options(
     c: Container, user_id: str, thread_id: str, body: CoverLetterOptionsRequest
 ) -> tuple[int, dict[str, Any]]:
-    session = require_session(c, user_id, thread_id)
-    not_waiting = HTTPException(
-        status_code=400,
-        detail="Session is not waiting for cover letter options",
-    )
-    if legacy_status(session.status, session.awaiting_kind) != "awaiting_cover_letter_options":
-        raise not_waiting
-
+    session = await asyncio.to_thread(require_session, c, user_id, thread_id)
     tone = body.tone if body.tone in ("formal", "conversational") else "formal"
     length = body.length if body.length in ("short", "standard") else "standard"
-
-    # Canonical id = checkpoint thread id; only the compare-and-set winner resumes.
-    sid = session.id
-    if not c.sessions.transition(user_id, sid, session.status, session.awaiting_kind, "running"):
-        raise not_waiting
-
-    run = partial(
-        resume_after_cover_letter_options,
-        c,
-        user_id=user_id,
-        thread_id=sid,
-        tone=tone,
-        length=length,
-    )
-    submit_resume(c, user_id, sid, run)
-
-    return 200, {"status": "resumed", "message": "Generating cover letter. Keep polling /status."}
+    options = {"tone": tone, "length": length}
+    try:
+        resumed = await resume_job(c, user_id, session, "resume_cover_letter", options)
+    except NotWaiting:
+        raise HTTPException(
+            status_code=400, detail="Session is not waiting for cover letter options"
+        ) from None
+    return 200, {
+        "status": "resumed",
+        "message": "Generating cover letter. Keep polling /status.",
+        "job_id": resumed.job_id,
+    }
 
 
 @router.post("/sessions/{thread_id}/cover-letter")

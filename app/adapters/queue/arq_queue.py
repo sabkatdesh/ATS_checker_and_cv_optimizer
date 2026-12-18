@@ -12,6 +12,24 @@ DEFAULT_QUEUE_NAME = "arq:queue"
 _LIVE = {JobStatus.queued, JobStatus.deferred, JobStatus.in_progress}
 
 
+def make_arq_redis(url: SecretStr, *, queue_name: str, socket_timeout_s: float) -> ArqRedis:
+    """An Arq Redis client like arq's create_pool, but with a per-command socket timeout.
+    Connections are made on first use."""
+    s = ArqRedisSettings.from_dsn(url.get_secret_value())
+    return ArqRedis(
+        host=s.host,
+        port=s.port,
+        db=s.database,
+        username=s.username,
+        password=s.password,
+        ssl=s.ssl,
+        socket_timeout=socket_timeout_s,
+        socket_connect_timeout=socket_timeout_s,
+        default_queue_name=queue_name,
+        encoding="utf8",
+    )
+
+
 class ArqQueue:
     """JobQueue on Arq. Built like arq's create_pool, but with a per-command socket timeout."""
 
@@ -22,20 +40,8 @@ class ArqQueue:
         queue_name: str = DEFAULT_QUEUE_NAME,
         socket_timeout_s: float = 2.0,
     ) -> None:
-        s = ArqRedisSettings.from_dsn(url.get_secret_value())
         self._queue_name = queue_name
-        self._redis = ArqRedis(
-            host=s.host,
-            port=s.port,
-            db=s.database,
-            username=s.username,
-            password=s.password,
-            ssl=s.ssl,
-            socket_timeout=socket_timeout_s,
-            socket_connect_timeout=socket_timeout_s,
-            default_queue_name=queue_name,
-            encoding="utf8",
-        )
+        self._redis = make_arq_redis(url, queue_name=queue_name, socket_timeout_s=socket_timeout_s)
 
     async def aclose(self) -> None:
         try:
@@ -52,6 +58,7 @@ class ArqQueue:
             await self._redis.enqueue_job(
                 task,
                 job_id,
+                enqueue_seq,
                 _job_id=arq_id,
                 _queue_name=self._queue_name,
                 _defer_by=timedelta(seconds=defer_s) if defer_s > 0 else None,

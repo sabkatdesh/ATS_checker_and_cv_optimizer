@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.domain.cv.rewrite import RewrittenCV
@@ -105,7 +104,6 @@ def _pdf_container(svc: PipelineService) -> Container:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=svc,
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )

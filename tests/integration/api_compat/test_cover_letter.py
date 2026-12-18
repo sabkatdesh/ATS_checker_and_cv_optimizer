@@ -2,6 +2,7 @@ import pytest
 
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import USER_A, USER_B
+from tests.fakes.job_worker import seed_job
 
 T1 = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 ROUTES = [
@@ -13,7 +14,11 @@ ROUTES = [
 
 def _session(backend, user=USER_A, **extra):
     cols = {"status": "awaiting_input", "awaiting_kind": "cover_letter_options", **extra}
-    return backend.sessions.seed(user, T1, **cols)
+    sid = backend.sessions.seed(user, T1, **cols)
+    paused = cols["status"] == "awaiting_input"
+    job_status = "awaiting_input" if paused else "running"
+    seed_job(backend, user, T1, job_status, awaiting_kind=cols["awaiting_kind"])
+    return sid
 
 
 def _options(client, body):
@@ -49,6 +54,7 @@ def test_options_coerces_invalid_values(client, backend):
     assert r.json() == {
         "status": "resumed",
         "message": "Generating cover letter. Keep polling /status.",
+        "job_id": backend.jobs.for_session(USER_A, T1).id,
     }
     assert ("resume_cover_letter", (T1, "formal", "standard"), {}) in backend.pipeline.calls
 
@@ -98,3 +104,4 @@ def test_options_resumes_and_finalizes(client, backend):
     assert _options(client, {"tone": "formal", "length": "short"}).status_code == 200
     row = backend.sessions.raw(T1)
     assert (row["status"], row["awaiting_kind"]) == ("succeeded", None)
+    assert backend.jobs.for_session(USER_A, T1).status == "succeeded"

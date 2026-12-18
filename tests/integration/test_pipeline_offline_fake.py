@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.domain.cv.rewrite import RewrittenCV
@@ -19,7 +18,7 @@ from app.services.profile_import import import_profile
 from tests.fakes.backend import FakeBackend, auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
-from tests.fakes.legacy_jobs import DrainingClient
+from tests.fakes.job_worker import JobClient
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _PROFILE = Path(__file__).resolve().parents[1] / "fixtures" / "profiles" / "jane_example.json"
@@ -61,7 +60,6 @@ def container() -> Container:
     return Container(
         AppSettings(_env_file=None, env="test", llm={"default_provider": "fake"}),
         **backend.repos(),
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
@@ -119,8 +117,8 @@ def test_usage_records_cover_every_pipeline_step(container):
 
 def test_api_start_and_reply_offline(container):
     container.master_profiles.upsert_default(USER_A, _profile())
-    # TEMPORARY until Tasks 7/8: the client runs the queued generate job after each request.
-    client = DrainingClient(create_app(container), raise_server_exceptions=False)
+    # The in-process worker runs each queued job (JobRunner) after the request.
+    client = JobClient(create_app(container), raise_server_exceptions=False)
     r = client.post("/sessions/start", json={"job_description": JD}, headers=start_headers())
     assert r.status_code == 202
     tid = r.json()["thread_id"]
@@ -138,6 +136,12 @@ def test_api_start_and_reply_offline(container):
     assert row is not None and row.pipeline_summary["jd"]["title"] == "Backend Engineer"
     assert container.pipeline.get_state(tid)["values"] == {}
     assert FakePdfRenderer.calls
+    job = container.jobs.for_session(USER_A, tid)
+    # One job across the pause: it asked its question, was resumed and succeeded; the resume
+    # starts a fresh attempts budget, so this is the first claim since the reply.
+    assert job is not None and (job.status, job.attempt) == ("succeeded", 1)
+    types = [e.type for e in container.job_events.after(job.id, 0)]
+    assert "question" in types and types[-1] == "done"
 
 
 def test_profile_import_offline(container):

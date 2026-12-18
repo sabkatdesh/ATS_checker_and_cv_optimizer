@@ -17,6 +17,9 @@ class FakePipeline:
         self.error: Exception | None = None
         self.calls: list[tuple[str, tuple, dict]] = []
         self.cancel_result = False
+        # Checkpoints: threads paused at a node (seeded) and threads a run or resume has touched.
+        self.paused: dict[str, list[str]] = {}
+        self.threads: set[str] = set()
 
     def _enter(self, name, args, kwargs):
         self.calls.append((name, args, kwargs))
@@ -39,11 +42,13 @@ class FakePipeline:
             "options": options,
         }
         self._enter("run", (), kwargs)
+        self.threads.add(thread_id)
         return self.result
 
     def get_state(self, thread_id: str) -> dict:
         self._enter("get_state", (thread_id,), {})
-        return {"values": self.values, "next": self.next_nodes, "interrupt": None}
+        waiting = self.paused.get(thread_id, self.next_nodes)
+        return {"values": self.values, "next": waiting, "interrupt": None}
 
     def resume(
         self,
@@ -53,13 +58,20 @@ class FakePipeline:
         hooks: NodeHooks | None = None,
     ) -> dict:
         self._enter("resume", (thread_id, reply), {})
+        self._resumed(thread_id)
         return self.result
 
     def resume_cover_letter(
         self, thread_id: str, tone: str, length: str, *, hooks: NodeHooks | None = None
     ) -> dict:
         self._enter("resume_cover_letter", (thread_id, tone, length), {})
+        self._resumed(thread_id)
         return self.result
+
+    def _resumed(self, thread_id: str) -> None:
+        """Past the seeded pause: from now on the state is what the test scripted next."""
+        self.paused.pop(thread_id, None)
+        self.threads.add(thread_id)
 
     def summary(self, thread_id: str) -> SessionSummary | None:
         self.calls.append(("summary", (thread_id,), {}))
@@ -117,4 +129,4 @@ class FakePipeline:
         return self.result
 
     def has_checkpoint(self, thread_id: str) -> bool:
-        return bool(self.values)
+        return thread_id in self.paused or thread_id in self.threads

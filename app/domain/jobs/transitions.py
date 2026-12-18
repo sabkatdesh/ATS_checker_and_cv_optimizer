@@ -13,6 +13,7 @@ JobEvent = Literal[
     "expire",
     "requeue",
     "abandon",
+    "unresume",
 ]
 
 
@@ -42,6 +43,8 @@ _TABLE: dict[tuple[JobStatus, JobEvent], JobStatus] = {
     ("cancelling", "cancel"): "cancelling",
     # A start whose enqueue failed: only a job no worker has claimed may be abandoned.
     ("queued", "abandon"): "failed",
+    # A resume whose enqueue failed goes back to waiting, unless a worker claimed it already.
+    ("queued", "unresume"): "awaiting_input",
 }
 
 

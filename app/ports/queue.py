@@ -3,8 +3,8 @@ from typing import Any, Literal, Protocol
 
 TaskName = Literal["generate", "resume", "resume_cover_letter", "import_profile", "enforce_cancel"]
 
-# A worker function as Arq calls it: (ctx, job_id). ctx["job_id"] is the arq id.
-TaskHandler = Callable[[dict[str, Any], str], Coroutine[Any, Any, object]]
+# A worker function as Arq calls it: (ctx, job_id, enqueue_seq). ctx["job_id"] is the arq id.
+TaskHandler = Callable[[dict[str, Any], str, int], Coroutine[Any, Any, object]]
 Handlers = Mapping[TaskName, TaskHandler]
 
 

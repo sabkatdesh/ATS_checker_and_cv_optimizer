@@ -6,7 +6,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.adapters.db.errors import DbConflict, DbInvalidData, DbUnavailable
-from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
+from app.domain.jobs.errors import (
+    ConcurrencyLimited,
+    CreationRateLimited,
+    JobNotCancellable,
+    JobNotFound,
+    SessionNotAwaitingInput,
+)
 from app.ports.queue import QueueUnavailable
 
 _log = structlog.get_logger("api")
@@ -65,6 +71,29 @@ async def _handle_creation_rate_limited(request: Request, exc: Exception) -> JSO
         "RATE_LIMITED", 429, "Too many requests", detail, retry_after=exc.retry_after_s
     )
     return await _handle_app_error(request, error)
+
+
+# Job-state refusals: exception -> (code, status, title, detail).
+_JOB_PROBLEMS: dict[type[Exception], tuple[str, int, str, str]] = {
+    JobNotFound: ("JOB_NOT_FOUND", 404, "Not found", "No such job."),
+    JobNotCancellable: (
+        "JOB_NOT_CANCELLABLE",
+        409,
+        "Cannot cancel",
+        "This generation can no longer be stopped.",
+    ),
+    SessionNotAwaitingInput: (
+        "SESSION_NOT_AWAITING_INPUT",
+        409,
+        "Not waiting for input",
+        "This generation is no longer waiting for your answers.",
+    ),
+}
+
+
+async def _handle_job_problem(request: Request, exc: Exception) -> JSONResponse:
+    code, status, title, detail = _JOB_PROBLEMS[type(exc)]
+    return await _handle_app_error(request, AppError(code, status, title, detail))
 
 
 async def _handle_db_unavailable(request: Request, exc: Exception) -> JSONResponse:
@@ -127,6 +156,8 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(QueueUnavailable, _handle_queue_unavailable)
     app.add_exception_handler(ConcurrencyLimited, _handle_concurrency_limited)
     app.add_exception_handler(CreationRateLimited, _handle_creation_rate_limited)
+    for job_problem in _JOB_PROBLEMS:
+        app.add_exception_handler(job_problem, _handle_job_problem)
     app.add_exception_handler(psycopg.IntegrityError, _handle_db_integrity)
     app.add_exception_handler(psycopg.DataError, _handle_db_data)
     app.add_exception_handler(psycopg.OperationalError, _handle_db_operational)

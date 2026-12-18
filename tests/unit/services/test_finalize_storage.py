@@ -2,7 +2,6 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.main import create_app
@@ -21,7 +20,6 @@ def _container(backend: FakeBackend | None = None) -> tuple[Container, FakeBacke
     c = Container(
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )

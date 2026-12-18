@@ -1,0 +1,148 @@
+"""Answering a paused job: same job re-queued with the reply, expiry, double submits, 503."""
+
+import asyncio
+from datetime import timedelta
+
+from app.ports.queue import QueueUnavailable
+from tests.fakes.backend import auth_header
+from tests.fakes.fake_auth import USER_A
+from tests.fakes.job_worker import run_due
+from tests.integration.jobs.cancel_world import client, ledger, new_world, start_job
+from tests.integration.jobs.runner_world import events, script
+
+
+def _paused():
+    """A real run paused at the gap questions (a hold of 8)."""
+    backend, c = new_world(script(questions=True))
+    job = start_job(c)
+    asyncio.run(run_due(c))
+    assert backend.jobs.rows[job.id].status == "awaiting_input"
+    return backend, c, job
+
+
+def _reply(tc, job, key=None, body=None):
+    headers = {**auth_header(), **({"Idempotency-Key": key} if key else {})}
+    return tc.post(
+        f"/sessions/{job.session_id}/reply", json=body or {"user_qna": "answers"}, headers=headers
+    )
+
+
+def test_resume_requeues_same_job():
+    backend, c, job = _paused()
+    tc = client(c)
+    r = _reply(tc, job)
+    assert r.status_code == 200 and r.json()["job_id"] == job.id
+    row = backend.jobs.rows[job.id]
+    assert (row.status, row.input, row.attempt) == ("queued", {"reply": "answers"}, 0)
+    assert row.enqueue_seq == job.enqueue_seq + 1
+    assert backend.sessions.raw(job.session_id)["status"] == "queued"
+    assert asyncio.run(backend.queue.exists(f"{job.id}:{row.enqueue_seq}"))
+    tc.drain()
+    done = backend.jobs.rows[job.id]
+    assert (done.status, done.input, done.attempt) == ("succeeded", None, 1)
+    assert len(backend.jobs.rows) == 1  # no second job
+    assert [k for k, _, _ in ledger(backend, job)] == ["reserve", "capture"]  # one hold, one settle
+    assert [e.type for e in events(backend, job)][-1] == "done"
+
+
+def test_answers_after_expiry_409():
+    """Past expires_at the answers are refused even before the reaper has expired the job."""
+    backend, c, job = _paused()
+    expires = backend.jobs.rows[job.id].expires_at
+    assert expires is not None
+    backend.clock.advance((expires - backend.clock.now()).total_seconds())
+    r = _reply(client(c), job)
+    assert (r.status_code, r.json()["code"]) == (409, "SESSION_NOT_AWAITING_INPUT")
+    assert backend.jobs.rows[job.id].status == "awaiting_input"  # the reaper's to expire
+    assert backend.credits.balance(USER_A) == (100, 8)
+
+
+def test_answers_just_before_expiry_are_taken():
+    backend, c, job = _paused()
+    expires = backend.jobs.rows[job.id].expires_at
+    assert expires is not None
+    backend.clock.advance((expires - backend.clock.now() - timedelta(seconds=1)).total_seconds())
+    assert _reply(client(c), job).status_code == 200
+
+
+def test_answers_after_cancel_409():
+    backend, c, job = _paused()
+    tc = client(c)
+    assert tc.post(f"/jobs/{job.id}/cancel", headers=auth_header()).status_code == 200
+    r = _reply(tc, job)
+    assert (r.status_code, r.json()["code"]) == (409, "SESSION_NOT_AWAITING_INPUT")
+
+
+def test_reply_twice_returns_existing():
+    backend, c, job = _paused()
+    tc = client(c)
+    first, second = _reply(tc, job, key="reply-key-0001"), _reply(tc, job, key="reply-key-0002")
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert first.json() == second.json()
+    assert backend.jobs.rows[job.id].enqueue_seq == job.enqueue_seq + 1  # enqueued once
+    tc.drain()
+    assert backend.jobs.rows[job.id].status == "succeeded"
+    assert [k for k, _, _ in ledger(backend, job)] == ["reserve", "capture"]
+    # Once the run has used the reply, another submit is a plain "not waiting".
+    assert _reply(tc, job).status_code in (400, 409)
+
+
+def test_reply_enqueue_unavailable_503():
+    backend, c, job = _paused()
+    tc = client(c)
+    backend.queue.down = True
+    r = _reply(tc, job)
+    assert (r.status_code, r.json()["code"]) == (503, "QUEUE_UNAVAILABLE")
+    row = backend.jobs.rows[job.id]
+    assert (row.status, row.input) == ("awaiting_input", None)
+    session = backend.sessions.raw(job.session_id)
+    assert (session["status"], session["awaiting_kind"]) == ("awaiting_input", "questions")
+    assert backend.credits.balance(USER_A) == (100, 8)
+    backend.queue.down = False
+    assert _reply(tc, job).status_code == 200  # answering again works
+    tc.drain()
+    assert backend.jobs.rows[job.id].status == "succeeded"
+
+
+def test_enqueue_failure_after_a_claim_keeps_the_resume():
+    """The enqueue reached Redis and a worker claimed the job before the error came back:
+    the `unresume` CAS loses and the job stays with its worker."""
+    backend, c, job = _paused()
+    real = backend.queue.enqueue
+
+    async def enqueue_then_fail(task, job_id, *, enqueue_seq, defer_s=0):
+        await real(task, job_id, enqueue_seq=enqueue_seq, defer_s=defer_s)
+        backend.jobs.claim(job_id, enqueue_seq, backend.clock.now())
+        raise QueueUnavailable("timeout")
+
+    backend.queue.enqueue = enqueue_then_fail  # type: ignore[method-assign]
+    r = _reply(client(c), job)
+    assert r.status_code == 503
+    assert backend.jobs.rows[job.id].status == "running"
+
+
+def test_get_job_polling_view_and_events():
+    backend, c, job = _paused()
+    tc = client(c)
+    r = tc.get(f"/jobs/{job.id}", headers=auth_header())
+    assert r.status_code == 200
+    body = r.json()
+    row = backend.jobs.rows[job.id]
+    assert body == {
+        "id": job.id,
+        "kind": "generate",
+        "status": "awaiting_input",
+        "stage": row.stage,
+        "pct": body["pct"],
+        "last_seq": row.event_seq,
+        "refund_progress": "analysed",
+        "error_code": None,
+        "session_id": job.session_id,
+    }
+    assert 0 < body["pct"] < 100 and "events" not in body
+    page = tc.get(f"/jobs/{job.id}?after_seq=2", headers=auth_header()).json()
+    seqs = [e["seq"] for e in page["events"]]
+    assert seqs == list(range(3, row.event_seq + 1))
+    assert page["events"][-1]["type"] == "question"
+    assert tc.get(f"/jobs/{job.id}?after_seq=-1", headers=auth_header()).status_code == 422
+    assert tc.get(f"/jobs/{job.id}").status_code == 401

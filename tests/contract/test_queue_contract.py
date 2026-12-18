@@ -100,24 +100,24 @@ async def test_down_error_never_carries_the_url() -> None:
 async def test_memory_runs_each_task_once_and_honours_defer() -> None:
     clock = FrozenClock()
     q = MemoryQueue(clock)
-    ran: list[tuple[str, str]] = []
+    ran: list[tuple[str, str, int]] = []
 
-    async def handler(ctx: dict[str, Any], job_id: str) -> None:
-        ran.append((ctx["job_id"], job_id))
+    async def handler(ctx: dict[str, Any], job_id: str, enqueue_seq: int) -> None:
+        ran.append((ctx["job_id"], job_id, enqueue_seq))
 
     handlers = {"generate": handler, "enforce_cancel": handler}
     await q.enqueue("generate", "j1", enqueue_seq=1)
     await q.enqueue("generate", "j1", enqueue_seq=1)  # duplicate
     await q.enqueue("enforce_cancel", "j1", enqueue_seq=1, defer_s=30)
     await q.run_until_idle(handlers)
-    assert ran == [("j1:1", "j1")]
+    assert ran == [("j1:1", "j1", 1)]
     assert await q.exists("cancel:j1:1")
     clock.advance(29)
     await q.run_until_idle(handlers)
     assert len(ran) == 1
     clock.advance(1)
     await q.run_until_idle(handlers)
-    assert ran[-1] == ("cancel:j1:1", "j1")
+    assert ran[-1] == ("cancel:j1:1", "j1", 1)
     assert not await q.exists("cancel:j1:1")
 
 
@@ -125,7 +125,7 @@ async def test_memory_abort_queued_removes_it() -> None:
     q = MemoryQueue(FrozenClock())
     ran: list[str] = []
 
-    async def handler(ctx: dict[str, Any], job_id: str) -> None:
+    async def handler(ctx: dict[str, Any], job_id: str, enqueue_seq: int) -> None:
         ran.append(job_id)
 
     await q.enqueue("generate", "j1", enqueue_seq=1)
@@ -146,8 +146,9 @@ async def test_arq_abort_cancels_running_task(closers: Closers) -> None:
     closers.append(q.aclose)
     marks: dict[str, bool] = {}
 
-    async def generate(ctx: dict[str, Any], job_id: str) -> None:
+    async def generate(ctx: dict[str, Any], job_id: str, enqueue_seq: int) -> None:
         marks["started"] = True
+        marks["seq_ok"] = enqueue_seq == 1
         try:
             await asyncio.sleep(60)
         except asyncio.CancelledError:
@@ -170,6 +171,7 @@ async def test_arq_abort_cancels_running_task(closers: Closers) -> None:
                 break
             await asyncio.sleep(0.1)
         assert marks.get("started"), "task never started"
+        assert marks.get("seq_ok"), "the worker did not get the enqueue_seq"
         assert await q.exists(arq_id)
         assert await q.abort(arq_id, timeout_s=5) is True
         assert marks.get("cancelled") is True

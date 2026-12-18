@@ -6,7 +6,6 @@ from collections.abc import Callable
 from psycopg_pool import ConnectionPool
 
 from app.adapters.auth.factory import build_token_verifier
-from app.adapters.background.thread_runner import ThreadRunner
 from app.adapters.db.checkpointer_select import select_checkpointer
 from app.adapters.db.errors import DbUnavailable
 from app.adapters.db.guard_repo import PgGuardRepo
@@ -31,7 +30,6 @@ from app.pipeline.graph import build_state_graph
 from app.pipeline.prompts.loader import PromptLibrary
 from app.pipeline.service import PipelineService
 from app.ports.auth import TokenVerifier
-from app.ports.background import BackgroundRunner
 from app.ports.blob_storage import BlobStorage
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.embeddings import EmbeddingProvider
@@ -49,7 +47,6 @@ from app.ports.repositories import (
     TemplateRepo,
 )
 from app.ports.usage import UsageSink
-from app.services.active_runs import ActiveRuns
 
 
 def _default_storage(settings: AppSettings, supabase: Callable[[], SupabaseClient]) -> BlobStorage:
@@ -96,7 +93,6 @@ class Container(CreditsWiring, JobsWiring):
         auth: TokenVerifier | None = None,
         storage: BlobStorage | None = None,
         pipeline: PipelineRunner | None = None,
-        runner: BackgroundRunner | None = None,
         pdf_factory: Callable[[], CvPdfRenderer] | None = None,
         cover_letter_factory: Callable[[], CoverLetterRenderer] | None = None,
         llm: LLMGateway | None = None,
@@ -124,7 +120,6 @@ class Container(CreditsWiring, JobsWiring):
         self._auth = auth
         self._storage = storage
         self._pipeline = pipeline
-        self._runner = runner
         self._supabase: SupabaseClient | None = None
         self._pool = pool
         self._closed = False
@@ -139,7 +134,6 @@ class Container(CreditsWiring, JobsWiring):
         self._init_jobs(job_ports)
         self._guards = guards
         self._checkpointer = checkpointer
-        self.active_runs = ActiveRuns()
         self._llm = llm
         self._embeddings = embeddings
         self.prompts = PromptLibrary()
@@ -247,13 +241,6 @@ class Container(CreditsWiring, JobsWiring):
                     self.settings, self.llm, self.prompts, self.checkpointer
                 )
             return self._pipeline
-
-    @property
-    def runner(self) -> BackgroundRunner:
-        with self._lock:
-            if self._runner is None:
-                self._runner = ThreadRunner()
-            return self._runner
 
     @property
     def llm(self) -> LLMGateway:

@@ -8,17 +8,17 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from app.api.credit_problems import credit_problems
 from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
-from app.api.idempotency import run_idempotent, run_idempotent_async
+from app.api.idempotency import run_idempotent_async
 from app.api.schemas.sessions import HITLReplyRequest, StartSessionRequest
 from app.container import Container
 from app.domain.common import uuid7
 from app.domain.cv.minimums import check_minimums
 from app.domain.cv.profile_to_cv import profile_to_universal_cv
 from app.domain.parsing.input_validator import validate_jd
-from app.domain.sessions.status import TERMINAL_STATUSES, legacy_status
+from app.domain.sessions.status import TERMINAL_STATUSES
 from app.ports.credits import NewSession
 from app.ports.repositories import SessionRow
-from app.services.generation import resume_after_answers, submit_resume
+from app.services.job_resume import NotWaiting, resume_job
 from app.services.job_start import start_generation
 from app.services.session_view import list_view, status_view
 
@@ -136,7 +136,7 @@ def _priced_session(c: Container, user_id: str, body: StartSessionRequest) -> Ne
 
 
 @router.post("/sessions/{thread_id}/reply")
-def hitl_reply(
+async def hitl_reply(
     thread_id: str,
     body: HITLReplyRequest,
     authorization: str = Header(None),
@@ -145,10 +145,10 @@ def hitl_reply(
 ):
     """
     User submits answers to HITL gap questions.
-    Resumes the pipeline from where it paused.
+    The same job goes back on the queue with the answers; a worker resumes it.
     """
-    user_id = require_user_id(c, authorization)
-    return run_idempotent(
+    user_id = await asyncio.to_thread(require_user_id, c, authorization)
+    return await run_idempotent_async(
         c,
         user_id,
         idempotency_key,
@@ -159,24 +159,21 @@ def hitl_reply(
     )
 
 
-def _resume_with_answers(
+async def _resume_with_answers(
     c: Container, user_id: str, thread_id: str, body: HITLReplyRequest
 ) -> tuple[int, dict[str, Any]]:
-    session = require_session(c, user_id, thread_id)
-
-    not_waiting = HTTPException(status_code=400, detail="Session is not waiting for your input")
-    if legacy_status(session.status, session.awaiting_kind) != "awaiting_hitl":
-        raise not_waiting
-    # The canonical (lower-case) id is the checkpoint thread id; only the request that wins
-    # the compare-and-set resumes, so a double submit cannot resume twice.
-    sid = session.id
-    if not c.sessions.transition(user_id, sid, session.status, session.awaiting_kind, "running"):
-        raise not_waiting
-
-    run = partial(resume_after_answers, c, user_id=user_id, thread_id=sid, reply=body.to_reply())
-    submit_resume(c, user_id, sid, run)
-
-    return 200, {"status": "resumed", "message": "Pipeline resumed. Keep polling /status"}
+    session = await asyncio.to_thread(require_session, c, user_id, thread_id)
+    try:
+        resumed = await resume_job(c, user_id, session, "resume", {"reply": body.to_reply()})
+    except NotWaiting:
+        raise HTTPException(
+            status_code=400, detail="Session is not waiting for your input"
+        ) from None
+    return 200, {
+        "status": "resumed",
+        "message": "Pipeline resumed. Keep polling /status",
+        "job_id": resumed.job_id,
+    }
 
 
 @router.get("/sessions/{thread_id}/status")

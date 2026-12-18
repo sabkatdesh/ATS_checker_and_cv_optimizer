@@ -5,7 +5,6 @@ from collections.abc import Iterator
 import pytest
 from langgraph.checkpoint.postgres.base import BasePostgresSaver
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.domain.common import uuid7
@@ -26,7 +25,6 @@ def _container(dsn: str) -> Container:
     )
     return Container(
         settings,
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )

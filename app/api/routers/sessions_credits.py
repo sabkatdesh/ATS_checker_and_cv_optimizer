@@ -1,5 +1,6 @@
 """Session actions that move credits."""
 
+import asyncio
 from dataclasses import asdict
 from functools import partial
 from typing import Any
@@ -9,10 +10,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from app.api.credit_problems import credit_problems
 from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
-from app.api.idempotency import run_idempotent
+from app.api.idempotency import run_idempotent, run_idempotent_async
+from app.api.routers.jobs import cancel_status
 from app.api.schemas.sessions import SwitchTemplateRequest
 from app.container import Container
-from app.services.cancel import cancel_session
+from app.domain.jobs.errors import JobNotCancellable
+from app.services.job_cancel import request_cancel
 from app.services.template_switch import (
     RenderFailed,
     RerenderUnavailable,
@@ -25,18 +28,19 @@ router = APIRouter()
 
 
 @router.post("/sessions/{thread_id}/cancel")
-def cancel(
+async def cancel(
     thread_id: str,
     authorization: str = Header(None),
     idempotency_key: str | None = Header(None),
     c: Container = Depends(get_container),
 ):
     """
-    Stop a generation. A live run answers 202 and settles when it stops; a paused or
-    orphaned session ends here and returns the unused credits.
+    Stop a generation: the session's job is cancelled (the same as POST /jobs/{id}/cancel).
+    A running job answers 202 and settles when it stops; a queued or paused one ends here and
+    returns the unused credits.
     """
-    user_id = require_user_id(c, authorization)
-    return run_idempotent(
+    user_id = await asyncio.to_thread(require_user_id, c, authorization)
+    return await run_idempotent_async(
         c,
         user_id,
         idempotency_key,
@@ -47,17 +51,16 @@ def cancel(
     )
 
 
-def _cancel(c: Container, user_id: str, thread_id: str) -> tuple[int, dict[str, Any]]:
-    session = require_session(c, user_id, thread_id)
-    reply = cancel_session(c, user_id, session)
-    if reply is None:
-        raise AppError(
-            "JOB_NOT_CANCELLABLE",
-            409,
-            "Cannot cancel",
-            "This generation can no longer be stopped.",
-        )
-    return reply
+async def _cancel(c: Container, user_id: str, thread_id: str) -> tuple[int, dict[str, Any]]:
+    session = await asyncio.to_thread(require_session, c, user_id, thread_id)
+    job = await asyncio.to_thread(c.jobs.for_session, user_id, session.id)
+    if job is None:  # a session with no job has no run to stop
+        raise JobNotCancellable
+    reply = await request_cancel(c, user_id, job.id)
+    body: dict[str, Any] = {"status": reply.status}
+    if reply.refund is not None:
+        body["credits_returned"] = reply.refund.released
+    return cancel_status(reply), body
 
 
 @router.post("/sessions/{thread_id}/template")

@@ -12,6 +12,7 @@ from app.container import Container
 from app.ports.idempotency import InProgress, New, Replay
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import TOKEN_B, USER_A, USER_B
+from tests.fakes.job_worker import seed_job
 from tests.fakes.memory_idempotency import MemoryIdempotencyStore
 
 KEY = "key-0001-abcd"
@@ -225,6 +226,7 @@ def _claim(client, headers=None):
 
 def test_reply_replays_and_resumes_once(client, backend):
     backend.sessions.seed(USER_A, T1, status="awaiting_input", awaiting_kind="questions")
+    seed_job(backend, USER_A, T1, "awaiting_input", awaiting_kind="questions")
     first, second = _reply(client), _reply(client)
     assert (second.status_code, second.json()) == (first.status_code, first.json())
     assert first.status_code == 200
@@ -253,6 +255,7 @@ def test_reply_without_login_is_401_before_the_key(client, backend):
 
 def test_cover_letter_options_replays_and_resumes_once(client, backend):
     backend.sessions.seed(USER_A, T1, status="awaiting_input", awaiting_kind="cover_letter_options")
+    seed_job(backend, USER_A, T1, "awaiting_input", awaiting_kind="cover_letter_options")
     first, second = _cover(client), _cover(client)
     assert (second.status_code, second.json()) == (first.status_code, first.json())
     assert first.status_code == 200

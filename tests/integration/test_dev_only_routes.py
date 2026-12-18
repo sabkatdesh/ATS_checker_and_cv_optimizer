@@ -1,7 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.main import create_app
@@ -16,9 +15,7 @@ def _client(env: str) -> TestClient:
     extra = deployed if env == "prod" else {}
     settings = AppSettings(_env_file=None, env=env, **extra)
     backend = FakeBackend()
-    container = Container(
-        settings, **backend.repos(), pipeline=backend.pipeline, runner=InlineRunner()
-    )
+    container = Container(settings, **backend.repos(), pipeline=backend.pipeline)
     return TestClient(create_app(container), raise_server_exceptions=False)
 
 

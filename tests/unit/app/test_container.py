@@ -3,7 +3,6 @@ import sys
 import threading
 from pathlib import Path
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from tests.fakes.fake_renderers import FakePdfRenderer
@@ -39,19 +38,18 @@ def test_build_container_imports_nothing_legacy(tmp_path):
 
 
 def test_overrides_are_used():
-    storage, auth, pipeline, runner = object(), object(), object(), InlineRunner()
+    storage, auth, pipeline = object(), object(), object()
     c = Container(
         AppSettings(_env_file=None),
         storage=storage,  # type: ignore[arg-type]
         auth=auth,  # type: ignore[arg-type]
         pipeline=pipeline,  # type: ignore[arg-type]
-        runner=runner,
         pdf_factory=FakePdfRenderer,
     )
     assert c.storage is storage
     assert c.auth is auth
     assert c.pipeline is pipeline
-    assert c.runner is runner
+    assert not hasattr(c, "runner")  # generations run on the worker (M6), not in the API
     assert isinstance(c.make_pdf_renderer(), FakePdfRenderer)
 
 
@@ -82,12 +80,6 @@ def test_lazy_storage_built_once_across_threads(monkeypatch):
 def test_make_pdf_renderer_returns_new_instance_each_call():
     c = Container(AppSettings(_env_file=None), pdf_factory=FakePdfRenderer)
     assert c.make_pdf_renderer() is not c.make_pdf_renderer()
-
-
-def test_inline_runner_runs_synchronously():
-    ran: list[int] = []
-    InlineRunner().submit(lambda: ran.append(1))
-    assert ran == [1]
 
 
 def test_builder_reading_another_property_does_not_deadlock(monkeypatch):

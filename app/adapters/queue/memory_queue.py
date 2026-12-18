@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from app.ports.clock import Clock
 from app.ports.queue import Handlers, QueueUnavailable, TaskName, arq_job_id
@@ -11,6 +12,7 @@ class _Entry:
     task: TaskName
     job_id: str
     run_at: datetime
+    enqueue_seq: int = 0
     state: str = "queued"  # queued | running | done
 
 
@@ -22,6 +24,7 @@ class MemoryQueue:
         self._entries: dict[str, _Entry] = {}
         self._running: dict[str, asyncio.Task[object]] = {}
         self.down = False  # test hook: simulate an unreachable backend
+        self.ctx: dict[str, Any] = {}  # what each handler gets as ctx, like Arq's worker ctx
 
     def _check(self) -> None:
         if self.down:
@@ -34,7 +37,7 @@ class MemoryQueue:
         arq_id = arq_job_id(task, job_id, enqueue_seq)
         if arq_id not in self._entries:
             run_at = self._clock.now() + timedelta(seconds=defer_s)
-            self._entries[arq_id] = _Entry(task, job_id, run_at)
+            self._entries[arq_id] = _Entry(task, job_id, run_at, enqueue_seq)
         return arq_id
 
     async def abort(self, arq_id: str, *, timeout_s: float = 2.0) -> bool:
@@ -60,6 +63,9 @@ class MemoryQueue:
     async def ping(self) -> None:
         self._check()
 
+    def _ctx(self, arq_id: str) -> dict[str, Any]:
+        return {**self.ctx, "job_id": arq_id}
+
     async def run_until_idle(self, handlers: Handlers) -> None:
         """Run every task that is due, oldest first, until none is due.
 
@@ -76,7 +82,9 @@ class MemoryQueue:
                 return
             arq_id, entry = min(due, key=lambda item: item[1].run_at)
             entry.state = "running"
-            task = asyncio.ensure_future(handlers[entry.task]({"job_id": arq_id}, entry.job_id))
+            task = asyncio.ensure_future(
+                handlers[entry.task](self._ctx(arq_id), entry.job_id, entry.enqueue_seq)
+            )
             self._running[arq_id] = task
             try:
                 await task

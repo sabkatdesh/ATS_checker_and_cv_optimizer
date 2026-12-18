@@ -4,6 +4,7 @@ from app.domain.questions.schemas import GapQuestion
 from app.pipeline.errors import NotAwaitingInput
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import USER_A, USER_B
+from tests.fakes.job_worker import seed_job
 
 T1 = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 
@@ -13,7 +14,14 @@ def _reply(client):
 
 
 def _session(backend, status="awaiting_input", user=USER_A, kind="questions"):
+    """The session and its job, paused (or running) the way a worker leaves them."""
     backend.sessions.seed(user, T1, status=status, awaiting_kind=kind)
+    job_status = "awaiting_input" if status == "awaiting_input" else "running"
+    return seed_job(backend, user, T1, job_status, awaiting_kind=kind)
+
+
+def _job(backend):
+    return backend.jobs.for_session(USER_A, T1)
 
 
 def _status(backend):
@@ -43,8 +51,14 @@ def test_reply_ok_response(client, backend):
     _session(backend)
     r = _reply(client)
     assert r.status_code == 200
-    assert r.json() == {"status": "resumed", "message": "Pipeline resumed. Keep polling /status"}
+    job = _job(backend)
+    assert r.json() == {
+        "status": "resumed",
+        "message": "Pipeline resumed. Keep polling /status",
+        "job_id": job.id,
+    }
     assert ("resume", (T1, "answers"), {}) in backend.pipeline.calls
+    assert job.input is None  # the worker spent the reply
 
 
 def test_reply_then_cover_letter_options(client, backend):
@@ -60,6 +74,7 @@ def test_reply_then_finalize(client, backend):
     backend.pipeline.result = {"eligible": True, "tailored_cv": {"full_name": "T"}}
     _reply(client)
     assert _status(backend) == "succeeded"
+    assert _job(backend).status == "succeeded"
 
 
 def test_reply_error(client, backend):
@@ -68,6 +83,7 @@ def test_reply_error(client, backend):
     r = _reply(client)
     assert r.status_code == 200
     assert _status(backend) == "failed"
+    assert (_job(backend).status, _job(backend).error_code) == ("failed", "INTERNAL")
 
 
 def _post(client, body):

@@ -1,13 +1,17 @@
 """The conditional status writes a cancel relies on, and cancel itself, on the real table."""
 
+import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
 import pytest
 
+from app.adapters.db.jobs_repo import insert_job
 from app.adapters.db.ledger_audit_repo import PgLedgerAuditRepo
 from app.adapters.db.session_repo import PgSessionRepo
-from app.services.cancel import cancel_session
+from app.ports.jobs import JobRow
+from app.services.job_cancel import enforce_cancel, request_cancel
 from tests.remote._credit_helpers import (
     app_container,
     insert_session_row,
@@ -69,45 +73,72 @@ def _held_session(conn: Conn, uid: str, status: str, price: int, **columns) -> t
     return sid, reserve(conn, uid, sid, price, f"reserve:{sid}")
 
 
+def _job(conn: Conn, uid: str, sid: str, rid: str, status: str, progress: str, **cols) -> str:
+    """The session's generate job, as the start transaction and the worker leave it."""
+    job = JobRow(
+        id=str(uuid.uuid4()),
+        session_id=sid,
+        user_id=uid,
+        kind="generate",
+        status=status,
+        reservation_id=rid,
+        refund_progress=progress,
+        created_at=datetime.now(UTC),
+        **cols,
+    )
+    insert_job(conn, job)
+    return job.id
+
+
 @pytest.mark.parametrize(
-    ("kind", "price", "returned"),
-    [("questions", 8, 6), ("cover_letter_options", 13, 7)],
+    ("kind", "price", "returned", "progress"),
+    [("questions", 8, 6, "analysed"), ("cover_letter_options", 13, 7, "rewrite_started")],
 )
 def test_cancel_paused_session(
-    user_a, backend_conn: Conn, backend_pool, remote_env, kind: str, price: int, returned: int
+    user_a,
+    backend_conn: Conn,
+    backend_pool,
+    remote_env,
+    kind: str,
+    price: int,
+    returned: int,
+    progress: str,
 ) -> None:
     uid = user_a.id
     grant(backend_conn, uid, 50, new_key("m5-cancel"))
-    sid, _ = _held_session(backend_conn, uid, "awaiting_input", price, awaiting_kind=kind)
+    sid, rid = _held_session(backend_conn, uid, "awaiting_input", price, awaiting_kind=kind)
+    job_id = _job(backend_conn, uid, sid, rid, "awaiting_input", progress)
     c = app_container(backend_pool, remote_env)
-    stale = c.sessions.get(uid, sid)
-    assert stale is not None
 
-    reply = (200, {"status": "cancelled", "credits_returned": returned})
-    assert cancel_session(c, uid, stale) == reply
+    reply = asyncio.run(request_cancel(c, uid, job_id))
+    assert reply.status == "cancelled" and reply.refund is not None
+    assert reply.refund.released == returned
     assert _state(backend_conn, sid) == ("cancelled", None)
     assert assert_invariant(backend_conn, uid) == (50 - (price - returned), 0)
-    # A second Stop that read the row before the first one finished: no second refund.
-    assert cancel_session(c, uid, stale) == (200, {"status": "cancelled"})
+    # A second Stop: the current state, no second refund.
+    again = asyncio.run(request_cancel(c, uid, job_id))
+    assert (again.status, again.refund) == ("cancelled", None)
     assert assert_invariant(backend_conn, uid) == (50 - (price - returned), 0)
 
 
-def test_cancel_after_a_restart_refunds_the_orphaned_run(
+def test_cancel_of_a_job_whose_worker_died_refunds_it(
     user_a, backend_conn: Conn, backend_pool, remote_env
 ) -> None:
     uid = user_a.id
     grant(backend_conn, uid, 50, new_key("m5-orphan"))
     old = datetime.now(UTC) - timedelta(hours=2)
     sid, rid = _held_session(backend_conn, uid, "running", 8, updated_at=old)
+    job_id = _job(
+        backend_conn, uid, sid, rid, "running", "not_analysed", attempt=1, heartbeat_at=old
+    )
     audit = PgLedgerAuditRepo(backend_pool)
     assert rid in {h.reservation_id for h in audit.stuck_holds()}
     c = app_container(backend_pool, remote_env)  # a fresh process: no live run
-    session = c.sessions.get(uid, sid)
-    assert session is not None
 
-    assert cancel_session(c, uid, session) == (200, {"status": "failed", "credits_returned": 8})
+    assert asyncio.run(request_cancel(c, uid, job_id)).status == "cancelling"
+    asyncio.run(enforce_cancel(c, job_id))  # the deferred hard stop: stale heartbeat
 
-    assert _state(backend_conn, sid) == ("failed", None)
+    assert _state(backend_conn, sid) == ("cancelled", None)
     assert [(r["status"], r["captured"]) for r in reservations(backend_conn, uid)] == [
         ("released", 0)
     ]

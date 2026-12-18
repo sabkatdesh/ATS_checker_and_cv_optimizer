@@ -6,7 +6,6 @@ import logging
 import pytest
 from structlog.testing import capture_logs
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.settings import AppSettings
 from app.container import Container
 from app.domain.cv.rewrite import RewrittenCV
@@ -19,10 +18,10 @@ from app.pipeline.graph import build_state_graph
 from app.pipeline.service import PipelineService
 from app.pipeline.state import RunOptions
 from app.ports.llm_errors import LLMOutputInvalid
-from app.services.generation import resume_after_answers, run_new_session
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.job_worker import answer, run_generation
 from tests.pipeline.helpers import deps_for, legacy_profile, persona_cv, tech_jd
 from tests.pipeline.scripted_gateway import Outcome
 
@@ -67,25 +66,17 @@ def test_full_run_leaks_no_text(caplog: pytest.LogCaptureFixture) -> None:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=PipelineService(build_state_graph(deps), deps.runs, MemoryCheckpointerFactory()),
-        runner=InlineRunner(),
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
     with caplog.at_level(logging.DEBUG), capture_logs() as logs:
-        run_new_session(
-            c,
-            user_id=USER_A,
-            thread_id=TID,
-            profile=profile,
-            job_description=JD_TEXT,
-            cover_letter=False,
-            cover_letter_tone=None,
-            cover_letter_length=None,
-        )
+        run_generation(c, USER_A, TID)
         assert legacy_status_of(c.sessions, USER_A, TID) == "awaiting_hitl"
-        c.sessions.transition(USER_A, TID, "awaiting_input", "questions", "running")  # the reply
-        resume_after_answers(c, user_id=USER_A, thread_id=TID, reply=f"Two years {ANS_SENTINEL}")
+        job = answer(c, USER_A, TID, f"Two years {ANS_SENTINEL}")
+    assert job.status == "succeeded"
     assert legacy_status_of(c.sessions, USER_A, TID) == "complete"
+    events = c.job_events.after(job.id, 0)
+    assert [e.type for e in events][-1] == "done"
     assert any(e["event"] == "pipeline.llm_call" for e in logs)
     summary = c.pipeline.summary(TID)
     assert summary is not None and "JD_INJECTION_MARKERS" in summary.warnings
@@ -95,6 +86,7 @@ def test_full_run_leaks_no_text(caplog: pytest.LogCaptureFixture) -> None:
         caplog.text,
         json.dumps([w.model_dump() for w in values["warnings"]]),
         summary.model_dump_json(),
+        json.dumps([e.payload for e in events if e.type != "question"]),
     )
 
 

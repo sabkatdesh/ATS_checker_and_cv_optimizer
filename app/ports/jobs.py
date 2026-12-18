@@ -24,6 +24,7 @@ TRANSITION_FIELDS: frozenset[str] = frozenset(
         "started_at",
         "enqueued_at",
         "idempotency_key",  # cleared when an abandoned start frees its key
+        "attempt",  # reset by a resume: each pause-to-pause phase has its own attempts
     }
 )
 JSON_FIELDS: frozenset[str] = frozenset({"result", "input"})

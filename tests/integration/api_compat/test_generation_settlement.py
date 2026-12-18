@@ -167,6 +167,9 @@ def test_a_lost_status_write_on_success_refunds(client, ready):
     tid = _start(client)
     assert ready.sessions.raw(tid)["status"] == "failed"
     assert _captured(ready, tid) == 0
+    job = ready.jobs.for_session(USER_A, tid)
+    last = ready.job_events.after(job.id, 0)[-1]
+    assert (last.type, last.payload["code"]) == ("error", "DELIVERY_LOST")
 
 
 def test_a_failed_run_is_refunded_even_if_the_status_write_fails(client, ready):

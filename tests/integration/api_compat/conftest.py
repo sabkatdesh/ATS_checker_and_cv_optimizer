@@ -4,14 +4,13 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.adapters.background.inline_runner import InlineRunner
 from app.config.db_settings import BonusSettings
 from app.config.settings import ApiSettings, AppSettings
 from app.container import Container
 from app.main import create_app
 from tests.fakes.backend import FakeBackend
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
-from tests.fakes.legacy_jobs import DrainingClient
+from tests.fakes.job_worker import JobClient
 
 
 @pytest.fixture
@@ -42,15 +41,13 @@ def _build_client(
         ),
         **backend.repos(),
         pipeline=backend.pipeline,
-        runner=InlineRunner(),
         llm=backend.llm,
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
-    # TEMPORARY until Tasks 7/8 (JobRunner): runs each queued generate job after the request,
-    # through the legacy run_new_session, as InlineRunner did inside it.
+    # The in-process worker runs each queued job (JobRunner) after the request.
     app = create_app(container)
-    return DrainingClient(app, raise_server_exceptions=False, follow_redirects=False)
+    return JobClient(app, raise_server_exceptions=False, follow_redirects=False)
 
 
 @pytest.fixture
