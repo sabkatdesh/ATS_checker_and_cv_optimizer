@@ -91,36 +91,44 @@ def _cancelled(c: Container, user_id: str, thread_id: str, cancelled: PipelineCa
         settle_session(c, user_id, thread_id, "cancelled", progress)
 
 
-def _pause_status(c: Container, user_id: str, thread_id: str) -> bool:
-    """Record a pause on the session row; False when the run finished."""
-    state = c.pipeline.get_state(thread_id)
+def pause_of(state: JsonDict) -> tuple[str, JsonDict] | None:
+    """The awaiting kind and session fields of a paused run's state; None when it finished."""
     next_nodes = state.get("next", [])
     values = state.get("values", {})
     if AWAIT_ANSWERS in next_nodes:
         eligibility = values.get("eligibility")
-        c.sessions.update_if_status(
-            user_id,
-            thread_id,
-            "running",
-            status="awaiting_input",
-            awaiting_kind=QUESTIONS,
-            jd_domain=values.get("domain"),
-            score_breakdown={
+        return QUESTIONS, {
+            "jd_domain": values.get("domain"),
+            "score_breakdown": {
                 "eligibility_score": eligibility.score if eligibility else None,
                 "gaps": [q.text for q in values.get("questions", [])],
             },
-        )
-        return True
+        }
     if AWAIT_COVER_LETTER in next_nodes:
-        c.sessions.update_if_status(
-            user_id,
-            thread_id,
-            "running",
-            status="awaiting_input",
-            awaiting_kind=COVER_LETTER_OPTIONS,
-        )
-        return True
-    return False
+        return COVER_LETTER_OPTIONS, {}
+    return None
+
+
+def run_options(c: Container, options: JsonDict) -> RunOptions:
+    """RunOptions from a session row's `options`."""
+    return _options(
+        c,
+        bool(options.get("cover_letter")),
+        options.get("cover_letter_tone"),
+        options.get("cover_letter_length"),
+    )
+
+
+def _pause_status(c: Container, user_id: str, thread_id: str) -> bool:
+    """Record a pause on the session row; False when the run finished."""
+    pause = pause_of(c.pipeline.get_state(thread_id))
+    if pause is None:
+        return False
+    kind, fields = pause
+    c.sessions.update_if_status(
+        user_id, thread_id, "running", status="awaiting_input", awaiting_kind=kind, **fields
+    )
+    return True
 
 
 @_tracked

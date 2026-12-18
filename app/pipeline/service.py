@@ -1,5 +1,11 @@
-"""PipelineService: runs, inspects and resumes the compiled graph (implements PipelineRunner)."""
+"""PipelineService: runs, inspects and resumes the compiled graph (implements PipelineRunner).
 
+The async methods (`arun`, `aresume`, `aresume_cover_letter`, `acontinue`) run the graph on the
+caller's event loop (the worker's); the sync ones wrap the same core in `run_sync` for callers
+without a loop.
+"""
+
+import asyncio
 from collections.abc import Mapping
 from typing import Any
 
@@ -13,12 +19,33 @@ from app.pipeline.hooks import NodeHooks, Stage
 from app.pipeline.runs import RunRegistry
 from app.pipeline.state import PipelineState, RunOptions
 from app.pipeline.summary import SessionSummary, summarize
+from app.ports.llm import CancelToken
 
 JsonDict = dict[str, Any]
+AWAIT_ANSWERS = "await_answers"
 
 
 def _config(thread_id: str) -> Any:
     return {"configurable": {"thread_id": thread_id}}
+
+
+def _initial(
+    job_description: str, profile: Mapping[str, Any], thread_id: str, options: RunOptions
+) -> PipelineState:
+    return {
+        "session_id": thread_id,
+        "jd_text": job_description,
+        "profile": dict(profile),
+        "options": options,
+        "passes": 0,
+        "warnings": [],
+    }
+
+
+def _answers(reply: Mapping[str, Any] | str | None) -> Command[Any]:
+    # langgraph ignores a None resume and misreads {} as a map of interrupt ids; both mean
+    # "nothing to say", which the node turns into skipped answers.
+    return Command(resume=reply or "")
 
 
 class PipelineService:
@@ -38,16 +65,20 @@ class PipelineService:
         self._failures: dict[str, ErrorCode] = {}
         self._cancelled: dict[str, Stage] = {}
 
-    def _invoke(self, payload: Any, thread_id: str, hooks: NodeHooks | None) -> JsonDict:
-        async def _go() -> None:
-            # Opened inside run_sync's loop, so the saver's connection lives and dies with it.
+    async def _ainvoke(
+        self,
+        payload: Any,
+        thread_id: str,
+        hooks: NodeHooks | None,
+        cancel: CancelToken | None = None,
+    ) -> JsonDict:
+        """Run the graph on the current loop; the saver's connection lives and dies with it."""
+        self._runs.open(thread_id, hooks, cancel)
+        try:
             async with self._checkpoints.open_async() as saver:
                 graph = self._builder.compile(checkpointer=saver)
                 await graph.ainvoke(payload, _config(thread_id))
-
-        self._runs.open(thread_id, hooks)
-        try:
-            run_sync(_go())
+                snapshot = await graph.aget_state(_config(thread_id))
         except PipelineStepFailed as failure:
             self._failures[thread_id] = failure.code
             raise
@@ -58,7 +89,60 @@ class PipelineService:
             self._runs.close(thread_id)
         self._failures.pop(thread_id, None)
         self._cancelled.pop(thread_id, None)
-        return dict(self._graph.get_state(_config(thread_id)).values)
+        return dict(snapshot.values)
+
+    def _next(self, thread_id: str) -> tuple[str, ...]:
+        return tuple(self._graph.get_state(_config(thread_id)).next)
+
+    # -- async entry points (the worker) -------------------------------------------------------
+
+    async def arun(
+        self,
+        *,
+        job_description: str,
+        profile: Mapping[str, Any],
+        thread_id: str,
+        options: RunOptions,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> JsonDict:
+        initial = _initial(job_description, profile, thread_id, options)
+        return await self._ainvoke(initial, thread_id, hooks, cancel)
+
+    async def aresume(
+        self,
+        thread_id: str,
+        reply: Mapping[str, Any] | str | None,
+        *,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> JsonDict:
+        if AWAIT_ANSWERS not in await asyncio.to_thread(self._next, thread_id):
+            raise NotAwaitingInput
+        return await self._ainvoke(_answers(reply), thread_id, hooks, cancel)
+
+    async def aresume_cover_letter(
+        self,
+        thread_id: str,
+        tone: str,
+        length: str,
+        *,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> JsonDict:
+        payload: Command[Any] = Command(resume={"tone": tone, "length": length})
+        return await self._ainvoke(payload, thread_id, hooks, cancel)
+
+    async def acontinue(
+        self, thread_id: str, *, hooks: NodeHooks | None = None, cancel: CancelToken | None = None
+    ) -> JsonDict:
+        """Carry on from the last checkpoint (a job re-claimed after its worker died)."""
+        return await self._ainvoke(None, thread_id, hooks, cancel)
+
+    def has_checkpoint(self, thread_id: str) -> bool:
+        return bool(self._graph.get_state(_config(thread_id)).values)
+
+    # -- sync entry points ---------------------------------------------------------------------
 
     def run(
         self,
@@ -70,15 +154,8 @@ class PipelineService:
         hooks: NodeHooks | None = None,
     ) -> JsonDict:
         """Start a fresh run; returns the state values (paused or finished)."""
-        initial: PipelineState = {
-            "session_id": thread_id,
-            "jd_text": job_description,
-            "profile": dict(profile),
-            "options": options,
-            "passes": 0,
-            "warnings": [],
-        }
-        return self._invoke(initial, thread_id, hooks)
+        initial = _initial(job_description, profile, thread_id, options)
+        return run_sync(self._ainvoke(initial, thread_id, hooks))
 
     def get_state(self, thread_id: str) -> JsonDict:
         snapshot = self._graph.get_state(_config(thread_id))
@@ -97,16 +174,15 @@ class PipelineService:
         hooks: NodeHooks | None = None,
     ) -> JsonDict:
         """Answer the gap questions and run to the next pause or the end."""
-        if "await_answers" not in self._graph.get_state(_config(thread_id)).next:
+        if AWAIT_ANSWERS not in self._next(thread_id):
             raise NotAwaitingInput
-        # langgraph ignores a None resume and misreads {} as a map of interrupt ids; both mean
-        # "nothing to say", which the node turns into skipped answers.
-        return self._invoke(Command(resume=reply or ""), thread_id, hooks)
+        return run_sync(self._ainvoke(_answers(reply), thread_id, hooks))
 
     def resume_cover_letter(
         self, thread_id: str, tone: str, length: str, *, hooks: NodeHooks | None = None
     ) -> JsonDict:
-        return self._invoke(Command(resume={"tone": tone, "length": length}), thread_id, hooks)
+        payload: Command[Any] = Command(resume={"tone": tone, "length": length})
+        return run_sync(self._ainvoke(payload, thread_id, hooks))
 
     def cancel(self, thread_id: str) -> bool:
         """Cancel a running or paused thread; False when there is nothing to cancel.

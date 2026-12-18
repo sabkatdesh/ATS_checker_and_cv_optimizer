@@ -1,10 +1,12 @@
 import hashlib
 import logging
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
 from app.adapters.db.errors import DbConflict
 from app.container import Container
+from app.domain.credits.refund_policy import Outcome, Progress
 from app.pipeline.summary import ats_score_of
 from app.ports.blob_storage import RENDERS_BUCKET, render_path
 from app.ports.pipeline import JsonDict
@@ -29,6 +31,17 @@ def store_pdf(
     )
 
 
+@dataclass(frozen=True)
+class SessionFinish:
+    """How a finished run ends its session: the row to write and how to settle it."""
+
+    status: str  # succeeded | failed | ineligible
+    outcome: Outcome
+    progress: Progress
+    fields: JsonDict = field(default_factory=dict)
+    cover_letter_undelivered: bool = False
+
+
 def finalize_session(
     c: Container,
     thread_id: str,
@@ -49,10 +62,43 @@ def finalize_session(
     Does nothing for a session that is no longer running (cancelled or failed meanwhile), and
     settles only after winning the status write.
     """
+    finish = prepare_finish(c, thread_id, result, user_id, profile)
+    if finish is not None:
+        commit_finish(c, user_id, thread_id, finish)
+
+
+def commit_finish(c: Container, user_id: str, thread_id: str, finish: SessionFinish) -> bool:
+    """Write the terminal row (CAS on `running`), then settle; False when another writer won."""
+    if not finish_session(
+        c, user_id, thread_id, status=finish.status, awaiting_kind=None, **finish.fields
+    ):
+        return False
+    settle_session(
+        c,
+        user_id,
+        thread_id,
+        finish.outcome,
+        finish.progress,
+        cover_letter_undelivered=finish.cover_letter_undelivered,
+    )
+    return True
+
+
+def prepare_finish(
+    c: Container,
+    thread_id: str,
+    result: JsonDict,
+    user_id: str,
+    profile: JsonDict | None = None,
+) -> SessionFinish | None:
+    """Render and store the PDFs and say how the session ends; None when it is not running.
+
+    Writes no session status and settles nothing: the caller commits the result.
+    """
     session = c.sessions.get(user_id, thread_id)
     if session is None or session.status != "running":
         logger.info("Not finalizing %s: the session is no longer running", thread_id)
-        return
+        return None
     ats_score = ats_score_of(result.get("ats"))
     eligibility = result.get("eligibility")
     eligibility_score = eligibility.score if eligibility is not None else None
@@ -61,17 +107,8 @@ def finalize_session(
 
     # Check if eligible — only generate PDF if eligible
     if not result.get("eligible"):
-        if finish_session(
-            c,
-            user_id,
-            thread_id,
-            status="ineligible",
-            awaiting_kind=None,
-            jd_domain=domain,
-            score_breakdown=scores,
-        ):
-            settle_session(c, user_id, thread_id, "ineligible", "analysed")
-        return
+        fields = {"jd_domain": domain, "score_breakdown": scores}
+        return SessionFinish("ineligible", "ineligible", "analysed", fields)
 
     profile = profile or {}
     # The template priced at start, not the profile's current preference.
@@ -113,18 +150,8 @@ def finalize_session(
             logger.exception("[PDF] Generation failed for %s", thread_id)
 
     if not cv_delivered:  # no CV to hand over: the run failed and costs nothing
-        if finish_session(
-            c,
-            user_id,
-            thread_id,
-            status="failed",
-            awaiting_kind=None,
-            jd_domain=domain,
-            score_breakdown=scores,
-            tailored_cv=tailored,
-        ):
-            settle_session(c, user_id, thread_id, "failed", "rewrite_started")
-        return
+        fields = {"jd_domain": domain, "score_breakdown": scores, "tailored_cv": tailored}
+        return SessionFinish("failed", "failed", "rewrite_started", fields)
 
     # ── Cover letter PDF (optional) ─────────────────────────────────────────────
     cover_letter_text = None
@@ -153,28 +180,20 @@ def finalize_session(
         except Exception:
             logger.exception("Cover letter PDF generation failed for %s", thread_id)
 
-    succeeded = finish_session(
-        c,
-        user_id,
-        thread_id,
-        status="succeeded",
-        awaiting_kind=None,
-        jd_domain=domain,
-        template_id=template_id,
-        score_after=ats_score,
-        score_breakdown=scores,
-        current_render_id=render_id,
-        cover_letter_text=cover_letter_text,
-        tailored_cv=tailored,
-    )
-    if not succeeded:
-        return
     letter_paid = bool(session.options.get("cover_letter"))
-    settle_session(
-        c,
-        user_id,
-        thread_id,
+    fields = {
+        "jd_domain": domain,
+        "template_id": template_id,
+        "score_after": ats_score,
+        "score_breakdown": scores,
+        "current_render_id": render_id,
+        "cover_letter_text": cover_letter_text,
+        "tailored_cv": tailored,
+    }
+    return SessionFinish(
+        "succeeded",
         "succeeded",
         "rewrite_started",
+        fields,
         cover_letter_undelivered=letter_paid and not letter_delivered,
     )

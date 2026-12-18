@@ -4,6 +4,7 @@ from typing import Any
 from app.pipeline.hooks import NodeHooks
 from app.pipeline.state import RunOptions
 from app.pipeline.summary import SessionSummary
+from app.ports.llm import CancelToken
 
 
 class FakePipeline:
@@ -73,3 +74,47 @@ class FakePipeline:
     def cancel_live(self, thread_id: str) -> bool:
         self.calls.append(("cancel_live", (thread_id,), {}))
         return self.cancel_result
+
+    async def arun(
+        self,
+        *,
+        job_description: str,
+        profile: Mapping[str, Any],
+        thread_id: str,
+        options: RunOptions,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> dict:
+        return self.run(
+            job_description=job_description, profile=profile, thread_id=thread_id, options=options
+        )
+
+    async def aresume(
+        self,
+        thread_id: str,
+        reply: Mapping[str, Any] | str | None,
+        *,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> dict:
+        return self.resume(thread_id, reply)
+
+    async def aresume_cover_letter(
+        self,
+        thread_id: str,
+        tone: str,
+        length: str,
+        *,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> dict:
+        return self.resume_cover_letter(thread_id, tone, length)
+
+    async def acontinue(
+        self, thread_id: str, *, hooks: NodeHooks | None = None, cancel: CancelToken | None = None
+    ) -> dict:
+        self._enter("acontinue", (thread_id,), {})
+        return self.result
+
+    def has_checkpoint(self, thread_id: str) -> bool:
+        return bool(self.values)

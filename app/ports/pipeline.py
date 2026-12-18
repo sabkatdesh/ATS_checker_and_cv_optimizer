@@ -5,6 +5,7 @@ if TYPE_CHECKING:
     from app.pipeline.hooks import NodeHooks
     from app.pipeline.state import RunOptions
     from app.pipeline.summary import SessionSummary
+    from app.ports.llm import CancelToken
 
 JsonDict = dict[str, Any]
 
@@ -41,3 +42,46 @@ class PipelineRunner(Protocol):
     def cancel_live(self, thread_id: str) -> bool:
         """Cancel a run open in this process; False when there is none."""
         ...
+
+    # Async entry points: the worker runs the graph on its own loop (never via run_sync).
+    async def arun(
+        self,
+        *,
+        job_description: str,
+        profile: Mapping[str, Any],
+        thread_id: str,
+        options: "RunOptions",
+        hooks: "NodeHooks | None" = None,
+        cancel: "CancelToken | None" = None,
+    ) -> JsonDict: ...
+
+    async def aresume(
+        self,
+        thread_id: str,
+        reply: Mapping[str, Any] | str | None,
+        *,
+        hooks: "NodeHooks | None" = None,
+        cancel: "CancelToken | None" = None,
+    ) -> JsonDict: ...
+
+    async def aresume_cover_letter(
+        self,
+        thread_id: str,
+        tone: str,
+        length: str,
+        *,
+        hooks: "NodeHooks | None" = None,
+        cancel: "CancelToken | None" = None,
+    ) -> JsonDict: ...
+
+    async def acontinue(
+        self,
+        thread_id: str,
+        *,
+        hooks: "NodeHooks | None" = None,
+        cancel: "CancelToken | None" = None,
+    ) -> JsonDict:
+        """Carry on from the thread's last checkpoint."""
+        ...
+
+    def has_checkpoint(self, thread_id: str) -> bool: ...

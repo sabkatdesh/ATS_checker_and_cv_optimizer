@@ -12,11 +12,18 @@ class RunRegistry:
         self._runs: dict[str, RunContext] = {}
         self._lock = threading.Lock()
 
-    def open(self, session_id: str, hooks: NodeHooks | None = None) -> RunContext:
-        """Start tracking a run. A context already open (cancelled while paused) keeps its token."""
+    def open(
+        self, session_id: str, hooks: NodeHooks | None = None, token: CancelToken | None = None
+    ) -> RunContext:
+        """Start tracking a run. A context already open (cancelled while paused) keeps its token;
+        a given `token` (a job's, set by its cancel watcher) is used instead and inherits a cancel
+        already recorded for the session."""
         with self._lock:
             existing = self._runs.get(session_id)
-            token = existing.cancel if existing is not None else CancelToken()
+            if token is None:
+                token = existing.cancel if existing is not None else CancelToken()
+            elif existing is not None and existing.cancel.is_cancelled:
+                token.cancel()
             ctx = RunContext(session_id=session_id, cancel=token, hooks=hooks or NoopHooks())
             self._runs[session_id] = ctx
             return ctx
