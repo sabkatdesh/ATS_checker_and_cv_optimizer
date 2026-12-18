@@ -3,7 +3,7 @@
 
 from app.domain.jobs.status import TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
-from app.ports.jobs import JSON_FIELDS, TRANSITION_FIELDS
+from app.ports.jobs import TRANSITION_FIELDS
 
 COLUMNS = (
     "j.id::text as id, j.session_id::text as session_id, j.user_id::text as user_id, j.kind, "
@@ -22,8 +22,9 @@ GET_ANY = f"{_SELECT} where j.id = %s"
 INSERT = (
     "insert into public.jobs (id, session_id, user_id, kind, status, stage, attempt, enqueue_seq, "
     "event_seq, refund_progress, heartbeat_at, cancel_requested_at, expires_at, error_code, "
-    "reservation_id, result, input, idempotency_key, enqueued_at, started_at, finished_at) "
-    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    "reservation_id, result, input, idempotency_key, enqueued_at, started_at, finished_at, "
+    "created_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+    "%s, %s, %s, %s, coalesce(%s, now()))"
 )
 
 CLAIM = (
@@ -83,7 +84,10 @@ TAKE_RESULT = (
     "update public.jobs j set result = null, updated_at = %s from old where j.id = old.id "
     "returning old.result as result"
 )
-CLEAR_RESULTS = "update public.jobs set result = null where result is not null and finished_at < %s"
+CLEAR_RESULTS = (
+    "update public.jobs set result = null, updated_at = %s "
+    "where result is not null and finished_at < %s"
+)
 
 TERMINAL_LIST = sorted(TERMINAL)
 
@@ -109,8 +113,5 @@ def transition_sql(event: JobEvent, fields: dict[str, object], *, user_scoped: b
     where = "id = %(job_id)s and status = ANY(%(sources)s)"
     if user_scoped:
         where += " and user_id = %(user_id)s"
-    return f"update public.jobs set {', '.join(sets)} where {where}{_RET}"  # noqa: S608
-
-
-def is_json_field(col: str) -> bool:
-    return col in JSON_FIELDS
+    # Column names come only from the TRANSITION_FIELDS whitelist above, never from input.
+    return f"update public.jobs set {', '.join(sets)} where {where}{_RET}"

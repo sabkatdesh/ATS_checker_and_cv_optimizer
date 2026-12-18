@@ -51,6 +51,7 @@ def test_runtime_updates_stamp_updated_at() -> None:
         jobs_sql.HEARTBEAT,
         jobs_sql.SET_PROGRESS,
         jobs_sql.TAKE_RESULT,
+        jobs_sql.CLEAR_RESULTS,
     ):
         assert "updated_at = %s" in sql
 
@@ -63,3 +64,8 @@ def test_claim_is_conditional_on_status_and_seq() -> None:
 def test_append_is_single_statement() -> None:
     sql = job_events_repo.APPEND
     assert sql.count(";") == 0 and "event_seq = event_seq + 1" in sql and "insert into" in sql
+
+
+def test_insert_honours_created_at() -> None:
+    assert "coalesce(%s, now())" in jobs_sql.INSERT
+    assert jobs_sql.INSERT.count("%s") == 22

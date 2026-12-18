@@ -13,8 +13,10 @@ from app.ports.jobs import JobEventsRepo, JobRow, JobsRepo
 from tests.fakes.memory_jobs_repo import MemoryJobEventsRepo, MemoryJobsRepo
 
 T0 = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
-USER = "00000000-0000-4000-8000-000000000001"
-OTHER = "00000000-0000-4000-8000-000000000002"
+LIVE = os.environ.get("M6_LIVE") == "1"
+# Live runs need two existing profiles (auth users): M6_LIVE_USER_A / M6_LIVE_USER_B.
+USER = os.environ.get("M6_LIVE_USER_A", "") if LIVE else "00000000-0000-4000-8000-000000000001"
+OTHER = os.environ.get("M6_LIVE_USER_B", "") if LIVE else "00000000-0000-4000-8000-000000000002"
 
 
 @dataclass
@@ -41,8 +43,10 @@ def _memory() -> Iterator[Harness]:
 
 
 def _pg() -> Iterator[Harness]:
-    if os.environ.get("M6_LIVE") != "1":
+    if not LIVE:
         pytest.skip("Postgres contract runs only with M6_LIVE=1 (live gate, Task 15)")
+    if not (USER and OTHER):
+        pytest.fail("M6_LIVE=1 needs M6_LIVE_USER_A and M6_LIVE_USER_B (existing profile ids)")
     from app.adapters.db.job_events_repo import PgJobEventsRepo
     from app.adapters.db.jobs_repo import PgJobsRepo
     from app.adapters.db.pool import make_pool
@@ -51,14 +55,28 @@ def _pg() -> Iterator[Harness]:
     pool = make_pool(DbSettings())
     pool.open()
     jobs = PgJobsRepo(pool)
+    sessions: list[str] = []
 
     def add(row: JobRow) -> None:
         with pool.connection() as conn:
+            if row.session_id is not None:  # jobs.session_id references cv_sessions
+                conn.execute(
+                    "insert into public.cv_sessions (id, user_id, status) values (%s, %s, 'draft') "
+                    "on conflict (id) do nothing",
+                    (row.session_id, row.user_id),
+                )
+                sessions.append(row.session_id)
             jobs.insert(conn, row)
 
     try:
         yield Harness(jobs, PgJobEventsRepo(pool), add)
     finally:
+        with pool.connection() as conn:  # cascades to jobs and job_events
+            conn.execute("delete from public.cv_sessions where id = any(%s)", (sessions,))
+            conn.execute(
+                "delete from public.jobs where user_id = any(%s) and session_id is null",
+                ([USER, OTHER],),
+            )
         pool.close()
 
 
@@ -214,10 +232,15 @@ def test_clear_results_and_prune(h: Harness) -> None:
         result={"b": 1},
         finished_at=T0 - timedelta(hours=1),
     )
-    assert h.jobs.clear_results(T0 - timedelta(hours=24)) == 1
+    assert h.jobs.clear_results(T0 - timedelta(hours=24), T0) == 1
     assert h.jobs.get_any(old.id).result is None  # type: ignore[union-attr]
     assert h.jobs.get_any(new.id).result == {"b": 1}  # type: ignore[union-attr]
-    assert h.events.prune(T0 - timedelta(days=7)) >= 0
+    job = h.add(status="running")
+    h.events.append(job.id, "progress", {})
+    # An event stamped now survives; one older than the cutoff is removed.
+    assert h.events.prune(datetime(2000, 1, 1, tzinfo=UTC)) == 0
+    assert h.events.prune(datetime(2100, 1, 1, tzinfo=UTC)) >= 1
+    assert h.events.after(job.id, 0) == []
 
 
 def test_for_session(h: Harness) -> None:

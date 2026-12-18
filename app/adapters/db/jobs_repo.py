@@ -17,7 +17,7 @@ _ROW_FIELDS = {f.name for f in dc_fields(JobRow)}
 _INSERT_ORDER = (
     "id session_id user_id kind status stage attempt enqueue_seq event_seq refund_progress "
     "heartbeat_at cancel_requested_at expires_at error_code reservation_id result input "
-    "idempotency_key enqueued_at started_at finished_at"
+    "idempotency_key enqueued_at started_at finished_at created_at"
 ).split()
 
 
@@ -144,7 +144,7 @@ class PgJobsRepo:
             r = conn.execute(q.TAKE_RESULT, (user_id, job_id, now)).fetchone()
         return dict(r["result"]) if r else None
 
-    def clear_results(self, before: datetime) -> int:
+    def clear_results(self, before: datetime, now: datetime) -> int:
         with map_db_errors(), self._pool.connection() as conn:
-            cur = conn.execute(q.CLEAR_RESULTS, (before,))
+            cur = conn.execute(q.CLEAR_RESULTS, (now, before))
         return int(cur.rowcount)

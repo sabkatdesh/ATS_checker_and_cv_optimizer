@@ -107,8 +107,9 @@ class MemoryJobsRepo:
                 best = refund_progress
             self._put(r, stage=stage if stage is not None else r.stage, refund_progress=best)
 
-    def _where(self, pred: Any) -> list[JobRow]:
-        return [r for r in self.rows.values() if pred(r)]
+    def _where(self, pred: Any, key: Any = None) -> list[JobRow]:
+        hits = [r for r in self.rows.values() if pred(r)]
+        return sorted(hits, key=key) if key else hits
 
     def stale_running(self, before: datetime) -> list[JobRow]:
         return self._where(
@@ -116,19 +117,22 @@ class MemoryJobsRepo:
                 r.status in ("running", "cancelling")
                 and r.heartbeat_at is not None
                 and r.heartbeat_at < before
-            )
+            ),
+            key=lambda r: r.heartbeat_at,
         )
 
     def queued_since(self, before: datetime) -> list[JobRow]:
         return self._where(
-            lambda r: r.status == "queued" and (r.enqueued_at or r.created_at or before) < before
+            lambda r: r.status == "queued" and (r.enqueued_at or r.created_at or before) < before,
+            key=lambda r: r.created_at,
         )
 
     def awaiting_expired(self, now: datetime) -> list[JobRow]:
         return self._where(
             lambda r: (
                 r.status == "awaiting_input" and r.expires_at is not None and r.expires_at <= now
-            )
+            ),
+            key=lambda r: r.expires_at,
         )
 
     def cancelling_since(self, before: datetime) -> list[JobRow]:
@@ -137,7 +141,8 @@ class MemoryJobsRepo:
                 r.status == "cancelling"
                 and r.cancel_requested_at is not None
                 and r.cancel_requested_at < before
-            )
+            ),
+            key=lambda r: r.cancel_requested_at,
         )
 
     def terminal_with_held_reservation(self, before: datetime) -> list[JobRow]:
@@ -147,7 +152,8 @@ class MemoryJobsRepo:
                 and r.finished_at is not None
                 and r.finished_at < before
                 and r.reservation_id in self.held_reservations
-            )
+            ),
+            key=lambda r: r.finished_at,
         )
 
     def count_cap(self, user_id: str) -> int:
@@ -173,7 +179,7 @@ class MemoryJobsRepo:
             self._put(r, result=None)
             return r.result
 
-    def clear_results(self, before: datetime) -> int:
+    def clear_results(self, before: datetime, now: datetime) -> int:
         with self.lock:
             hits = [r for r in self.rows.values() if r.result is not None and r.finished_at]
             hits = [r for r in hits if r.finished_at < before]  # type: ignore[operator]
