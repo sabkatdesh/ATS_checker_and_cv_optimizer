@@ -1,0 +1,65 @@
+"""SQL text of the jobs repositories: user scoping, conditional transitions, bound values."""
+
+import re
+
+import pytest
+
+from app.adapters.db import job_events_repo, jobs_sql
+from app.domain.jobs.transitions import sources
+
+_USER_PATH = [
+    jobs_sql.GET,
+    jobs_sql.FOR_SESSION,
+    jobs_sql.COUNT_CAP,
+    jobs_sql.CREATED_SINCE,
+    jobs_sql.TAKE_RESULT,
+]
+
+
+@pytest.mark.parametrize("sql", _USER_PATH)
+def test_user_queries_scope_user_id(sql: str) -> None:
+    assert "user_id = %s" in sql
+
+
+def test_request_cancel_sql_scopes_user_id() -> None:
+    sql = jobs_sql.transition_sql("cancel", {"cancel_requested_at": 1}, user_scoped=True)
+    assert "user_id = %(user_id)s" in sql
+    system = jobs_sql.transition_sql("cancel", {}, user_scoped=False)
+    assert "user_id" not in system.split(" where ")[1].split(" returning ")[0]
+
+
+def test_transition_sql_is_conditional() -> None:
+    sql = jobs_sql.transition_sql("succeed", {"error_code": None}, user_scoped=False)
+    assert "status = ANY(%(sources)s)" in sql
+    assert "updated_at = %(now)s" in sql
+    assert "finished_at = case when status in ('cancelling', 'running')" in sql
+    assert re.search(r"status = case status when 'cancelling' then 'succeeded'", sql)
+    assert sources("succeed") == {"running", "cancelling"}
+    pause = jobs_sql.transition_sql("pause", {}, user_scoped=False).split(" returning ")[0]
+    assert "finished_at" not in pause
+
+
+def test_transition_rejects_unlisted_columns() -> None:
+    with pytest.raises(ValueError):
+        jobs_sql.transition_sql("fail", {"status; drop table jobs": 1}, user_scoped=False)
+
+
+def test_runtime_updates_stamp_updated_at() -> None:
+    for sql in (
+        jobs_sql.CLAIM,
+        jobs_sql.MARK_ENQUEUED,
+        jobs_sql.HEARTBEAT,
+        jobs_sql.SET_PROGRESS,
+        jobs_sql.TAKE_RESULT,
+    ):
+        assert "updated_at = %s" in sql
+
+
+def test_claim_is_conditional_on_status_and_seq() -> None:
+    assert "status = ANY(%s)" in jobs_sql.CLAIM and "enqueue_seq = %s" in jobs_sql.CLAIM
+    assert "attempt = attempt + 1" in jobs_sql.CLAIM
+
+
+def test_append_is_single_statement() -> None:
+    sql = job_events_repo.APPEND
+    assert sql.count(";") == 0 and "event_seq = event_seq + 1" in sql and "insert into" in sql

@@ -1,0 +1,116 @@
+# ruff: noqa: S608  (statements are assembled only from module constants; values are bound)
+"""SQL text for the jobs table. Every user-path query carries `user_id = %s`; values are bound."""
+
+from app.domain.jobs.status import TERMINAL
+from app.domain.jobs.transitions import JobEvent, next_status, sources
+from app.ports.jobs import JSON_FIELDS, TRANSITION_FIELDS
+
+COLUMNS = (
+    "j.id::text as id, j.session_id::text as session_id, j.user_id::text as user_id, j.kind, "
+    "j.status, j.stage, j.attempt, j.enqueue_seq, j.event_seq, j.refund_progress, "
+    "j.heartbeat_at, j.cancel_requested_at, j.expires_at, j.error_code, "
+    "j.reservation_id::text as reservation_id, j.result, j.input, j.idempotency_key, "
+    "j.created_at, j.enqueued_at, j.started_at, j.finished_at"
+)
+_RET = " returning " + COLUMNS.replace("j.", "")
+_SELECT = f"select {COLUMNS} from public.jobs j"
+
+GET = f"{_SELECT} where j.user_id = %s and j.id = %s"
+FOR_SESSION = f"{_SELECT} where j.user_id = %s and j.session_id = %s and j.kind = 'generate'"
+GET_ANY = f"{_SELECT} where j.id = %s"
+
+INSERT = (
+    "insert into public.jobs (id, session_id, user_id, kind, status, stage, attempt, enqueue_seq, "
+    "event_seq, refund_progress, heartbeat_at, cancel_requested_at, expires_at, error_code, "
+    "reservation_id, result, input, idempotency_key, enqueued_at, started_at, finished_at) "
+    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+
+CLAIM = (
+    "update public.jobs set status = %s, attempt = attempt + 1, started_at = %s, "
+    "heartbeat_at = %s, updated_at = %s where id = %s and status = ANY(%s) and enqueue_seq = %s"
+    + _RET
+)
+MARK_ENQUEUED = (
+    "update public.jobs set enqueue_seq = enqueue_seq + 1, enqueued_at = %s, updated_at = %s "
+    "where id = %s returning enqueue_seq"
+)
+HEARTBEAT = (
+    "update public.jobs set heartbeat_at = %s, updated_at = %s "
+    "where id = %s and status in ('running', 'cancelling')"
+)
+# greatest over the ordinal of the high-water mark; stage is only overwritten when given.
+SET_PROGRESS = (
+    "update public.jobs set stage = coalesce(%s, stage), updated_at = %s, "
+    "refund_progress = (array['not_analysed', 'analysed', 'rewrite_started'])["
+    "greatest(array_position(array['not_analysed', 'analysed', 'rewrite_started'], "
+    "refund_progress), coalesce(array_position(array['not_analysed', 'analysed', "
+    "'rewrite_started'], %s), 1))] where id = %s"
+)
+
+STALE_RUNNING = (
+    f"{_SELECT} where j.status in ('running', 'cancelling') and j.heartbeat_at < %s "
+    "order by j.heartbeat_at"
+)
+QUEUED_SINCE = (
+    f"{_SELECT} where j.status = 'queued' and coalesce(j.enqueued_at, j.created_at) < %s "
+    "order by j.created_at"
+)
+AWAITING_EXPIRED = (
+    f"{_SELECT} where j.status = 'awaiting_input' and j.expires_at <= %s order by j.expires_at"
+)
+CANCELLING_SINCE = (
+    f"{_SELECT} where j.status = 'cancelling' and j.cancel_requested_at < %s "
+    "order by j.cancel_requested_at"
+)
+TERMINAL_HELD = (
+    f"{_SELECT} join public.credit_reservations r on r.id = j.reservation_id "
+    "where j.status = ANY(%s) and j.finished_at < %s and r.status = 'held' "
+    "order by j.finished_at"
+)
+
+COUNT_CAP = (
+    "select count(*) as n from public.jobs where user_id = %s and kind = 'generate' "
+    "and status = ANY(%s)"
+)
+CREATED_SINCE = (
+    "select count(*) as n, min(created_at) as oldest from public.jobs "
+    "where user_id = %s and created_at >= %s"
+)
+TAKE_RESULT = (
+    "with old as (select id, result from public.jobs where user_id = %s and id = %s "
+    "and result is not null for update) "
+    "update public.jobs j set result = null, updated_at = %s from old where j.id = old.id "
+    "returning old.result as result"
+)
+CLEAR_RESULTS = "update public.jobs set result = null where result is not null and finished_at < %s"
+
+TERMINAL_LIST = sorted(TERMINAL)
+
+
+def transition_sql(event: JobEvent, fields: dict[str, object], *, user_scoped: bool) -> str:
+    """Conditional UPDATE: only rows whose status can take `event`, status set by source."""
+    unknown = sorted(set(fields) - TRANSITION_FIELDS)
+    if unknown:
+        raise ValueError(f"jobs columns not settable by transition: {', '.join(unknown)}")
+    src = sorted(sources(event))
+    cases = " ".join(f"when '{s}' then '{next_status(s, event)}'" for s in src)
+    finals = ", ".join(f"'{s}'" for s in src if next_status(s, event) in TERMINAL)
+    sets = [f"status = case status {cases} end", "updated_at = %(now)s"]
+    if finals:
+        sets.append(
+            f"finished_at = case when status in ({finals}) then %(now)s else finished_at end"
+        )
+    for col in fields:  # whitelisted above: never input
+        if col == "cancel_requested_at":  # the first request time stands
+            sets.append(f"{col} = coalesce({col}, %({col})s)")
+        else:
+            sets.append(f"{col} = %({col})s")
+    where = "id = %(job_id)s and status = ANY(%(sources)s)"
+    if user_scoped:
+        where += " and user_id = %(user_id)s"
+    return f"update public.jobs set {', '.join(sets)} where {where}{_RET}"  # noqa: S608
+
+
+def is_json_field(col: str) -> bool:
+    return col in JSON_FIELDS

@@ -1,0 +1,226 @@
+"""JobsRepo / JobEventsRepo contract: memory fake offline, Postgres under M6_LIVE=1."""
+
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+
+from app.domain.common import uuid7
+from app.ports.jobs import JobEventsRepo, JobRow, JobsRepo
+from tests.fakes.memory_jobs_repo import MemoryJobEventsRepo, MemoryJobsRepo
+
+T0 = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+USER = "00000000-0000-4000-8000-000000000001"
+OTHER = "00000000-0000-4000-8000-000000000002"
+
+
+@dataclass
+class Harness:
+    jobs: JobsRepo
+    events: JobEventsRepo
+    _add: Any
+
+    def add(self, **kw: Any) -> JobRow:
+        kw.setdefault("id", uuid7())
+        kw.setdefault("session_id", uuid7())
+        kw.setdefault("user_id", USER)
+        kw.setdefault("kind", "generate")
+        kw.setdefault("status", "queued")
+        kw.setdefault("created_at", T0)
+        row = JobRow(**kw)
+        self._add(row)
+        return row
+
+
+def _memory() -> Iterator[Harness]:
+    jobs = MemoryJobsRepo()
+    yield Harness(jobs, MemoryJobEventsRepo(jobs), lambda row: jobs.insert(None, row))
+
+
+def _pg() -> Iterator[Harness]:
+    if os.environ.get("M6_LIVE") != "1":
+        pytest.skip("Postgres contract runs only with M6_LIVE=1 (live gate, Task 15)")
+    from app.adapters.db.job_events_repo import PgJobEventsRepo
+    from app.adapters.db.jobs_repo import PgJobsRepo
+    from app.adapters.db.pool import make_pool
+    from app.config.db_settings import DbSettings
+
+    pool = make_pool(DbSettings())
+    pool.open()
+    jobs = PgJobsRepo(pool)
+
+    def add(row: JobRow) -> None:
+        with pool.connection() as conn:
+            jobs.insert(conn, row)
+
+    try:
+        yield Harness(jobs, PgJobEventsRepo(pool), add)
+    finally:
+        pool.close()
+
+
+@pytest.fixture(params=["memory", "pg"])
+def h(request: pytest.FixtureRequest) -> Iterator[Harness]:
+    yield from (_memory() if request.param == "memory" else _pg())
+
+
+def test_transition_wins_once(h: Harness) -> None:
+    job = h.add(status="running")
+    first = h.jobs.transition(job.id, "succeed", T0)
+    second = h.jobs.transition(job.id, "fail", T0, error_code="X")
+    assert first is not None and first.status == "succeeded" and first.finished_at == T0
+    assert second is None
+    assert h.jobs.get_any(job.id).status == "succeeded"  # type: ignore[union-attr]
+
+
+def test_transition_rejects_unwhitelisted_column(h: Harness) -> None:
+    job = h.add(status="running")
+    with pytest.raises(ValueError):
+        h.jobs.transition(job.id, "succeed", T0, status="queued")
+
+
+def test_claim_requires_queued_and_seq(h: Harness) -> None:
+    job = h.add(status="queued", enqueue_seq=2)
+    assert h.jobs.claim(job.id, 1, T0) is None
+    won = h.jobs.claim(job.id, 2, T0)
+    assert won is not None and won.status == "running" and won.started_at == T0
+    assert won.heartbeat_at == T0
+    assert h.jobs.claim(job.id, 2, T0) is None
+    assert h.jobs.claim(uuid7(), 0, T0) is None
+
+
+def test_claim_increments_attempt(h: Harness) -> None:
+    job = h.add(status="queued", enqueue_seq=1)
+    assert h.jobs.claim(job.id, 1, T0).attempt == 1  # type: ignore[union-attr]
+    h.jobs.transition(job.id, "requeue", T0)
+    assert h.jobs.claim(job.id, 1, T0).attempt == 2  # type: ignore[union-attr]
+
+
+def test_mark_enqueued_and_heartbeat(h: Harness) -> None:
+    job = h.add(status="queued")
+    assert h.jobs.mark_enqueued(job.id, T0) == 1
+    assert h.jobs.mark_enqueued(job.id, T0) == 2
+    assert h.jobs.heartbeat(job.id, T0) is False
+    h.jobs.claim(job.id, 2, T0)
+    assert h.jobs.heartbeat(job.id, T0 + timedelta(seconds=15)) is True
+    assert h.jobs.get_any(job.id).heartbeat_at == T0 + timedelta(seconds=15)  # type: ignore[union-attr]
+
+
+def test_set_progress_never_lowers(h: Harness) -> None:
+    job = h.add(status="running")
+    h.jobs.set_progress(job.id, "rewrite", "rewrite_started", T0)
+    h.jobs.set_progress(job.id, "analyse", "analysed", T0)
+    h.jobs.set_progress(job.id, None, None, T0)
+    got = h.jobs.get_any(job.id)
+    assert got is not None and got.refund_progress == "rewrite_started"
+    assert got.stage == "analyse"
+    h.jobs.set_progress(job.id, "x", "analysed", T0)
+    assert h.jobs.get_any(job.id).refund_progress == "rewrite_started"  # type: ignore[union-attr]
+
+
+def test_request_cancel_other_user_none(h: Harness) -> None:
+    job = h.add(status="running")
+    assert h.jobs.request_cancel(OTHER, job.id, T0) is None
+    assert h.jobs.get_any(job.id).status == "running"  # type: ignore[union-attr]
+    assert h.jobs.get(OTHER, job.id) is None
+
+
+def test_request_cancel_sets_time_once(h: Harness) -> None:
+    job = h.add(status="running")
+    first = h.jobs.request_cancel(USER, job.id, T0)
+    again = h.jobs.request_cancel(USER, job.id, T0 + timedelta(seconds=9))
+    assert first is not None and first.status == "cancelling"
+    assert again is not None and again.cancel_requested_at == T0
+    queued = h.add(status="queued")
+    done = h.jobs.request_cancel(USER, queued.id, T0)
+    assert done is not None and done.status == "cancelled" and done.finished_at == T0
+    assert h.jobs.request_cancel(USER, h.add(status="succeeded").id, T0) is None
+
+
+def test_append_seq_monotonic_no_gaps(h: Harness) -> None:
+    job = h.add(status="running")
+    seqs = [h.events.append(job.id, "progress", {"pct": i}) for i in range(100)]
+    assert seqs == list(range(1, 101))
+    assert h.jobs.get_any(job.id).event_seq == 100  # type: ignore[union-attr]
+    other = h.add(status="running")
+    assert h.events.append(other.id, "progress", {}) == 1
+
+
+def test_after_returns_strictly_greater(h: Harness) -> None:
+    job = h.add(status="running")
+    for i in range(10):
+        h.events.append(job.id, "progress", {"i": i})
+    got = h.events.after(job.id, 7)
+    assert [e.seq for e in got] == [8, 9, 10]
+    assert [e.seq for e in h.events.after(job.id, 0, limit=4)] == [1, 2, 3, 4]
+    assert h.events.after(job.id, 10) == []
+    assert got[0].payload == {"i": 7}
+
+
+def test_take_result_once(h: Harness) -> None:
+    job = h.add(kind="import_profile", session_id=None, status="succeeded", result={"a": 1})
+    assert h.jobs.take_result(OTHER, job.id, T0) is None
+    assert h.jobs.take_result(USER, job.id, T0) == {"a": 1}
+    assert h.jobs.take_result(USER, job.id, T0) is None
+
+
+def test_count_cap_ignores_awaiting_and_imports(h: Harness) -> None:
+    for status in ("queued", "running", "cancelling", "awaiting_input", "succeeded", "failed"):
+        h.add(status=status)
+    h.add(kind="import_profile", session_id=None, status="running")
+    h.add(user_id=OTHER, status="running")
+    assert h.jobs.count_cap(USER) == 3
+
+
+def test_created_since(h: Harness) -> None:
+    h.add(created_at=T0 - timedelta(hours=2))
+    h.add(created_at=T0 - timedelta(minutes=30))
+    h.add(created_at=T0 - timedelta(minutes=10))
+    n, oldest = h.jobs.created_since(USER, T0 - timedelta(hours=1))
+    assert n == 2 and oldest == T0 - timedelta(minutes=30)
+    assert h.jobs.created_since(OTHER, T0 - timedelta(hours=1)) == (0, None)
+
+
+def test_reaper_queries(h: Harness) -> None:
+    stale = h.add(status="running", heartbeat_at=T0 - timedelta(seconds=100))
+    h.add(status="running", heartbeat_at=T0 - timedelta(seconds=5))
+    old_q = h.add(status="queued", created_at=T0 - timedelta(minutes=11))
+    h.add(status="queued", created_at=T0 - timedelta(minutes=1))
+    expired = h.add(status="awaiting_input", expires_at=T0 - timedelta(seconds=1))
+    h.add(status="awaiting_input", expires_at=T0 + timedelta(hours=1))
+    canc = h.add(status="cancelling", cancel_requested_at=T0 - timedelta(minutes=3))
+    cutoff = T0 - timedelta(seconds=90)
+    assert [r.id for r in h.jobs.stale_running(cutoff)] == [stale.id]
+    assert [r.id for r in h.jobs.queued_since(T0 - timedelta(minutes=10))] == [old_q.id]
+    assert [r.id for r in h.jobs.awaiting_expired(T0)] == [expired.id]
+    assert [r.id for r in h.jobs.cancelling_since(T0 - timedelta(minutes=2))] == [canc.id]
+
+
+def test_clear_results_and_prune(h: Harness) -> None:
+    old = h.add(
+        kind="import_profile",
+        session_id=None,
+        status="succeeded",
+        result={"a": 1},
+        finished_at=T0 - timedelta(hours=25),
+    )
+    new = h.add(
+        kind="import_profile",
+        session_id=None,
+        status="succeeded",
+        result={"b": 1},
+        finished_at=T0 - timedelta(hours=1),
+    )
+    assert h.jobs.clear_results(T0 - timedelta(hours=24)) == 1
+    assert h.jobs.get_any(old.id).result is None  # type: ignore[union-attr]
+    assert h.jobs.get_any(new.id).result == {"b": 1}  # type: ignore[union-attr]
+    assert h.events.prune(T0 - timedelta(days=7)) >= 0
+
+
+def test_for_session(h: Harness) -> None:
+    job = h.add()
+    assert h.jobs.for_session(USER, job.session_id).id == job.id  # type: ignore[union-attr,arg-type]
+    assert h.jobs.for_session(OTHER, job.session_id) is None  # type: ignore[arg-type]
