@@ -4,8 +4,9 @@
 - queued or awaiting_input: the `cancel` CAS ends the job at once and this request settles it
   (queued: nothing was done, all back; paused: by the persisted `refund_progress`);
 - running: the CAS moves it to `cancelling` (the DB flag the worker's watcher reads), the Redis
-  flag is raised (best effort: the DB flag is the truth), a `cancelling` event is emitted and a
-  deferred `enforce_cancel` is queued; the worker settles when its run stops;
+  flag is raised (best effort, any error is only logged: the DB flag is the truth), a
+  `cancelling` event is emitted and a deferred `enforce_cancel` is queued; the worker settles
+  when its run stops;
 - cancelling or cancelled: the current state again, nothing moves (a second press);
 - any other ended status: JobNotCancellable. Unknown or another user's job: JobNotFound.
 
@@ -18,6 +19,7 @@ jobs CAS lets exactly one finisher settle.
 import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 
 import structlog
 
@@ -26,7 +28,6 @@ from app.domain.jobs.errors import JobNotCancellable, JobNotFound
 from app.domain.jobs.events import CancelData, RefundData
 from app.domain.jobs.status import TERMINAL
 from app.ports.jobs import JobRow
-from app.ports.progress import BusUnavailable
 from app.ports.queue import QueueUnavailable, arq_job_id
 from app.services.job_events import emit
 from app.services.job_finish import finish_cancelled, settle_cancelled
@@ -53,9 +54,12 @@ async def request_cancel(c: Container, user_id: str, job_id: str) -> CancelReply
         if job.status in TERMINAL:
             raise JobNotCancellable
         now = c.job_clock.now()
-        row = await asyncio.to_thread(c.jobs.request_cancel, user_id, job_id, now)
+        # new_only: a concurrent Stop that already moved it to `cancelling` makes this CAS lose,
+        # so only one request signals the worker and queues the hard stop.
+        cas = partial(c.jobs.request_cancel, user_id, job_id, now, new_only=True)
+        row = await asyncio.to_thread(cas)
         if row is None:
-            continue  # it ended meanwhile
+            continue  # it ended or another Stop won meanwhile: read it again
         if row.status == "cancelled":  # it was queued or paused: this CAS won the settlement
             return CancelReply("cancelled", await settle_cancelled(c, row))
         await _signal_stop(c, row)
@@ -68,8 +72,8 @@ async def _signal_stop(c: Container, row: JobRow) -> None:
     queue = c.settings.queue
     try:
         await c.bus.set_cancel(row.id, queue.cancel_key_ttl_s)
-    except BusUnavailable:
-        _log.warning("job.cancel_flag_failed", job_id=row.id)  # the watcher polls the DB too
+    except Exception as exc:  # the DB flag is the truth: the watcher polls it too
+        _log.warning("job.cancel_flag_failed", job_id=row.id, error_type=_name(exc))
     try:
         await emit(c, row.id, "cancelling", CancelData())
     except Exception as exc:

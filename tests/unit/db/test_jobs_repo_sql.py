@@ -78,3 +78,18 @@ def test_abandon_matches_only_queued_and_clears_the_key():
     assert "case status when 'queued' then 'failed' end" in sql
     assert "idempotency_key = %(idempotency_key)s" in sql
     assert "'running'" not in sql and "'cancelling'" not in sql
+
+
+def test_set_error_code_never_moves_status_and_only_on_ended_jobs() -> None:
+    sql = jobs_sql.SET_ERROR_CODE
+    assert "status =" not in sql.split(" where ")[0]
+    assert "status in ('succeeded', 'failed', 'cancelled', 'expired')" in sql
+    assert "updated_at = %s" in sql
+
+
+def test_request_cancel_clears_input_and_keeps_the_first_time() -> None:
+    sql = jobs_sql.transition_sql(
+        "cancel", {"cancel_requested_at": 1, "input": None}, user_scoped=True
+    )
+    assert "input = %(input)s" in sql
+    assert "cancel_requested_at = coalesce(cancel_requested_at, %(cancel_requested_at)s)" in sql

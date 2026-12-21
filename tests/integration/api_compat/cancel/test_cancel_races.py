@@ -23,7 +23,24 @@ from tests.integration.api_compat.cancel.world import (
 )
 
 
-@pytest.mark.parametrize("ending", ["success", "ineligible", "pause", "failure", "cancelled"])
+def outcome(backend, sid):
+    """(job status, job error_code, last event type, its code) of the session's job."""
+    job = job_of(backend, sid)
+    last = backend.job_events.after(job.id, 0)[-1]
+    return job.status, job.error_code, last.type, last.payload.get("code")
+
+
+LOST_SESSION = {
+    "success": ("failed", "SESSION_ENDED", "error", "SESSION_ENDED"),
+    "ineligible": ("failed", "SESSION_ENDED", "error", "SESSION_ENDED"),
+    # The job pauses although its session ended: the reaper heals that strand (Task 11).
+    "pause": ("awaiting_input", None, "question", None),
+    "failure": ("failed", "INTERNAL", "error", "INTERNAL"),
+    "cancelled": ("cancelled", None, "cancelled", None),
+}
+
+
+@pytest.mark.parametrize("ending", list(LOST_SESSION))
 def test_a_run_that_lost_its_session_does_not_overwrite_it(client, ready, container, ending):
     """Another process ended the session while the pipeline was running."""
 
@@ -44,13 +61,22 @@ def test_a_run_that_lost_its_session_does_not_overwrite_it(client, ready, contai
     assert ready.sessions.raw(sid).get("awaiting_kind") is None
     assert FakePdfRenderer.calls == []
     assert ledger(ready, sid) == refunded(8)
+    assert outcome(ready, sid) == LOST_SESSION[ending]  # never `done` for an undelivered run
+
+
+DELIVERY_LOST = ("succeeded", "DELIVERY_LOST", "error", "DELIVERY_LOST")
 
 
 @pytest.mark.parametrize(
-    "result", [eligible(), {"eligible": False}, eligible() | {"tailored_cv": None}]
+    ("result", "expected"),
+    [
+        (eligible(), DELIVERY_LOST),
+        ({"eligible": False}, DELIVERY_LOST),  # an ineligible result that never reached the user
+        (eligible() | {"tailored_cv": None}, ("failed", "RENDER_FAILED", "error", "RENDER_FAILED")),
+    ],
 )
 def test_a_status_lost_during_finalize_is_not_overwritten_or_charged(
-    client, ready, container, result
+    client, ready, container, result, expected
 ):
     """The session ended elsewhere while the run finished: its status stands, nothing is
     captured, and the job's one settlement releases the hold."""
@@ -69,6 +95,9 @@ def test_a_status_lost_during_finalize_is_not_overwritten_or_charged(
     assert ledger(ready, sid) == refunded(8)
     settle_session(container, USER_A, sid, "failed", "not_analysed")  # a second settle: no-op
     assert ledger(ready, sid) == refunded(8)
+    assert outcome(ready, sid) == expected
+    view = client.get(f"/jobs/{job_of(ready, sid).id}", headers=auth_header()).json()
+    assert (view["status"], view["error_code"]) == expected[:2]
 
 
 def test_completion_racing_stop_settles_once(client, ready):
@@ -94,14 +123,15 @@ def test_stop_racing_a_reply_acts_on_the_new_state(client, ready):
     client.auto_drain = False
     real = ready.jobs.request_cancel
 
-    def reply_wins(user_id, job_id, now):
+    def reply_wins(user_id, job_id, now, **kw):
         ready.jobs.request_cancel = real
         ready.jobs.transition(job_id, "resume", now, input={"reply": "answers"})
-        return real(user_id, job_id, now)
+        return real(user_id, job_id, now, **kw)
 
     ready.jobs.request_cancel = reply_wins
     assert cancel(client, sid).json() == {"status": "cancelled", "credits_returned": 11}
     assert job_of(ready, sid).status == "cancelled"
+    assert job_of(ready, sid).input is None  # an ended job never keeps the user's answers
     assert ledger(ready, sid) == kept(13, 2)
 
 

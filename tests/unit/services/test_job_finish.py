@@ -14,6 +14,7 @@ from app.container import Container
 from app.domain.jobs.events import QuestionItem
 from app.ports.jobs import JobRow
 from app.services import job_finish
+from app.services.finalize import SessionFinish
 from tests.fakes.backend import FakeBackend, fund
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.frozen_clock import FrozenClock
@@ -186,3 +187,27 @@ def test_racing_finishers_settle_exactly_once(order: list[str], start: str):
     assert backend.credits.balance(USER_A) == (_BALANCE_AFTER[winner], 0)
     terminal_events = [t for t, _ in _events(backend, job) if t in ("done", "error", "cancelled")]
     assert len(terminal_events) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "outcome"), [("succeeded", "succeeded"), ("ineligible", "ineligible")]
+)
+def test_a_success_whose_session_already_ended_is_reported_lost(status, outcome):
+    """Delivery is decided by the session write, not by the captured amount."""
+    backend, c, job, settles = _setup(progress="rewrite_started")
+    backend.sessions.raw(job.session_id)["status"] = "failed"  # ended by someone else
+    finish = SessionFinish(status, outcome, "rewrite_started")
+    assert asyncio.run(job_finish.finish_succeeded(c, job, finish)) is True
+    row = backend.jobs.rows[job.id]
+    assert (row.status, row.error_code) == ("succeeded", "DELIVERY_LOST")
+    last = _events(backend, job)[-1]
+    assert (last[0], last[1]["code"]) == ("error", "DELIVERY_LOST")
+    assert backend.sessions.raw(job.session_id)["status"] == "failed"
+    assert backend.credits.balance(USER_A) == (100, 0) and len(settles) == 1
+
+
+def test_a_delivered_success_emits_done_and_no_code():
+    backend, c, job, _ = _setup()
+    assert asyncio.run(job_finish.finish_succeeded(c, job)) is True
+    assert backend.jobs.rows[job.id].error_code is None
+    assert _events(backend, job)[-1][0] == "done"

@@ -38,6 +38,7 @@ from app.services.settlement import settle_session
 from app.services.terminal import finish_session
 
 _log = structlog.get_logger("jobs")
+DELIVERY_LOST = "DELIVERY_LOST"
 
 
 async def _transition(c: Container, job: JobRow, event: JobEvent, **fields: Any) -> JobRow | None:
@@ -74,8 +75,9 @@ def _mirror_and_settle(
     outcome: Outcome,
     progress: Progress,
     undelivered: bool = False,
-) -> RefundData | None:
-    """Session status first, settlement second (a crash between leaves a hold, never a charge).
+) -> tuple[RefundData | None, bool]:
+    """(refund, delivered). Session status first, settlement second (a crash between leaves a
+    hold, never a charge).
 
     The session write is a mirror: losing it (the session already ended) does not stop the
     settlement, which the job's CAS already awarded to this finisher. A success whose session
@@ -103,7 +105,7 @@ def _mirror_and_settle(
     if outcome in ("succeeded", "ineligible") and not delivered:
         _log.warning("job.delivery_lost", job_id=row.id)
         outcome = "failed"
-    return _settle(c, row, outcome, progress, undelivered)
+    return _settle(c, row, outcome, progress, undelivered), delivered
 
 
 def _fail_undelivered(c: Container, row: JobRow, expected: str | None) -> None:
@@ -139,7 +141,7 @@ async def finish_succeeded(c: Container, job: JobRow, finish: SessionFinish | No
     row = await _transition(c, job, "succeed")
     if row is None:
         return False
-    refund = await asyncio.to_thread(
+    refund, delivered = await asyncio.to_thread(
         _mirror_and_settle,
         c,
         row,
@@ -149,11 +151,16 @@ async def finish_succeeded(c: Container, job: JobRow, finish: SessionFinish | No
         f.progress,
         f.cover_letter_undelivered,
     )
-    if refund is not None and refund.captured == 0 and f.outcome == "succeeded":
-        # The session write was lost, so nothing was charged: tell the client it failed.
-        await _emit(c, job.id, "error", _error("DELIVERY_LOST", refund))
-    else:
+    if delivered:
         await _emit(c, job.id, "done", DoneData(session_id=row.session_id, job_id=row.id))
+        return True
+    # The session never showed the result, so nothing was charged: the job stays `succeeded`
+    # (it did its work) but carries the code, and the client is told it failed.
+    try:
+        await asyncio.to_thread(c.jobs.set_error_code, row.id, DELIVERY_LOST, c.job_clock.now())
+    except Exception as exc:
+        _log.error("job.error_code_failed", job_id=row.id, error_type=type_name(exc))
+    await _emit(c, job.id, "error", _error(DELIVERY_LOST, refund))
     return True
 
 
@@ -165,7 +172,7 @@ async def finish_failed(
     if row is None:
         return False
     fields = finish.fields if finish is not None else {}
-    refund = await asyncio.to_thread(
+    refund, _ = await asyncio.to_thread(
         _mirror_and_settle, c, row, "failed", fields, "failed", _progress(row)
     )
     await _emit(c, job.id, "error", _error(code, refund))
@@ -195,7 +202,7 @@ async def finish_cancelled(c: Container, job: JobRow) -> bool:
 async def settle_cancelled(c: Container, row: JobRow) -> RefundData | None:
     """The rest of a cancel for a row the caller's own CAS has just moved to `cancelled`:
     mirror the session, settle from the row's progress, emit `cancelled`. Returns the refund."""
-    refund = await asyncio.to_thread(
+    refund, _ = await asyncio.to_thread(
         _mirror_and_settle, c, row, "cancelled", {}, "cancelled", _progress(row)
     )
     await _emit(c, row.id, "cancelled", CancelData(refund=refund))
@@ -207,7 +214,7 @@ async def finish_expired(c: Container, job: JobRow) -> bool:
     row = await _transition(c, job, "expire")
     if row is None:
         return False
-    refund = await asyncio.to_thread(
+    refund, _ = await asyncio.to_thread(
         _mirror_and_settle, c, row, "expired", {}, "expired", _progress(row)
     )
     await _emit(c, job.id, "error", _error("EXPIRED", refund))

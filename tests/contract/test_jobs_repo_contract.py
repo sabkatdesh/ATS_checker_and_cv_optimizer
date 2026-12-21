@@ -176,6 +176,25 @@ def test_request_cancel_sets_time_once(h: Harness) -> None:
     assert h.jobs.request_cancel(USER, h.add(status="succeeded").id, T0) is None
 
 
+def test_request_cancel_new_only_loses_on_cancelling_and_clears_input(h: Harness) -> None:
+    job = h.add(status="running")
+    assert h.jobs.request_cancel(USER, job.id, T0, new_only=True) is not None
+    assert h.jobs.request_cancel(USER, job.id, T0, new_only=True) is None  # already cancelling
+    paused = h.add(status="awaiting_input", input={"reply": "answers"})
+    done = h.jobs.request_cancel(USER, paused.id, T0, new_only=True)
+    assert done is not None and done.status == "cancelled" and done.input is None
+
+
+def test_set_error_code_only_on_ended_jobs(h: Harness) -> None:
+    ended = h.add(status="succeeded")
+    assert h.jobs.set_error_code(ended.id, "DELIVERY_LOST", T0) is True
+    got = h.jobs.get_any(ended.id)
+    assert got is not None and (got.status, got.error_code) == ("succeeded", "DELIVERY_LOST")
+    live = h.add(status="running")
+    assert h.jobs.set_error_code(live.id, "X", T0) is False
+    assert h.jobs.get_any(live.id).error_code is None  # type: ignore[union-attr]
+
+
 def test_append_seq_monotonic_no_gaps(h: Harness) -> None:
     job = h.add(status="running")
     seqs = [h.events.append(job.id, "progress", {"pct": i}) for i in range(100)]

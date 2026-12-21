@@ -63,8 +63,13 @@ class PgJobsRepo:
     def insert(self, conn: Any, row: JobRow) -> None:
         insert_job(conn, row)
 
-    def request_cancel(self, user_id: str, job_id: str, now: datetime) -> JobRow | None:
-        return self._transition(job_id, "cancel", now, {"cancel_requested_at": now}, user_id)
+    def request_cancel(
+        self, user_id: str, job_id: str, now: datetime, *, new_only: bool = False
+    ) -> JobRow | None:
+        # A cancelled row never keeps the user's answers; the first request time stands.
+        fields = {"cancel_requested_at": now, "input": None}
+        skip = frozenset({"cancelling"}) if new_only else frozenset()
+        return self._transition(job_id, "cancel", now, fields, user_id, skip)
 
     def transition(
         self, job_id: str, event: JobEvent, now: datetime, **fields: Any
@@ -72,13 +77,19 @@ class PgJobsRepo:
         return self._transition(job_id, event, now, fields, None)
 
     def _transition(
-        self, job_id: str, event: JobEvent, now: datetime, fields: JsonDict, user_id: str | None
+        self,
+        job_id: str,
+        event: JobEvent,
+        now: datetime,
+        fields: JsonDict,
+        user_id: str | None,
+        skip: frozenset[str] = frozenset(),
     ) -> JobRow | None:
         sql = q.transition_sql(event, fields, user_scoped=user_id is not None)
         if not is_uuid(job_id):
             return None
         params: JsonDict = {col: _json(v) if col in JSON_FIELDS else v for col, v in fields.items()}
-        params.update(job_id=job_id, now=now, sources=sorted(sources(event)))
+        params.update(job_id=job_id, now=now, sources=sorted(sources(event) - skip))
         if user_id is not None:
             params["user_id"] = user_id
         return self._one(sql, params)
@@ -103,6 +114,13 @@ class PgJobsRepo:
         if r is None:
             raise LookupError("job not found")
         return int(r["enqueue_seq"])
+
+    def set_error_code(self, job_id: str, code: str, now: datetime) -> bool:
+        if not is_uuid(job_id):
+            return False
+        with map_db_errors(), self._pool.connection() as conn:
+            cur = conn.execute(q.SET_ERROR_CODE, (code, now, job_id))
+        return bool(cur.rowcount == 1)
 
     def heartbeat(self, job_id: str, now: datetime) -> bool:
         with map_db_errors(), self._pool.connection() as conn:

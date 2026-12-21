@@ -36,6 +36,11 @@ MARK_ENQUEUED = (
     "update public.jobs set enqueue_seq = enqueue_seq + 1, enqueued_at = %s, updated_at = %s "
     "where id = %s returning enqueue_seq"
 )
+# A note on an ended job (e.g. a success whose delivery was lost); never moves its status.
+SET_ERROR_CODE = (
+    "update public.jobs set error_code = %s, updated_at = %s "
+    "where id = %s and status in ('succeeded', 'failed', 'cancelled', 'expired')"
+)
 HEARTBEAT = (
     "update public.jobs set heartbeat_at = %s, updated_at = %s "
     "where id = %s and status in ('running', 'cancelling')"

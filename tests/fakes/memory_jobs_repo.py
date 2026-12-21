@@ -47,10 +47,22 @@ class MemoryJobsRepo:
                 raise DbConflict
             self.rows[row.id] = row
 
-    def request_cancel(self, user_id: str, job_id: str, now: datetime) -> JobRow | None:
-        if self.get(user_id, job_id) is None:
-            return None
-        return self.transition(job_id, "cancel", now, cancel_requested_at=now)
+    def request_cancel(
+        self, user_id: str, job_id: str, now: datetime, *, new_only: bool = False
+    ) -> JobRow | None:
+        with self.lock:
+            r = self.get(user_id, job_id)
+            if r is None or (new_only and r.status == "cancelling"):
+                return None
+            return self.transition(job_id, "cancel", now, cancel_requested_at=now, input=None)
+
+    def set_error_code(self, job_id: str, code: str, now: datetime) -> bool:
+        with self.lock:
+            r = self.rows.get(job_id)
+            if r is None or r.status not in TERMINAL:
+                return False
+            self._put(r, error_code=code)
+            return True
 
     def transition(
         self, job_id: str, event: JobEvent, now: datetime, **fields: Any

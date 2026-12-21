@@ -1,6 +1,7 @@
 """Stop: request_cancel by status, the refund by progress, the hard abort, the routes."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -223,3 +224,63 @@ def test_runner_is_wired_into_the_generate_task():
     job = start_job(c)
     asyncio.run(run_due(c))
     assert backend.jobs.rows[job.id].status == "succeeded"
+
+
+def test_two_concurrent_stops_signal_once():
+    """Both Stops read `running`; only the one whose CAS moved the job signals the worker."""
+    backend, c = new_world()
+    job = claim(backend, c, start_job(c))
+    enqueued: list[str] = []
+    real = backend.queue.enqueue
+
+    async def spy(task, job_id, *, enqueue_seq, defer_s=0):
+        enqueued.append(task)
+        return await real(task, job_id, enqueue_seq=enqueue_seq, defer_s=defer_s)
+
+    backend.queue.enqueue = spy  # type: ignore[method-assign]
+
+    async def both():
+        return await asyncio.gather(
+            job_cancel.request_cancel(c, USER_A, job.id),
+            job_cancel.request_cancel(c, USER_A, job.id),
+        )
+
+    replies = asyncio.run(both())
+    assert sorted(r.accepted for r in replies) == [False, True]
+    assert {r.status for r in replies} == {"cancelling"}
+    assert [e.type for e in events(backend, job)] == ["cancelling"]
+    assert enqueued == ["enforce_cancel"]
+
+
+def test_the_first_stop_time_stands():
+    backend, c = new_world()
+    job = claim(backend, c, start_job(c))
+    first = backend.clock.now()
+    _cancel(c, job.id)
+    backend.clock.advance(5)
+    _cancel(c, job.id)
+    backend.jobs.request_cancel(USER_A, job.id, backend.clock.now())  # even a raw CAS
+    assert backend.jobs.rows[job.id].cancel_requested_at == first
+
+
+def test_any_bus_error_still_stops_through_the_db_flag():
+    backend, c = new_world()
+    job = claim(backend, c, start_job(c))
+
+    async def broken(job_id, ttl_s):
+        raise RuntimeError("bus exploded")
+
+    c.bus.set_cancel = broken  # type: ignore[method-assign]
+    reply = _cancel(c, job.id)
+    assert reply.accepted is True
+    assert backend.jobs.rows[job.id].status == "cancelling"
+    assert [e.type for e in events(backend, job)] == ["cancelling"]
+    assert asyncio.run(backend.queue.exists(f"cancel:{job.id}:{job.enqueue_seq}"))
+
+
+def test_a_cancelled_resume_drops_the_answers():
+    backend, c = new_world()
+    job = start_job(c)
+    backend.jobs.rows[job.id] = replace(job, input={"reply": "secret answers"})
+    assert _cancel(c, job.id).status == "cancelled"
+    assert backend.jobs.rows[job.id].input is None
