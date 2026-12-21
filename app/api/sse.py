@@ -25,6 +25,9 @@ PAGE = 500
 POLL_S = 2.0
 TERMINAL_EVENTS = frozenset({"done", "cancelled", "error"})
 PING = ": ping\n\n"
+GRACE_S = 1.0
+# Known limit: concurrent emitters can commit out of order, so a reader may see seq N+1 before
+# N is visible and skip N until it reconnects. Accepted: emitters of one job are sequential.
 
 Sleep = Callable[[float], Awaitable[None]]
 
@@ -61,6 +64,17 @@ async def _is_terminal(c: Container, user_id: str, job_id: str) -> bool:
     return job is None or job.status in TERMINAL
 
 
+async def _close_flush(
+    c: Container, job_id: str, cur: _Cursor, sleep: Sleep
+) -> AsyncGenerator[str]:
+    """Closing because the job ended. The status can flip before its terminal event is stored
+    (finish transitions, then emits), so wait one short grace and read once more."""
+    if not cur.ended:
+        await sleep(GRACE_S)
+    async for frame in _page(c, job_id, cur):
+        yield frame
+
+
 async def event_stream(
     c: Container,
     user_id: str,
@@ -76,7 +90,7 @@ async def event_stream(
     cur = _Cursor(last=max(last_id, 0))
     try:
         async with c.bus.subscribe(job_id) as live:
-            inner = _live(c, user_id, job_id, cur, live, clock, deadline, tick_s)
+            inner = _live(c, user_id, job_id, cur, live, clock, deadline, tick_s, sleep)
             async with aclosing(inner):  # stop the pump before the subscription is released
                 async for frame in inner:
                     yield frame
@@ -88,18 +102,27 @@ async def event_stream(
 
 
 async def _pump(
-    live: AsyncIterator[WireEvent], buf: asyncio.Queue[WireEvent | None], overflow: list[bool]
+    live: AsyncIterator[WireEvent],
+    buf: asyncio.Queue[WireEvent | None],
+    overflow: list[bool],
+    limit: int,
 ) -> None:
     """Move bus events into the bounded buffer; None marks the bus lost."""
     try:
         async for e in live:
-            try:
-                buf.put_nowait(e)
-            except asyncio.QueueFull:
+            if buf.qsize() >= limit:  # keep the last slot free for the bus-lost marker
                 overflow.append(True)
                 return
+            buf.put_nowait(e)
     except BusUnavailable:
         buf.put_nowait(None)
+
+
+def _exc_name(task: "asyncio.Future[None]") -> str | None:
+    if task.cancelled():
+        return "cancelled"
+    exc = task.exception()
+    return type(exc).__name__ if exc else None
 
 
 async def _live(
@@ -111,17 +134,20 @@ async def _live(
     clock: Clock,
     deadline: float,
     tick_s: float,
+    sleep: Sleep,
 ) -> AsyncGenerator[str]:
     q = c.settings.queue
-    # One slot beyond the cap so the "bus lost" marker always fits.
+    # The pump stops at sse_buffer events, so the one extra slot is always free for the marker.
     buf: asyncio.Queue[WireEvent | None] = asyncio.Queue(maxsize=q.sse_buffer + 1)
     overflow: list[bool] = []
-    pump = asyncio.ensure_future(_pump(live, buf, overflow))
+    pump = asyncio.ensure_future(_pump(live, buf, overflow, q.sse_buffer))
     try:
         terminal = await _is_terminal(c, user_id, job_id)
         async for frame in _page(c, job_id, cur):
             yield frame
         if cur.ended or terminal:
+            async for frame in _close_flush(c, job_id, cur, sleep):
+                yield frame
             return
         idle_since = clock.now().timestamp()
         while not cur.ended:
@@ -134,9 +160,16 @@ async def _live(
             try:
                 e = await asyncio.wait_for(buf.get(), timeout=tick_s)
             except TimeoutError:
+                if pump.done() and buf.empty() and not overflow:
+                    log.warning("sse_pump_ended", job_id=job_id, error=_exc_name(pump))
+                    raise BusUnavailable("pump ended") from None
                 now = clock.now().timestamp()
                 if now - idle_since >= q.sse_ping_s:
                     idle_since = now
+                    if await _is_terminal(c, user_id, job_id):  # ended with no terminal event
+                        async for frame in _close_flush(c, job_id, cur, sleep):
+                            yield frame
+                        return
                     yield PING
                 continue
             if e is None:
@@ -172,6 +205,8 @@ async def _poll(
         async for frame in _page(c, job_id, cur):
             yield frame
         if cur.ended or terminal:
+            async for frame in _close_flush(c, job_id, cur, sleep):
+                yield frame
             return
         now = clock.now().timestamp()
         if cur.last != before:

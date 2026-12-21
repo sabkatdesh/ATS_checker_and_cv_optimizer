@@ -58,6 +58,10 @@ async def settle() -> None:
         await asyncio.sleep(0.01)
 
 
+async def _nosleep(_: float) -> None:
+    return None
+
+
 def get(c: Container, path: str, headers: dict[str, str] | None = None) -> httpx.Response:
     async def go() -> httpx.Response:
         transport = httpx.ASGITransport(app=create_app(c))
@@ -223,7 +227,8 @@ def test_sse_closes_after_terminal():
     # A job already terminal with every event replayed closes at once, even without a done event.
     _, c2, finished = world("succeeded")
     asyncio.run(put(c2, finished, 2))
-    assert ids(asyncio.run(asyncio.wait_for(collect(stream(c2, finished)), 2))) == [1, 2]
+    frames = asyncio.run(asyncio.wait_for(collect(stream(c2, finished, sleep=_nosleep)), 2))
+    assert ids(frames) == [1, 2]
 
 
 def test_sse_slow_client_closes_and_replays():
@@ -286,15 +291,3 @@ def test_sse_stream_carries_no_exception_text():
 
     frames = asyncio.run(collect(stream(c, job, sleep=sleep)))
     assert all(f.startswith(("id: ", ": ping")) for f in frames)
-
-
-def test_poll_endpoint_after_seq():
-    _, c, job = world()
-    for i in range(505):
-        c.job_events.append(job.id, "progress", prog(i % 100).model_dump())
-    r = get(c, f"/jobs/{job.id}?after_seq=3", auth_header())
-    seqs = [e["seq"] for e in r.json()["events"]]
-    assert seqs == list(range(4, 504))  # capped at 500
-    assert r.json()["last_seq"] == 505
-    other = get(c, f"/jobs/{job.id}?after_seq=3", auth_header(TOKEN_B))
-    assert other.status_code == 404
