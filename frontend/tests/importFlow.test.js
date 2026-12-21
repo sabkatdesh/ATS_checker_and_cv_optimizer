@@ -86,3 +86,34 @@ test('import: when the stream cannot authenticate it falls back to polling the r
   h.opts.onState('auth')
   assert.deepEqual(await p, { profile: PROFILE })
 })
+
+test('import: a stream that closes with no terminal event surfaces the result status', async () => {
+  const h = fakeOpen()
+  const { p } = run(h, [{ ok: false, status: 410, data: {} }])
+  await settle()
+  h.opts.onState('closed')
+  const out = await p
+  assert.equal(out.profile, undefined)
+  assert.ok(out.error)
+})
+
+test('import: an overall deadline resolves with an error', async () => {
+  const h = fakeOpen()
+  let fire
+  const { p } = run(h, [], { after: (fn) => { fire = fn; return () => {} }, deadlineMs: 1 })
+  await settle()
+  fire()
+  const out = await p
+  assert.equal(out.profile, undefined)
+  assert.match(out.error, /too long/)
+  assert.ok(h.closed)
+})
+
+test('import: cancel() ends it and closes the stream', async () => {
+  const h = fakeOpen()
+  const { p } = run(h, [])
+  await settle()
+  p.cancel()
+  assert.ok((await p).error)
+  assert.ok(h.closed)
+})

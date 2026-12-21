@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { api } from '../api.js'
 import { getToken as authToken } from '../lib/authToken.js'
 import { errorMessage } from '../lib/apiErrors.js'
@@ -66,6 +66,12 @@ export default function ProfileTab({ token }) {
   const [error, setError] = useState('')
   const [importText, setImportText] = useState('')
   const [importing, setImporting] = useState(false)
+  const importRef = useRef(null) // the running import, ended when the tab unmounts
+  useEffect(() => () => {
+    const running = importRef.current
+    importRef.current = null
+    running?.cancel()
+  }, [])
 
   // Basic fields
   const [form, setForm] = useState({
@@ -167,11 +173,15 @@ export default function ProfileTab({ token }) {
       return
     }
     // The form is only touched once the result is in; on any failure it stays as it was.
-    const outcome = await trackImport({
+    importRef.current = trackImport({
       jobId: started.data.job_id,
       getToken: authToken,
       getResult: async (id) => api.getImportResult((await authToken()) || token, id),
     })
+    const tracked = importRef.current
+    const outcome = await tracked
+    if (importRef.current !== tracked) return // unmounted meanwhile
+    importRef.current = null
     setImporting(false)
     if (!outcome.profile) { setError(outcome.error); return }
     const p = outcome.profile

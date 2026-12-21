@@ -71,6 +71,8 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
   const [gapAnswers, setGapAnswers] = useState([])
   const [jobId, setJobId] = useState(null) // known once a start or reply returns one
   const live = useJobProgress(jobId)
+  const liveRef = useRef(live) // the poll below outlives a render
+  liveRef.current = live
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
   const [showTemplatePicker, setShowTemplatePicker] = useState(false)
@@ -129,7 +131,10 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
       const outcome = pollOutcome(res)
       if (outcome === 'gone' || outcome === 'stopped') {
         handleReset()
-        setNotice(outcome === 'gone' ? ENDED_NOTICE : stoppedNotice(res.data.status))
+        const seen = liveRef.current
+        setNotice(outcome === 'gone' ? ENDED_NOTICE
+          : seen.status === 'cancelled' ? cancelledNotice(seen.refund)
+          : stoppedNotice(res.data.status))
         return
       }
       if (res.ok) setSessionData(res.data)

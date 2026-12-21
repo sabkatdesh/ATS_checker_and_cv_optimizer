@@ -69,7 +69,9 @@ export function openJobStream({
   let polling = false
   let abort = null
 
-  const state = (s) => { if (!closed) onState?.(s) }
+  let shown = null
+  let received = 0
+  const state = (s) => { if (!closed && s !== shown) { shown = s; onState?.(s) } }
 
   function finish(s = 'closed') {
     if (closed) return
@@ -81,6 +83,7 @@ export function openJobStream({
   function emit(ev) {
     if (closed || !Number.isFinite(ev.seq) || ev.seq <= lastSeq) return
     lastSeq = ev.seq
+    received += 1
     onEvent(ev)
     if (TERMINAL_EVENTS.includes(ev.type)) finish()
   }
@@ -117,7 +120,7 @@ export function openJobStream({
     if (res.status === 404) { finish('notfound'); return 'stop' }
     if (!res.ok || !res.body) return 'fail'
     live = true
-    failures = 0
+    const before = received
     state('live')
     const parser = createSseParser(onFrame)
     const decoder = new TextDecoder()
@@ -129,7 +132,9 @@ export function openJobStream({
       if (closed) break
     }
     live = false
-    return 'ended'
+    // A healthy stream delivered something new; an empty close counts as a failure.
+    if (received > before) { failures = 0; return 'ended' }
+    return 'fail'
   }
 
   async function poll() {
@@ -151,7 +156,10 @@ export function openJobStream({
       try { outcome = await connect() } catch { outcome = closed ? 'stop' : 'fail' }
       live = false
       if (closed || outcome === 'stop') return
-      if (outcome === 'ended') continue // the server closed a healthy stream: resume at once
+      // The stream ended without a terminal event: the job may already be over.
+      try { await poll() } catch { /* the reconnect below retries */ }
+      if (closed) return
+      if (outcome === 'ended') { await sleep(BACKOFF_MS[0]); continue }
       failures += 1
       if (failures < POLL_AFTER_FAILURES) state('reconnecting')
       else if (!polling) { polling = true; pollLoop() }

@@ -5,6 +5,8 @@ import { errorMessage } from './apiErrors.js'
 
 const RESULT_POLL_MS = 4000
 const MAX_RESULT_POLLS = 60
+const DEADLINE_MS = 10 * 60 * 1000
+const TIMED_OUT = 'The import is taking too long. Please try again.'
 const GONE = 'This import was already fetched or has expired. Please import the CV again.'
 const FAILED = 'CV parsing failed. Please try again.'
 
@@ -15,15 +17,22 @@ export function trackImport({
   getResult,
   open = openJobStream,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  deadlineMs = DEADLINE_MS,
+  after = (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t) },
 }) {
-  return new Promise((resolve) => {
+  let cancel = () => {}
+  const promise = new Promise((resolve) => {
     let settled = false
     let stream = null
     let reading = false
 
+    const stopTimer = after(() => finish({ error: TIMED_OUT }), deadlineMs)
+    cancel = () => finish({ error: FAILED })
+
     const finish = (out) => {
       if (settled) return
       settled = true
+      stopTimer()
       stream?.close()
       resolve(out)
     }
@@ -54,8 +63,14 @@ export function trackImport({
         else if (ev.type === 'error' || ev.type === 'cancelled') readResult(true)
       },
       // No stream and no job polling (expired session, unknown job): ask the result route.
-      onState: (s) => { if (s === 'auth' || s === 'notfound') readResult(false) },
+      onState: (s) => {
+        if (s === 'auth' || s === 'notfound') readResult(false)
+        // Ended with no terminal event (a reaped job): the result route says why.
+        else if (s === 'closed') readResult(true)
+      },
     })
     if (settled) stream?.close()
   })
+  promise.cancel = () => cancel()
+  return promise
 }
