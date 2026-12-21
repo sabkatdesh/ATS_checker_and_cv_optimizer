@@ -44,6 +44,7 @@ from app.services.terminal import finish_session
 
 _log = structlog.get_logger("jobs")
 DELIVERY_LOST = "DELIVERY_LOST"
+SESSION_ENDED = "SESSION_ENDED"
 
 
 async def _transition(
@@ -247,11 +248,11 @@ async def finish_expired(c: Container, job: JobRow) -> bool:
 
 async def finish_session_ended(c: Container, job: JobRow) -> bool:
     """A paused job whose session has already ended can never resume: end it, all back."""
-    row = await _transition(c, job, "cancel", error_code="SESSION_ENDED")
+    row = await _transition(c, job, "cancel", error_code=SESSION_ENDED)
     if row is None or row.status != "cancelled":
         return False
     refund = await asyncio.to_thread(_settle, c, row, "failed", persisted_progress(row), False)
-    await _emit(c, job.id, "error", _error("SESSION_ENDED", refund))
+    await _emit(c, job.id, "error", _error(SESSION_ENDED, refund))
     return True
 
 

@@ -81,10 +81,14 @@ def test_a_hold_without_a_job_is_released_with_an_alert(alerts):
     job = start_job(c)  # its hold has a job: never touched here
     sid = str(uuid.uuid4())
     stray = backend.credit_ops.reserve(USER_A, sid, 5, "reserve:stray")
-    c.ledger_audit.stuck = [
+    c.ledger_audit.add(
         StuckHold(stray, None, None),
         StuckHold(job.reservation_id, job.session_id, "queued"),
-    ]
+    )
+    backend.clock.advance(300)
+    assert "released" not in reap_once(c).counts  # five minutes: its finisher may be about to
+    assert backend.credits.balance(USER_A) == (100, 13) and alerts == []
+    backend.clock.advance(1)
     assert reap_once(c).counts == {"released": 1}
     assert backend.credits.balance(USER_A) == (100, 8)
     assert alerts == [("credits.stray_hold_released", "error")]
@@ -119,6 +123,26 @@ def test_a_paused_job_whose_session_ended_is_closed_with_a_full_refund():
     row = job_row(backend, job)
     assert (row.status, row.error_code) == ("cancelled", "SESSION_ENDED")
     assert session_of(backend, job)["status"] == "failed"
+    assert backend.credits.balance(USER_A) == (100, 0)
+
+
+def test_a_crash_before_that_refund_still_gives_everything_back(alerts):
+    """The row says `cancelled`, but the user pressed no stop: no fee for the analysis."""
+    backend, c, job = paused_at_questions()
+    session_of(backend, job)["status"] = "failed"
+    backend.clock.advance(91)
+    real = backend.credit_ops.settle
+
+    def crash(*args):
+        raise RuntimeError("the worker died here")
+
+    backend.credit_ops.settle = crash
+    assert reap_once(c).counts == {"jobs_closed": 1}
+    assert backend.credits.balance(USER_A) == (100, 8)
+    backend.credit_ops.settle = real
+    backend.clock.advance(301)
+    assert reap_once(c).counts["settled"] == 1
+    assert job_row(backend, job).error_code == "SESSION_ENDED"
     assert backend.credits.balance(USER_A) == (100, 0)
 
 
@@ -195,6 +219,14 @@ def test_reap_drops_checkpoints_of_ended_sessions():
     backend.jobs.rows[job.id] = replace(job, status="failed", finished_at=now)
     session_of(backend, job)["status"] = "failed"  # ended, but the delete had failed
     backend.clock.advance(301)
+    real = c.checkpointer.delete_thread
+
+    def down(thread_id):
+        raise RuntimeError("no")
+
+    c.checkpointer.delete_thread = down
+    assert reap_once(c).counts == {}  # a delete that failed again is not a drop
+    c.checkpointer.delete_thread = real
     assert reap_once(c).counts == {"checkpoints_dropped": 1}
     assert not c.pipeline.has_checkpoint(job.session_id)
     assert reap_once(c).counts == {}

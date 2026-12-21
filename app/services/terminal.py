@@ -39,8 +39,11 @@ def finish_session(
     return True
 
 
-def drop_checkpoints(c: Container, thread_id: str) -> None:
+def drop_checkpoints(c: Container, thread_id: str) -> bool:
+    """False when the delete failed: the checkpoints are still there."""
     try:
         c.checkpointer.delete_thread(thread_id)
     except Exception as exc:
         _log.warning("pipeline.checkpoint_delete_failed", error_type=type(exc).__name__)
+        return False
+    return True

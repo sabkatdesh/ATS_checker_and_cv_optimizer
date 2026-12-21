@@ -2,11 +2,13 @@
 
 import asyncio
 import uuid
+from datetime import datetime, timedelta
 
 import pytest
 
 from app.container import Container
 from app.pipeline.runner import JobRunner
+from app.ports.clock import Clock
 from app.ports.credits import NewSession, StuckHold
 from app.ports.jobs import JobRow
 from app.services.job_start import start_generation
@@ -25,19 +27,25 @@ LETTER_PRICE = 13  # standard tier 8 + cover letter 5
 class MemoryLedgerAudit:
     """The reaper's view of holds without a job; the SQL is tested on Postgres."""
 
-    def __init__(self) -> None:
-        self.stuck: list[StuckHold] = []
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._stuck: list[tuple[StuckHold, datetime]] = []
+
+    def add(self, *holds: StuckHold) -> None:
+        """Holds of sessions that ended (or are gone) as of now."""
+        self._stuck += [(hold, self._clock.now()) for hold in holds]
 
     def balance_drift(self) -> list:
         return []
 
     def stuck_holds(self, older_than_s: int = 300) -> list[StuckHold]:
-        return list(self.stuck)
+        before = self._clock.now() - timedelta(seconds=older_than_s)
+        return [hold for hold, since in self._stuck if since < before]
 
 
 def reaper_world(steps=None) -> tuple[FakeBackend, Container]:
     backend, c = new_world(steps)
-    c._ledger_audit = MemoryLedgerAudit()  # noqa: SLF001 - no constructor override exists
+    c._ledger_audit = MemoryLedgerAudit(backend.clock)  # noqa: SLF001 - no constructor override exists
     backend.jobs.has_checkpoint = c.pipeline.has_checkpoint
     return backend, c
 

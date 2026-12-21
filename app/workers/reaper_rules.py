@@ -123,6 +123,10 @@ async def _queued(c: Container, now: datetime, job: JobRow) -> str | None:
     if since < now - timedelta(seconds=q.queued_fail_after_s):
         timed_out = await finish_failed(c, job, "QUEUE_TIMEOUT", event="abandon")
         return "queue_timeout" if timed_out else None
+    # A resume or a requeue bumps the seq and enqueues just after its own write: `enqueued_at` is
+    # still the old one until then, so the grace counts from `heartbeat_at` too.
+    if job.heartbeat_at is not None and job.heartbeat_at > now - _MISSING_AFTER:
+        return None
     # Asked first even for an old one: with Redis down this raises and nothing is counted.
     present = await c.queue.exists(arq_job_id(task_for(job), job.id, job.enqueue_seq))
     if present and enqueued >= now - timedelta(seconds=q.queued_reenqueue_after_s):

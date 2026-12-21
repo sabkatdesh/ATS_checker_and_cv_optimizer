@@ -18,7 +18,12 @@ from app.domain.sessions.status import TERMINAL_STATUSES
 from app.observability.alerts import alert
 from app.ports.jobs import JobRow
 from app.services.generation import pause_of
-from app.services.job_finish import DELIVERY_LOST, finish_session_ended, persisted_progress
+from app.services.job_finish import (
+    DELIVERY_LOST,
+    SESSION_ENDED,
+    finish_session_ended,
+    persisted_progress,
+)
 from app.services.settlement import settle_session
 from app.services.terminal import drop_checkpoints, finish_session
 from app.workers.reaper_rules import each
@@ -114,6 +119,8 @@ def _ending(c: Container, job: JobRow) -> tuple[Outcome, Progress, bool]:
     """(outcome, progress, letter undelivered). A success is charged only as far as the
     session shows the user got it."""
     progress = persisted_progress(job)
+    if job.error_code == SESSION_ENDED:  # closed by finish_session_ended, not by the user
+        return "failed", progress, False
     if job.status == "cancelled":
         return "cancelled", progress, False
     if job.status == "expired":
@@ -185,9 +192,8 @@ async def checkpoints(ctx: dict[str, Any]) -> Counter[str]:
     since = now - timedelta(days=c.settings.queue.events_retention_d)
     before = now - timedelta(seconds=_SETTLE_GRACE_S)
     jobs = await asyncio.to_thread(c.jobs.with_leftover_checkpoints, since, before)
-    for job in jobs:
-        await asyncio.to_thread(drop_checkpoints, c, str(job.session_id))
-    return _counted("checkpoints_dropped", len(jobs))
+    dropped = [await asyncio.to_thread(drop_checkpoints, c, str(job.session_id)) for job in jobs]
+    return _counted("checkpoints_dropped", sum(dropped))
 
 
 def _counted(name: str, n: int) -> Counter[str]:

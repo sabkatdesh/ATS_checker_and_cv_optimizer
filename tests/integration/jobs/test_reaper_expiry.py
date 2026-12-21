@@ -1,9 +1,11 @@
 """Reaper rule R3: unanswered questions expire, unanswered letter options drop the letter."""
 
 import asyncio
+import threading
 
 import pytest
 
+from app.domain.jobs.errors import SessionNotAwaitingInput
 from app.services.job_resume import resume_job
 from app.workers.reaper import reap
 from tests.fakes.backend import auth_header
@@ -79,6 +81,70 @@ def test_letter_expiry_with_the_queue_down_is_retried():
     assert session_of(backend, job)["awaiting_kind"] == "cover_letter_options"
     backend.queue.down = False
     assert reap_once(c).counts == {"letter_declined": 1}
+
+
+def test_a_declined_letter_whose_checkpoint_is_gone_costs_nothing():
+    backend, c, job = paused_at_letter()
+    backend.clock.advance(48 * HOUR + 1)
+    assert reap_once(c).counts == {"letter_declined": 1}
+    c.checkpointer.delete_thread(job.session_id)
+    work(c)
+    row = job_row(backend, job)
+    assert (row.status, row.error_code) == ("failed", "CHECKPOINT_LOST")
+    assert session_of(backend, job)["status"] == "failed"
+    assert backend.credits.balance(USER_A) == (100, 0)
+    assert events(backend, job)[-1].payload["refund"] == {"captured": 0, "released": 13}
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "status"), [("resume", "expire", "queued"), ("expire", "resume", "expired")]
+)
+def test_either_side_can_win_the_race_at_the_deadline(first, second, status):
+    """Both have read the job as awaiting_input; the compare-and-sets land in a fixed order."""
+    backend, c, job = paused_at_questions()
+    backend.clock.advance(48 * HOUR - 1)
+    row = job_row(backend, job)
+    backend.jobs.awaiting_expired = lambda now: [row]
+    session = c.sessions.get(USER_A, job.session_id)
+    real, landed, tried = backend.jobs.transition, threading.Event(), []
+
+    def ordered(job_id, event, now, **kw):
+        if event == second:
+            assert landed.wait(10)
+        result = real(job_id, event, now, **kw)
+        tried.append((event, result is not None))
+        if event == first:
+            landed.set()
+        return result
+
+    async def main():
+        read = asyncio.Event()
+
+        async def reply():
+            task = asyncio.create_task(
+                resume_job(c, USER_A, session, "resume", {"reply": "answers"})
+            )
+            await asyncio.sleep(0.1)  # it has read the job and waits for (or won) its turn
+            read.set()
+            return await task
+
+        async def reaper():
+            await read.wait()
+            return await reap({"c": c, "reaper_seen": set()})
+
+        return await asyncio.gather(reply(), reaper(), return_exceptions=True)
+
+    backend.jobs.transition = ordered
+    replied, reaped = asyncio.run(main())
+    assert tried == [(first, True), (second, False)]
+    assert job_row(backend, job).status == session_of(backend, job)["status"] == status
+    if status == "queued":
+        assert (replied.job_id, reaped.counts) == (job.id, {})
+        assert backend.credits.balance(USER_A) == (100, 8)
+    else:
+        assert isinstance(replied, SessionNotAwaitingInput)
+        assert reaped.counts == {"expired": 1}
+        assert backend.credits.balance(USER_A) == (98, 0)
 
 
 @pytest.mark.parametrize("skew", [-1, 1])

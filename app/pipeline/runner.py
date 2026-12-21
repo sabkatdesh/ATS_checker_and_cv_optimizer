@@ -54,8 +54,16 @@ class JobRunner:
         await supervised(c, job, work, cooperative=self._cooperative)
 
     async def _session_running(self, job: JobRow) -> bool:
-        """Mirror queued -> running; a re-claimed job's session is already running."""
+        """Mirror queued -> running; a re-claimed job's session is already running.
+
+        A resumed job (it carries a reply) may find its session still awaiting_input: the
+        resume's own write to it was lost or is late. That step comes first, so a write landing
+        in between is caught by the next one."""
         c, uid, sid = self._c, job.user_id, str(job.session_id)
+        if job.input is not None:
+            await asyncio.to_thread(
+                c.sessions.transition, uid, sid, "awaiting_input", None, "running"
+            )
         await asyncio.to_thread(c.sessions.transition, uid, sid, "queued", None, "running")
         session = await asyncio.to_thread(c.sessions.get, uid, sid)
         return session is not None and session.status == "running"

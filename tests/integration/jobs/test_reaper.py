@@ -175,6 +175,36 @@ def test_an_answered_job_gets_its_own_20_minutes():
     assert reap_once(c).counts == {"queue_timeout": 1}
 
 
+def test_a_job_resumed_just_now_is_not_a_lost_delivery():
+    """The resume CAS has landed, its enqueue has not: `enqueued_at` is still hours old."""
+    backend, c, job = paused_at_questions()
+    backend.clock.advance(5 * HOUR)
+    now = backend.clock.now()
+    fields = {"input": {"reply": "answers"}, "attempt": 0, "heartbeat_at": now}
+    assert backend.jobs.transition(job.id, "resume", now, **fields) is not None
+    assert reap_once(c).counts == {}
+    backend.clock.advance(59)
+    assert reap_once(c).counts == {}
+    assert job_row(backend, job).enqueue_seq == job.enqueue_seq
+    # The request died there: the reaper delivers the job, whose session still says awaiting.
+    backend.clock.advance(2)
+    assert reap_once(c).counts == {"reenqueued": 1}
+    assert session_of(backend, job)["status"] == "awaiting_input"
+    work(c)
+    assert job_row(backend, job).status == "succeeded"
+    assert session_of(backend, job)["status"] == "succeeded"
+    assert backend.credits.balance(USER_A) == (92, 0)
+
+
+def test_a_job_without_a_reply_never_reopens_a_paused_session():
+    backend, c = reaper_world()
+    job = start_job(c)
+    session_of(backend, job).update(status="awaiting_input", awaiting_kind="questions")
+    work(c)
+    row = job_row(backend, job)
+    assert (row.status, row.error_code) == ("failed", "SESSION_ENDED")
+
+
 def test_queue_down_leaves_queued_jobs_until_the_timeout():
     backend, c = reaper_world()
     job = start_job(c)
