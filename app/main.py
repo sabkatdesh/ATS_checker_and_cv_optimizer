@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import install_error_handlers
 from app.api.middleware import RequestIdMiddleware
-from app.api.rate_limit import RateLimitMiddleware
+from app.api.rate_limit import RateLimitMiddleware, warn_if_one_ip_bucket
 from app.api.routers import (
     billing,
     cover_letters,
@@ -31,6 +31,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     container.validate_pricing_config()  # a bad price list fails at boot
     configure_logging(container.settings.obs)
     init_sentry(container.settings)
+    warn_if_one_ip_bucket(container.settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

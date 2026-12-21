@@ -71,6 +71,24 @@ def test_result_of_an_unknown_or_other_kind_of_job_is_404():
     assert tc.get(f"/profile/import/{generate.id}/result").status_code == 401
 
 
+def test_the_route_stops_a_running_import():
+    backend, c = new_world()
+    tc = client(c)
+    job_id = _post(tc).json()["job_id"]
+    backend.queue._entries[f"{job_id}:1"].state = "done"  # noqa: SLF001 - a worker took it
+    assert backend.jobs.claim(job_id, 1, backend.clock.now()) is not None
+
+    r = tc.post(f"/jobs/{job_id}/cancel", headers=auth_header())
+    assert r.status_code == 202
+    assert (r.json()["status"], r.json()["refund"]) == ("cancelling", None)
+    row = backend.jobs.rows[job_id]
+    assert (row.status, row.cancel_requested_at) == ("cancelling", backend.clock.now())
+    assert asyncio.run(c.bus.is_cancelled(job_id))
+    assert _types(backend, job_id) == ["cancelling"]
+    stop = backend.queue._entries[f"cancel:{job_id}:1"]  # noqa: SLF001 - test world
+    assert (stop.task, stop.state) == ("enforce_cancel", "queued")
+
+
 def test_import_makes_no_reservation():
     backend, c = new_world()
     backend.llm.push("profile_import", PROFILE)

@@ -1,6 +1,9 @@
 """The API-wide limit: per verified user, else per client IP; fails open without Redis."""
 
+import json
 import uuid
+from io import StringIO
+from types import SimpleNamespace
 
 import pytest
 from fastapi.responses import PlainTextResponse
@@ -13,6 +16,7 @@ from app.config.settings import ApiSettings, AppSettings
 from app.container import Container
 from app.main import create_app
 from app.ports.auth import AuthUnavailable
+from app.ports.rate_limit import LimiterUnavailable, RateDecision
 from tests.fakes.backend import FakeBackend, auth_header
 from tests.fakes.fake_auth import TOKEN_B
 from tests.fakes.frozen_clock import FrozenClock
@@ -110,6 +114,91 @@ def test_limiter_down_warns_once_a_minute(backend):
             assert tc.get("/profile").status_code == 200
         warned.append([e["log_level"] for e in logs])
     assert warned == [["warning"], [], ["warning"]]
+
+
+def test_an_unreachable_limiter_is_left_alone_for_a_few_seconds(backend):
+    """Each try against a hanging Redis costs its socket timeout."""
+    now, asked = [1000.0], []
+    _, c = _app(backend)
+
+    class Hanging:
+        down = True
+
+        async def hit(self, bucket, limit, window_s):
+            asked.append(now[0])
+            if self.down:
+                raise LimiterUnavailable("TimeoutError")
+            return RateDecision(allowed=False, retry_after_s=7)
+
+    limiter = Hanging()
+    app = RateLimitMiddleware(
+        PlainTextResponse("ok"),
+        limiter,
+        c.settings,
+        verify=lambda token: c.auth.verify(token),
+        now=lambda: now[0],
+    )
+    tc = TestClient(app)
+    for at in (1000.0, 1000.1, 1004.9, 1005.0, 1009.0):
+        now[0] = at
+        assert tc.get("/profile").status_code == 200
+    assert asked == [1000.0, 1005.0]
+    limiter.down, now[0] = False, 1010.0
+    assert [tc.get("/profile").status_code for _ in range(2)] == [429, 429]  # back in force
+    assert asked == [1000.0, 1005.0, 1010.0, 1010.0]
+
+
+def test_ipv6_clients_share_a_bucket_per_64(backend):
+    """One subscriber gets a whole /64, so single addresses would be endless buckets."""
+    tc, _ = _app(backend, hops=1, unauth_per_min_ip=1)
+
+    def status(ip: str) -> int:
+        return _get(tc, {"X-Forwarded-For": ip}).status_code
+
+    assert status("2001:db8:1:2::1") == 401
+    assert status("2001:db8:1:2:ffff::9") == 429
+    assert status("2001:db8:1:3::1") == 401
+    assert status("::ffff:1.1.1.1") == 401  # IPv4-mapped is that IPv4 address
+    assert status("1.1.1.1") == 429
+    assert status("1.1.1.2") == 401
+
+
+def test_payment_webhooks_are_not_rate_limited(backend):
+    """The provider sends every customer's events from a few addresses, and signs them."""
+    tc, _ = _app(backend, unauth_per_min_ip=1)
+    path = "/payments/fake/webhook"
+    codes = [tc.post(path, content=b"{}").status_code for _ in range(5)]
+    assert codes == [404] * 5  # the route's own answer: payments are not live here
+    assert _get(tc).status_code == 401  # and the bucket is untouched
+    assert tc.post("/payments/fake/webhook/x", content=b"{}").status_code == 429
+
+
+@pytest.mark.parametrize(
+    ("env", "api", "warned"),
+    [
+        ("prod", {}, True),
+        ("staging", {}, True),
+        ("prod", {"trusted_proxy_hops": 1}, False),
+        ("prod", {"client_ip_header": "CF-Connecting-IP"}, False),
+        ("dev", {}, False),
+    ],
+)
+def test_boot_warns_when_anonymous_clients_cannot_be_told_apart(
+    backend, monkeypatch, env, api, warned
+):
+    log = StringIO()  # create_app sets the real logging up, on this module's stderr
+    monkeypatch.setattr("app.observability.logging.sys", SimpleNamespace(stderr=log))
+    settings = AppSettings(
+        _env_file=None,
+        env=env,
+        api=ApiSettings(cors_origins=["https://cv.example"], **api),
+        redis={"url": "redis://127.0.0.1:1/0"},
+    )
+    c = Container(settings, **backend.repos(), pipeline=backend.pipeline, llm=backend.llm)
+    create_app(c)
+    logs = [json.loads(line) for line in log.getvalue().splitlines()]
+    found = [e["level"] for e in logs if e["event"] == "ratelimit.client_ip_unknown"]
+    assert found == (["warning"] if warned else [])
 
 
 def test_health_is_not_rate_limited(backend):
