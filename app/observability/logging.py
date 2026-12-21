@@ -1,6 +1,7 @@
 """structlog + stdlib logging configured so every line is JSON and redacted."""
 
 import logging
+import re
 import sys
 from typing import TextIO
 
@@ -14,7 +15,9 @@ _MARK = "_cv_obs_handler"
 # Set up by uvicorn before it imports the app: its own handlers print whole tracebacks.
 _UVICORN = ("uvicorn", "uvicorn.access")
 # Libraries that write exception text into the message itself, where no processor can tell it.
-_WITH_EXCEPTION_TEXT = ("arq.worker", "asyncio")
+_WITH_EXCEPTION_TEXT = ("arq.worker", "arq.connections", "asyncio")
+# What arq.connections may name: a host, a port or a class, never a sentence.
+_NAME = re.compile(r"[\w.:-]{1,100}")
 
 
 class _NoExceptionText(logging.Filter):
@@ -25,6 +28,11 @@ class _NoExceptionText(logging.Filter):
             record.args = tuple(
                 type(a).__name__ if isinstance(a, BaseException) else a for a in record.args
             )
+            if record.name == "arq.connections":  # its errors may come already stringified
+                record.args = tuple(
+                    "[text]" if isinstance(a, str) and not _NAME.fullmatch(a) else a
+                    for a in record.args
+                )
         if record.name == "asyncio" and isinstance(record.msg, str):
             # A constant summary, then lines with the repr of the task and its exception.
             record.msg = record.msg.partition("\n")[0]

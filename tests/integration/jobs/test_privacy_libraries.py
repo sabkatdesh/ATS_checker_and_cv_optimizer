@@ -6,7 +6,10 @@ import logging
 import logging.config
 
 import pytest
+from arq.connections import RedisSettings as ArqRedisSettings
+from arq.connections import create_pool
 from pydantic import SecretStr
+from redis.exceptions import RedisError
 from uvicorn.config import LOGGING_CONFIG
 
 from app.config.queue_settings import RedisSettings
@@ -74,6 +77,32 @@ def test_worker_process_logs_through_the_scrubber(leaks, monkeypatch):
     leaks.assert_nothing_leaked()
     assert any("generate failed, RuntimeError" in line for line in leaks.log_events())
     assert leaks.sentry and "breadcrumbs" in leaks.sentry[-1]
+
+
+def test_redis_connection_errors_are_logged_without_their_text(leaks):
+    """Arq retries a lost Redis and logs each error, as an exception or already as text."""
+    configure_logging(AppSettings(_env_file=None).obs)
+    log = logging.getLogger("arq.connections")
+    line = "redis connection error %s:%s %s %s, %s retries remaining..."
+    crash = ConnectionError(FAILURE)
+    for error in (crash, str(crash), repr(crash)):
+        log.warning(line, "cache.internal", 6380, "ConnectionError", error, 4)
+    leaks.assert_nothing_leaked()
+    said = "redis connection error cache.internal:6380 ConnectionError"
+    assert leaks.log_events() == {
+        f"{said} ConnectionError, 4 retries remaining...",
+        f"{said} [text], 4 retries remaining...",
+    }
+    assert len(leaks.log.getvalue().splitlines()) == 3
+
+
+def test_arqs_own_connection_line_keeps_only_the_error_type(leaks):
+    configure_logging(AppSettings(_env_file=None).obs)
+    dead = ArqRedisSettings(port=1, conn_timeout=1, conn_retries=1, conn_retry_delay=0)
+    with pytest.raises(RedisError) as failed:
+        asyncio.run(create_pool(dead))
+    lines = [e for e in leaks.log_events() if "redis connection error" in e]
+    assert lines and all(str(failed.value) not in line for line in lines)
 
 
 @needs_redis

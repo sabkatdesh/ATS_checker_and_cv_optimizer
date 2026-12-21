@@ -1,6 +1,7 @@
 import asyncio
 import uuid
-from typing import Any
+from datetime import timedelta
+from typing import Any, get_args
 
 import pytest
 from arq.connections import RedisSettings as ArqRedisSettings
@@ -8,7 +9,7 @@ from arq.worker import Worker, func
 
 from app.adapters.queue.arq_queue import ArqQueue
 from app.adapters.queue.memory_queue import MemoryQueue
-from app.ports.queue import JobQueue, QueueUnavailable
+from app.ports.queue import JobQueue, QueueUnavailable, TaskName
 from tests.contract.ports_env import DEAD_URL, KINDS, Closers, Env, needs_redis, scratch_url
 from tests.fakes.frozen_clock import FrozenClock
 
@@ -92,6 +93,48 @@ async def test_down_error_never_carries_the_url() -> None:
     finally:
         await q.aclose()
     assert "127.0.0.1" not in str(info.value)
+
+
+# --- what goes to Redis: ids only --------------------------------------------------------------
+
+ALL_TASKS = get_args(TaskName)
+
+
+@pytest.mark.parametrize("task", ALL_TASKS)
+@pytest.mark.parametrize("defer_s", [0, 30])
+async def test_a_delivery_carries_only_the_job_id_and_seq(task: TaskName, defer_s: float) -> None:
+    """No CV, JD or answer may ever reach Redis: the worker reads them from Postgres."""
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    class Recorder:
+        async def enqueue_job(self, *args: Any, **kwargs: Any) -> None:
+            calls.append((args, kwargs))
+
+    q = ArqQueue(DEAD_URL)
+    await q.aclose()
+    q._redis = Recorder()  # type: ignore[assignment]  # noqa: SLF001 - records the call
+    arq_id = await q.enqueue(task, "job-1", enqueue_seq=7, defer_s=defer_s)
+    ((args, kwargs),) = calls
+    assert args == (task, "job-1", 7)
+    # Every keyword is one of Arq's own controls; any other would be stored as a job argument.
+    assert kwargs == {
+        "_job_id": arq_id,
+        "_queue_name": "arq:queue",
+        "_defer_by": timedelta(seconds=defer_s) if defer_s else None,
+    }
+
+
+@needs_redis
+async def test_the_stored_delivery_holds_only_the_job_id_and_seq(closers: Closers) -> None:
+    name = f"m6test:{uuid.uuid4().hex[:8]}"
+    q = ArqQueue(scratch_url(), queue_name=name)
+    closers.append(q.aclose)
+    for task in ALL_TASKS:
+        await q.enqueue(task, f"job-{task}", enqueue_seq=7)
+    stored = await q._redis.queued_jobs(queue_name=name)  # noqa: SLF001 - what Redis holds
+    assert {s.function: (tuple(s.args), s.kwargs) for s in stored} == {
+        task: ((f"job-{task}", 7), {}) for task in ALL_TASKS
+    }
 
 
 # --- memory-only: run_until_idle and the injected clock ---------------------------------------
