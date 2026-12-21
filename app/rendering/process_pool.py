@@ -1,0 +1,110 @@
+"""Killable subprocess pool for PDF rendering.
+
+WeasyPrint can hang or balloon on odd input, and a thread cannot be killed. Renders run in
+spawned child processes instead; on a timeout the children are killed and the pool rebuilt.
+
+`render` is synchronous (the worker calls it through asyncio.to_thread). The callable and its
+arguments must be picklable (module-level function). The parent never imports WeasyPrint.
+Errors never carry the child's message: render errors can quote CV text.
+"""
+
+import multiprocessing
+import threading
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from concurrent.futures.process import BrokenProcessPool
+from typing import Any
+
+import structlog
+
+_log = structlog.get_logger("rendering")
+
+
+class RenderTimeout(Exception):
+    """The render ran past the timeout; its process was killed."""
+
+
+class RenderFailed(Exception):
+    """The render failed. Only the exception type name survives, never its message."""
+
+    def __init__(self, error_type: str) -> None:
+        super().__init__(f"render failed: {error_type}")
+        self.error_type = error_type
+
+
+class _ChildError(Exception):
+    """Raised in the child in place of the original, so no message text is pickled across."""
+
+
+def _run(fn: Callable[..., bytes], args: tuple[Any, ...]) -> bytes:
+    try:
+        return fn(*args)
+    except Exception as exc:
+        raise _ChildError(type(exc).__name__) from None
+
+
+class RenderPool:
+    def __init__(
+        self, max_workers: int = 2, timeout_s: float = 60, max_tasks_per_child: int = 20
+    ) -> None:
+        self._max_workers = max_workers
+        self._timeout_s = timeout_s
+        self._max_tasks = max_tasks_per_child
+        self._lock = threading.Lock()
+        self._executor: ProcessPoolExecutor | None = None
+        self._closed = False
+
+    @classmethod
+    def from_settings(cls, queue: Any, max_workers: int = 2) -> "RenderPool":
+        """Build from QueueSettings (render_timeout_s)."""
+        return cls(max_workers=max_workers, timeout_s=queue.render_timeout_s)
+
+    def _get(self) -> ProcessPoolExecutor:
+        with self._lock:
+            if self._closed:
+                raise RenderFailed("PoolClosed")
+            if self._executor is None:
+                # spawn: required by max_tasks_per_child, and the only start method on Windows.
+                self._executor = ProcessPoolExecutor(
+                    max_workers=self._max_workers,
+                    mp_context=multiprocessing.get_context("spawn"),
+                    max_tasks_per_child=self._max_tasks,
+                )
+            return self._executor
+
+    def _kill(self, executor: ProcessPoolExecutor) -> None:
+        """Kill the children, drop the executor; the next render builds a fresh one."""
+        with self._lock:
+            if self._executor is executor:
+                self._executor = None
+        # _processes is private but the only handle to the children (no public kill).
+        for proc in list(getattr(executor, "_processes", {}).values()):
+            try:
+                proc.kill()
+            except Exception:  # already gone
+                _log.debug("render.kill_skipped")
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    def render(self, fn: Callable[..., bytes], *args: Any) -> bytes:
+        executor = self._get()
+        try:
+            future = executor.submit(_run, fn, args)
+            return future.result(timeout=self._timeout_s)
+        except FutureTimeout:
+            _log.warning("render.timeout", timeout_s=self._timeout_s)
+            self._kill(executor)
+            raise RenderTimeout(f"render exceeded {self._timeout_s}s") from None
+        except BrokenProcessPool:
+            # A child died (killed by another call's timeout, or crashed): rebuild.
+            self._kill(executor)
+            raise RenderFailed("BrokenProcessPool") from None
+        except _ChildError as exc:
+            raise RenderFailed(str(exc)) from None
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            executor, self._executor = self._executor, None
+        if executor is not None:
+            self._kill(executor)

@@ -112,29 +112,37 @@ class CoverLetterService:
         candidate_name: str = "",
     ) -> str:
         """Export cover letter as plain text (for editable textarea in frontend)."""
-        if hasattr(cl_data, "model_dump"):
-            d = cl_data.model_dump()
-        elif isinstance(cl_data, dict):
-            d = cl_data
-        else:
-            return ""
+        return cover_letter_plain_text(cl_data, candidate_name)
 
-        parts = [
-            d.get("salutation", ""),
-            "",
-            d.get("opening_paragraph", ""),
-        ]
 
-        for para in d.get("body_paragraphs", []):
-            parts.append("")
-            parts.append(para)
+def cover_letter_plain_text(
+    cl_data: CoverLetterStructured | dict,
+    candidate_name: str = "",
+) -> str:
+    """Plain text of a cover letter, for the editable draft in the frontend."""
+    if hasattr(cl_data, "model_dump"):
+        d = cl_data.model_dump()
+    elif isinstance(cl_data, dict):
+        d = cl_data
+    else:
+        return ""
 
+    parts = [
+        d.get("salutation", ""),
+        "",
+        d.get("opening_paragraph", ""),
+    ]
+
+    for para in d.get("body_paragraphs", []):
         parts.append("")
-        parts.append(d.get("closing_paragraph", ""))
-        parts.append("")
-        parts.append(d.get("sign_off", ""))
+        parts.append(para)
 
-        if candidate_name:
-            parts.append(candidate_name)
+    parts.append("")
+    parts.append(d.get("closing_paragraph", ""))
+    parts.append("")
+    parts.append(d.get("sign_off", ""))
 
-        return "\n".join(parts)
+    if candidate_name:
+        parts.append(candidate_name)
+
+    return "\n".join(parts)

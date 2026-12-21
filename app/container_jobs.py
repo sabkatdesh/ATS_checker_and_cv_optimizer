@@ -4,6 +4,7 @@ With REDIS__URL the queue, bus and limiter are the Redis adapters; without it th
 in-process ones (tests and local runs without a worker). The repositories use the shared pool.
 """
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -25,6 +26,9 @@ from app.ports.jobs import JobEventsRepo, JobsRepo
 from app.ports.progress import ProgressBus
 from app.ports.queue import JobQueue
 from app.ports.rate_limit import RateLimiter
+from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
+from app.rendering.pooled import PooledCoverLetterRenderer, PooledPdfRenderer
+from app.rendering.process_pool import RenderPool
 
 if TYPE_CHECKING:
     from psycopg_pool import ConnectionPool
@@ -42,6 +46,7 @@ class JobPorts:
     bus: ProgressBus | None = None
     limiter: RateLimiter | None = None
     clock: Clock | None = None
+    render_pool: RenderPool | None = None  # set by the worker; None renders in process
 
 
 class JobsWiring:
@@ -61,6 +66,7 @@ class JobsWiring:
         self.job_clock: Clock = p.clock or SystemClock()
         self._queue, self._jobs, self._job_events = p.queue, p.jobs, p.job_events
         self._bus, self._limiter = p.bus, p.limiter
+        self._render_pool = p.render_pool
 
     @property
     def queue(self) -> JobQueue:
@@ -109,3 +115,16 @@ class JobsWiring:
             if self._job_events is None:
                 self._job_events = PgJobEventsRepo(self.pool)
             return self._job_events
+
+    def pooled_pdf(self, factory: Callable[[], CvPdfRenderer]) -> CvPdfRenderer:
+        """The CV renderer: through the kill-able pool when one is set, else the factory's."""
+        if self._render_pool is None:
+            return factory()
+        return PooledPdfRenderer(self._render_pool)
+
+    def pooled_cover_letter(
+        self, factory: Callable[[], CoverLetterRenderer]
+    ) -> CoverLetterRenderer:
+        if self._render_pool is None:
+            return factory()
+        return PooledCoverLetterRenderer(self._render_pool)

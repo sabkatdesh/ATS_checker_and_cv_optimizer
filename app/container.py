@@ -274,10 +274,10 @@ class Container(CreditsWiring, JobsWiring):
             pool.close()
 
     def make_pdf_renderer(self) -> CvPdfRenderer:
-        return self._pdf_factory()
+        return self.pooled_pdf(self._pdf_factory)
 
     def make_cover_letter_renderer(self) -> CoverLetterRenderer:
-        return self._cover_letter_factory()
+        return self.pooled_cover_letter(self._cover_letter_factory)
 
 
 def build_container(settings: AppSettings | None = None) -> Container:
