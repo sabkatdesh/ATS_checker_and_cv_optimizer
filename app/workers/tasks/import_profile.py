@@ -31,12 +31,13 @@ async def _import(c: Container, job: JobRow, token: CancelToken) -> None:
     try:
         cv_text = (job.input or {})["cv_text"]
         profile = await profile_import.import_profile(c.llm, c.prompts, cv_text, cancel=token)
-        await finish_succeeded(c, job, result=profile.model_dump(mode="json"))
+        result = profile.model_dump(mode="json")
+        await finish_succeeded(c, job, result=result, if_seq=job.enqueue_seq)
     except LLMCancelled:
         _log.info("job.cancelled", job_id=job.id)
-        await finish_cancelled(c, job)
+        await finish_cancelled(c, job, if_seq=job.enqueue_seq)
     except profile_import.ProfileImportFailed as failure:
-        await finish_failed(c, job, failure.code)
+        await finish_failed(c, job, failure.code, if_seq=job.enqueue_seq)
     except Exception as exc:  # never the exception text: it may carry CV content
         _log.error("job.failed", job_id=job.id, error_type=type(exc).__name__)
-        await finish_failed(c, job, "INTERNAL")
+        await finish_failed(c, job, "INTERNAL", if_seq=job.enqueue_seq)

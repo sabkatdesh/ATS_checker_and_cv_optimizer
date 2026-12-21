@@ -147,9 +147,9 @@ class PgJobsRepo:
             cur = conn.execute(q.SET_ERROR_CODE, (code, now, job_id))
         return bool(cur.rowcount == 1)
 
-    def heartbeat(self, job_id: str, now: datetime) -> bool:
+    def heartbeat(self, job_id: str, enqueue_seq: int, now: datetime) -> bool:
         with map_db_errors(), self._pool.connection() as conn:
-            cur = conn.execute(q.HEARTBEAT, (now, now, job_id))
+            cur = conn.execute(q.HEARTBEAT, (now, now, job_id, enqueue_seq))
         return bool(cur.rowcount == 1)
 
     def set_progress(

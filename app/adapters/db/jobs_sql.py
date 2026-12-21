@@ -48,7 +48,7 @@ SET_ERROR_CODE = (
 )
 HEARTBEAT = (
     "update public.jobs set heartbeat_at = %s, updated_at = %s "
-    "where id = %s and status in ('running', 'cancelling')"
+    "where id = %s and status in ('running', 'cancelling') and enqueue_seq = %s"
 )
 # greatest over the ordinal of the high-water mark; stage is only overwritten when given.
 SET_PROGRESS = (

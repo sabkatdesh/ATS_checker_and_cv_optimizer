@@ -95,7 +95,8 @@ class JobsRepo(Protocol):
         **fields: Any,
     ) -> JobRow | None:
         """The CAS on the statuses `event` is legal from; None when lost. `if_seq` also needs
-        that enqueue_seq, so a reaper's old read never moves a job re-queued since."""
+        that enqueue_seq, so neither a reaper's old read nor a replaced run moves a job
+        re-queued since."""
         ...
 
     def claim(self, job_id: str, enqueue_seq: int, now: datetime) -> JobRow | None: ...
@@ -106,7 +107,10 @@ class JobsRepo(Protocol):
         reapers one gets the new seq and the others None."""
         ...
 
-    def heartbeat(self, job_id: str, now: datetime) -> bool: ...
+    def heartbeat(self, job_id: str, enqueue_seq: int, now: datetime) -> bool:
+        """The beat of the run that claimed `enqueue_seq`; False once the job has moved on."""
+        ...
+
     def set_error_code(self, job_id: str, code: str, now: datetime) -> bool:
         """Note a code on an ended job; its status never changes."""
         ...

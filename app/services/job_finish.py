@@ -8,6 +8,10 @@ Every finisher (the worker, enforce_cancel, the reaper) goes through here. Each 
    from the job's persisted `refund_progress`;
 3. emits the terminal event (`done`, `error` or `cancelled`, with the refund).
 
+A finisher acting for one run passes `if_seq`, the enqueue_seq that run claimed: once the reaper
+has queued the job again under a new seq, the old run's CAS loses like any other lost race. The
+reaper, enforce_cancel and the user's stop act on the row as it is and pass none.
+
 Settling once is also guarded by the ledger (`settle:{reservation}` keys, held-only), so a
 finisher racing a legacy path still cannot settle twice.
 """
@@ -42,10 +46,13 @@ _log = structlog.get_logger("jobs")
 DELIVERY_LOST = "DELIVERY_LOST"
 
 
-async def _transition(c: Container, job: JobRow, event: JobEvent, **fields: Any) -> JobRow | None:
+async def _transition(
+    c: Container, job: JobRow, event: JobEvent, if_seq: int | None = None, **fields: Any
+) -> JobRow | None:
     # A resume's reply is spent once the run ends or pauses again.
     fields.setdefault("input", None)
-    return await asyncio.to_thread(c.jobs.transition, job.id, event, c.job_clock.now(), **fields)
+    now = c.job_clock.now()
+    return await asyncio.to_thread(c.jobs.transition, job.id, event, now, if_seq=if_seq, **fields)
 
 
 def persisted_progress(row: JobRow) -> Progress:
@@ -142,12 +149,13 @@ async def finish_succeeded(
     finish: SessionFinish | None = None,
     *,
     result: JsonDict | None = None,
+    if_seq: int | None = None,
 ) -> bool:
     """The run finished: `finish` says how the session ends (succeeded or ineligible). A job
     without a session (an import) keeps its `result` on the row until it is fetched."""
     f = finish or SessionFinish("succeeded", "succeeded", "rewrite_started")
     kept = {"result": result} if result is not None else {}
-    row = await _transition(c, job, "succeed", **kept)
+    row = await _transition(c, job, "succeed", if_seq, **kept)
     if row is None:
         return False
     refund, delivered = await asyncio.to_thread(
@@ -180,10 +188,11 @@ async def finish_failed(
     finish: SessionFinish | None = None,
     *,
     event: Literal["fail", "abandon"] = "fail",
+    if_seq: int | None = None,
 ) -> bool:
     """Our fault: the whole hold goes back (a `failed` outcome captures nothing).
     `abandon` only ends a job that is still queued, never one a worker has just claimed."""
-    row = await _transition(c, job, event, error_code=code)
+    row = await _transition(c, job, event, if_seq, error_code=code)
     if row is None:
         return False
     fields = finish.fields if finish is not None else {}
@@ -194,20 +203,20 @@ async def finish_failed(
     return True
 
 
-async def finish_cancelled(c: Container, job: JobRow) -> bool:
+async def finish_cancelled(c: Container, job: JobRow, *, if_seq: int | None = None) -> bool:
     """End a job as cancelled, whatever non-terminal status it is in.
 
     `cancelling` is confirmed. Otherwise `cancel` runs: from `queued` or `awaiting_input` it
     ends the job at once (that CAS is the win), from `running` it moves to `cancelling`, which
     is then confirmed. Each step is a CAS, so a racing finisher can still win in between."""
-    row = await _transition(c, job, "confirm_cancel")
+    row = await _transition(c, job, "confirm_cancel", if_seq)
     if row is None:
         now = c.job_clock.now()
-        row = await _transition(c, job, "cancel", cancel_requested_at=now)
+        row = await _transition(c, job, "cancel", if_seq, cancel_requested_at=now)
         if row is None:
             return False
         if row.status != "cancelled":
-            row = await _transition(c, job, "confirm_cancel")
+            row = await _transition(c, job, "confirm_cancel", if_seq)
             if row is None:
                 return False
     await settle_cancelled(c, row)
@@ -252,10 +261,12 @@ async def pause(
     kind: str,
     questions: list[QuestionItem],
     session_fields: dict[str, Any] | None = None,
+    *,
+    if_seq: int | None = None,
 ) -> bool:
     """running -> awaiting_input until `gap_expiry_h` from now; the session mirrors the pause."""
     expires = c.job_clock.now() + timedelta(hours=c.settings.queue.gap_expiry_h)
-    row = await _transition(c, job, "pause", expires_at=expires)
+    row = await _transition(c, job, "pause", if_seq, expires_at=expires)
     if row is None:
         return False
     if row.session_id is not None:

@@ -23,7 +23,7 @@ async def claim(c: Container, job_id: str, enqueue_seq: int) -> JobRow | None:
         _log.info("job.claim_lost", job_id=job_id)
         return None
     if job.attempt > c.settings.queue.max_attempts:
-        await finish_failed(c, job, "MAX_ATTEMPTS")
+        await finish_failed(c, job, "MAX_ATTEMPTS", if_seq=job.enqueue_seq)
         return None
     return job
 
@@ -38,7 +38,8 @@ async def supervised(
     """Run `work` with the heartbeat and (when cooperative) the cancel watcher beside it."""
     token = CancelToken()
     queue = c.settings.queue
-    helpers = [asyncio.create_task(heartbeat_loop(c, job.id, queue.heartbeat_s))]
+    beat = heartbeat_loop(c, job.id, job.enqueue_seq, queue.heartbeat_s)
+    helpers = [asyncio.create_task(beat)]
     if cooperative:
         watch = watch_cancel(c, job.id, token, queue.cancel_watch_s, queue.cancel_db_poll_s)
         helpers.append(asyncio.create_task(watch))
@@ -62,4 +63,4 @@ async def supervised(
 async def _confirm_if_cancelling(c: Container, job: JobRow) -> None:
     current = await asyncio.to_thread(c.jobs.get_any, job.id)
     if current is not None and current.status == "cancelling":
-        await finish_cancelled(c, current)
+        await finish_cancelled(c, current, if_seq=job.enqueue_seq)

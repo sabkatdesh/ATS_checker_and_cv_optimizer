@@ -140,9 +140,10 @@ def test_mark_enqueued_and_heartbeat(h: Harness) -> None:
     job = h.add(status="queued")
     assert h.jobs.mark_enqueued(job.id, T0) == 1
     assert h.jobs.mark_enqueued(job.id, T0) == 2
-    assert h.jobs.heartbeat(job.id, T0) is False
+    assert h.jobs.heartbeat(job.id, 2, T0) is False
     h.jobs.claim(job.id, 2, T0)
-    assert h.jobs.heartbeat(job.id, T0 + timedelta(seconds=15)) is True
+    assert h.jobs.heartbeat(job.id, 1, T0 + timedelta(seconds=20)) is False  # an older run's
+    assert h.jobs.heartbeat(job.id, 2, T0 + timedelta(seconds=15)) is True
     assert h.jobs.get_any(job.id).heartbeat_at == T0 + timedelta(seconds=15)  # type: ignore[union-attr]
 
 

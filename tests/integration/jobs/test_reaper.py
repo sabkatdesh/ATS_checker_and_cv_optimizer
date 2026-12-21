@@ -202,7 +202,7 @@ def test_reap_cancelling_2min_forces_cancelled():
     asyncio.run(request_cancel(c, USER_A, job.id))
     for _ in range(2):  # a live worker that ignores the stop: the heartbeat stays fresh
         backend.clock.advance(60)
-        backend.jobs.heartbeat(job.id, backend.clock.now())
+        backend.jobs.heartbeat(job.id, job.enqueue_seq, backend.clock.now())
         assert reap_once(c).counts == {}
     backend.clock.advance(1)
     assert reap_once(c).counts == {"cancelled": 1}

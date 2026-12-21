@@ -1,4 +1,7 @@
-"""The running job's liveness beat: `jobs.heartbeat_at` every `every_s`, until cancelled."""
+"""The running job's liveness beat: `jobs.heartbeat_at` every `every_s`, until cancelled.
+
+The beat names the enqueue_seq its run claimed, so a run the reaper has replaced cannot keep the
+new one looking alive."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -21,7 +24,12 @@ class HeartbeatContext(Protocol):
 
 
 async def heartbeat_loop(
-    c: HeartbeatContext, job_id: str, every_s: float, *, sleep: Sleep = asyncio.sleep
+    c: HeartbeatContext,
+    job_id: str,
+    enqueue_seq: int,
+    every_s: float,
+    *,
+    sleep: Sleep = asyncio.sleep,
 ) -> None:
     """Beat until cancelled. The claim stamped the first beat, so this one sleeps first.
 
@@ -31,6 +39,6 @@ async def heartbeat_loop(
     while True:
         await sleep(every_s)
         try:
-            await asyncio.to_thread(c.jobs.heartbeat, job_id, c.job_clock.now())
+            await asyncio.to_thread(c.jobs.heartbeat, job_id, enqueue_seq, c.job_clock.now())
         except Exception as exc:
             _log.warning("job.heartbeat_failed", job_id=job_id, error_type=type(exc).__name__)

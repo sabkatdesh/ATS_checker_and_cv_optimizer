@@ -5,7 +5,8 @@
 3. Mirror the session queued -> running, start the heartbeat and the cancel watcher.
 4. Run the graph on this loop: a fresh run, a resume with the job's stored reply, or the
    checkpoint's continuation for a job re-claimed after its worker died.
-5. Map the outcome to a finisher in `job_finish` (the jobs CAS decides who settles).
+5. Map the outcome to a finisher in `job_finish` (the jobs CAS decides who settles), always
+   with the claimed `enqueue_seq`: a run the reaper has replaced changes nothing.
 6. Always stop the heartbeat and the watcher.
 """
 
@@ -47,7 +48,7 @@ class JobRunner:
         if job is None:
             return
         if job.session_id is None or not await self._session_running(job):
-            await finish_failed(c, job, "SESSION_ENDED")
+            await finish_failed(c, job, "SESSION_ENDED", if_seq=job.enqueue_seq)
             return
         work = partial(self._execute, job, task)
         await supervised(c, job, work, cooperative=self._cooperative)
@@ -70,19 +71,19 @@ class JobRunner:
             progress = cancel_progress(stopped.node, stopped.when, passes)
             now = c.job_clock.now()
             await asyncio.to_thread(c.jobs.set_progress, job.id, None, progress, now)
-            await finish_cancelled(c, job)
+            await finish_cancelled(c, job, if_seq=job.enqueue_seq)
         except PipelineStepFailed as failure:
             _log.warning("job.step_failed", job_id=job.id, step=failure.step, code=failure.code)
-            await finish_failed(c, job, failure.code)
+            await finish_failed(c, job, failure.code, if_seq=job.enqueue_seq)
         except _CheckpointLost:
             _log.warning("job.checkpoint_lost", job_id=job.id, task=task)
-            await finish_failed(c, job, "CHECKPOINT_LOST")
+            await finish_failed(c, job, "CHECKPOINT_LOST", if_seq=job.enqueue_seq)
         except NotAwaitingInput:
             _log.warning("job.reply_not_awaited", job_id=job.id)
-            await finish_failed(c, job, "INTERNAL")
+            await finish_failed(c, job, "INTERNAL", if_seq=job.enqueue_seq)
         except Exception as exc:  # never the exception text: it may carry CV or JD content
             _log.error("job.failed", job_id=job.id, error_type=type(exc).__name__)
-            await finish_failed(c, job, "INTERNAL")
+            await finish_failed(c, job, "INTERNAL", if_seq=job.enqueue_seq)
 
     async def _invoke(self, job: JobRow, task: TaskName, token: CancelToken) -> JsonDict | None:
         """Run the graph; None when the thread is already paused and has nothing to resume."""
@@ -124,21 +125,21 @@ class JobRunner:
         paused = pause_of(state)
         if paused is not None:
             kind, fields = paused
-            if not await pause(c, job, kind, _questions(state), fields):
+            if not await pause(c, job, kind, _questions(state), fields, if_seq=job.enqueue_seq):
                 # Lost to a stop pressed as the run paused: nobody else runs the job now.
                 current = await asyncio.to_thread(c.jobs.get_any, job.id)
                 if current is not None and current.status == "cancelling":
-                    await finish_cancelled(c, current)
+                    await finish_cancelled(c, current, if_seq=job.enqueue_seq)
             return
         values = result if result is not None else state.get("values", {})
         profile = await self._profile(job.user_id)
         finish = await asyncio.to_thread(prepare_finish, c, sid, values, job.user_id, profile)
         if finish is None:  # the session ended while the run finished
-            await finish_failed(c, job, "SESSION_ENDED")
+            await finish_failed(c, job, "SESSION_ENDED", if_seq=job.enqueue_seq)
         elif finish.status == "failed":
-            await finish_failed(c, job, "RENDER_FAILED", finish)
+            await finish_failed(c, job, "RENDER_FAILED", finish, if_seq=job.enqueue_seq)
         else:  # succeeded, or ineligible (the job did its work; the analysis fee is kept)
-            await finish_succeeded(c, job, finish)
+            await finish_succeeded(c, job, finish, if_seq=job.enqueue_seq)
 
     async def _profile(self, user_id: str) -> JsonDict:
         profile = await asyncio.to_thread(self._c.master_profiles.get_default, user_id)

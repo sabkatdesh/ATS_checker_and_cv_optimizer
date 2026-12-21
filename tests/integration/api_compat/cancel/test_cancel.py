@@ -127,7 +127,8 @@ def test_a_live_worker_that_ignores_the_stop_is_left_for_the_reaper(client, read
     client.auto_drain = False
     assert cancel(client, sid).status_code == 202
     ready.clock.advance(30)
-    ready.jobs.heartbeat(job_of(ready, sid).id, ready.clock.now())
+    job = job_of(ready, sid)
+    assert ready.jobs.heartbeat(job.id, job.enqueue_seq, ready.clock.now())
     client.drain()
     assert job_of(ready, sid).status == "cancelling"
     assert ready.sessions.raw(sid)["status"] == "running"

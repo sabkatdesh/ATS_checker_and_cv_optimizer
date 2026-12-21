@@ -95,6 +95,10 @@ def test_request_cancel_clears_input_and_keeps_the_first_time() -> None:
     assert "cancel_requested_at = coalesce(cancel_requested_at, %(cancel_requested_at)s)" in sql
 
 
+def test_heartbeat_only_beats_for_the_claimed_seq() -> None:
+    assert "status in ('running', 'cancelling') and enqueue_seq = %s" in jobs_sql.HEARTBEAT
+
+
 def test_reaper_updates_are_guarded_by_the_seq_it_read() -> None:
     sql = jobs_sql.transition_sql("requeue", {}, user_scoped=False, seq_guard=True)
     assert "enqueue_seq = %(if_seq)s" in sql.split(" where ")[1]

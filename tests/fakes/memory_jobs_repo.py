@@ -131,10 +131,12 @@ class MemoryJobsRepo:
                 return None
             return self.mark_enqueued(job_id, now)
 
-    def heartbeat(self, job_id: str, now: datetime) -> bool:
+    def heartbeat(self, job_id: str, enqueue_seq: int, now: datetime) -> bool:
         with self.lock:
             r = self.rows.get(job_id)
             if r is None or r.status not in ("running", "cancelling"):
+                return False
+            if r.enqueue_seq != enqueue_seq:
                 return False
             self._put(r, heartbeat_at=now)
             return True
