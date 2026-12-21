@@ -24,6 +24,8 @@ from app.adapters.queue.arq_queue import DEFAULT_QUEUE_NAME, make_arq_redis
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container import Container
 from app.container_jobs import JobPorts
+from app.observability.logging import configure_logging
+from app.observability.sentry import init_sentry
 from app.rendering.process_pool import RenderPool
 from app.workers.reaper import reap
 from app.workers.run_gate import MAX_TRIES, RunGate
@@ -98,7 +100,10 @@ def worker_kwargs(settings: AppSettings, *, queue_name: str = DEFAULT_QUEUE_NAME
 
 def main() -> None:
     use_selector_loop()
-    run_worker(worker_kwargs(load_settings()))
+    settings = load_settings()
+    configure_logging(settings.obs)  # as the API does: redacted JSON, no exception text
+    init_sentry(settings)
+    run_worker(worker_kwargs(settings))
 
 
 if __name__ == "__main__":

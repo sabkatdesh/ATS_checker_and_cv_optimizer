@@ -11,6 +11,27 @@ from app.config.settings import ObsSettings
 from app.observability.redaction import redact_processor, safe_exc_processor
 
 _MARK = "_cv_obs_handler"
+# Set up by uvicorn before it imports the app: its own handlers print whole tracebacks.
+_UVICORN = ("uvicorn", "uvicorn.access")
+# Libraries that write exception text into the message itself, where no processor can tell it.
+_WITH_EXCEPTION_TEXT = ("arq.worker", "asyncio")
+
+
+class _NoExceptionText(logging.Filter):
+    """On the logger, not the handler, so Sentry's breadcrumbs get the cleaned record too."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):  # Arq: "... failed, %s: %s"
+            record.args = tuple(
+                type(a).__name__ if isinstance(a, BaseException) else a for a in record.args
+            )
+        if record.name == "asyncio" and isinstance(record.msg, str):
+            # A constant summary, then lines with the repr of the task and its exception.
+            record.msg = record.msg.partition("\n")[0]
+        return True
+
+
+_no_exception_text = _NoExceptionText()
 
 
 def configure_logging(obs: ObsSettings, *, stream: TextIO | None = None) -> None:
@@ -46,3 +67,9 @@ def configure_logging(obs: ObsSettings, *, stream: TextIO | None = None) -> None
         root.removeHandler(h)
     root.addHandler(handler)
     root.setLevel(obs.log_level)
+    for name in _UVICORN:
+        logger = logging.getLogger(name)
+        logger.handlers.clear()
+        logger.propagate = True
+    for name in _WITH_EXCEPTION_TEXT:
+        logging.getLogger(name).addFilter(_no_exception_text)  # a no-op the second time

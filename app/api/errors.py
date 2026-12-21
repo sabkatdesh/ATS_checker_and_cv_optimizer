@@ -3,6 +3,7 @@ from typing import Any
 import psycopg
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.adapters.db.errors import DbConflict, DbInvalidData, DbUnavailable
@@ -142,6 +143,13 @@ async def _handle_db_operational(request: Request, exc: Exception) -> JSONRespon
     return await _handle_db_unavailable(request, exc)
 
 
+async def _handle_invalid_request(request: Request, exc: Exception) -> JSONResponse:
+    """FastAPI's 422 without the parts that echo what was sent (`input`, `ctx`): it may be a CV."""
+    assert isinstance(exc, RequestValidationError)  # noqa: S101
+    detail = [{key: e[key] for key in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 async def _handle_unhandled(request: Request, exc: Exception) -> JSONResponse:
     if isinstance(exc, psycopg.Error):
         _log_db_error(exc)
@@ -154,6 +162,7 @@ async def _handle_unhandled(request: Request, exc: Exception) -> JSONResponse:
 
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _handle_app_error)
+    app.add_exception_handler(RequestValidationError, _handle_invalid_request)
     app.add_exception_handler(DbUnavailable, _handle_db_unavailable)
     app.add_exception_handler(DbConflict, _handle_db_conflict)
     app.add_exception_handler(DbInvalidData, _handle_db_invalid_data)

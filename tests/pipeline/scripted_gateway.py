@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.ports.llm import CancelToken, LLMRequest, LLMResult, Usage
-from app.ports.llm_errors import LLMCancelled, LLMError
+from app.ports.llm_errors import LLMCancelled
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class Hang:
     seconds: float
 
 
-Outcome = BaseModel | LLMError | Hang
+Outcome = BaseModel | Exception | Hang
 
 
 class ScriptedGateway:
@@ -38,7 +38,7 @@ class ScriptedGateway:
         if not queue:
             raise AssertionError(f"unscripted step: {req.step}")
         outcome = queue.pop(0)
-        if isinstance(outcome, LLMError):
+        if isinstance(outcome, Exception):  # an LLMError, or a bug's plain exception
             raise outcome
         if isinstance(outcome, Hang):
             await _hang(outcome.seconds, cancel)
