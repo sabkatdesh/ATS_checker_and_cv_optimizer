@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { api } from '../api.js'
 import { getToken as authToken } from '../lib/authToken.js'
-import { errorMessage } from '../lib/apiErrors.js'
-import { trackImport } from '../lib/importFlow.js'
+import { runImport } from '../lib/importFlow.js'
 
 const DOMAINS = [
   { value: 'general',   label: 'General' },
@@ -67,10 +66,14 @@ export default function ProfileTab({ token }) {
   const [importText, setImportText] = useState('')
   const [importing, setImporting] = useState(false)
   const importRef = useRef(null) // the running import, ended when the tab unmounts
-  useEffect(() => () => {
-    const running = importRef.current
-    importRef.current = null
-    running?.cancel()
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      importRef.current?.cancel()
+      importRef.current = null
+    }
   }, [])
 
   // Basic fields
@@ -166,21 +169,15 @@ export default function ProfileTab({ token }) {
     if (importText.trim().length < 100) { setError('Paste at least 100 characters of CV text.'); return }
     setImporting(true)
     setError('')
-    const started = await api.importCv(token, importText.trim())
-    if (!started.ok || !started.data.job_id) {
-      setImporting(false)
-      setError(errorMessage(started, 'CV parsing failed.'))
-      return
-    }
     // The form is only touched once the result is in; on any failure it stays as it was.
-    importRef.current = trackImport({
-      jobId: started.data.job_id,
+    const outcome = await runImport({
+      start: () => api.importCv(token, importText.trim()),
+      isMounted: () => mountedRef.current,
+      onTracking: (tracked) => { importRef.current = tracked },
       getToken: authToken,
       getResult: async (id) => api.getImportResult((await authToken()) || token, id),
     })
-    const tracked = importRef.current
-    const outcome = await tracked
-    if (importRef.current !== tracked) return // unmounted meanwhile
+    if (!outcome) return // unmounted meanwhile
     importRef.current = null
     setImporting(false)
     if (!outcome.profile) { setError(outcome.error); return }

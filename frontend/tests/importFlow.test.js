@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { trackImport } from '../src/lib/importFlow.js'
+import { runImport, trackImport } from '../src/lib/importFlow.js'
 
 const PROFILE = { full_name: 'A', skills: { hard_skills: ['x'] } }
 
@@ -116,4 +116,55 @@ test('import: cancel() ends it and closes the stream', async () => {
   p.cancel()
   assert.ok((await p).error)
   assert.ok(h.closed)
+})
+
+// The component's side of an import: `mounted` is its mounted flag.
+function component(started) {
+  const c = { mounted: true, opened: 0, tracking: null }
+  c.stream = fakeOpen()
+  c.outcome = runImport({
+    start: () => started,
+    isMounted: () => c.mounted,
+    onTracking: (tracked) => { c.tracking = tracked },
+    open: (opts) => { c.opened++; return c.stream.open(opts) },
+    getToken: async () => 't',
+    getResult: async () => ({ ok: true, status: 200, data: { profile: PROFILE } }),
+    sleep: async () => {},
+  })
+  return c
+}
+const STARTED = { ok: true, status: 202, data: { job_id: 'j1' } }
+
+test('import: leaving while the start request is out opens no stream', async () => {
+  let reply
+  const c = component(new Promise((r) => { reply = r }))
+  await settle()
+  c.mounted = false
+  reply(STARTED)
+  assert.equal(await c.outcome, null)
+  assert.equal(c.opened, 0)
+  assert.equal(c.tracking, null)
+})
+
+test('import: leaving while it runs closes the stream and returns nothing', async () => {
+  const c = component(Promise.resolve(STARTED))
+  await settle()
+  assert.equal(c.opened, 1)
+  c.mounted = false
+  c.tracking.cancel()
+  assert.equal(await c.outcome, null)
+  assert.ok(c.stream.closed)
+})
+
+test('import: a start and its result go to a mounted caller', async () => {
+  const c = component(Promise.resolve(STARTED))
+  await settle()
+  c.stream.opts.onEvent({ seq: 1, type: 'done', data: { job_id: 'j1' } })
+  assert.deepEqual(await c.outcome, { profile: PROFILE })
+})
+
+test('import: a refused start is an error and opens no stream', async () => {
+  const c = component(Promise.resolve({ ok: false, status: 503, data: { detail: 'Busy, try again.' } }))
+  assert.equal((await c.outcome).error, 'Busy, try again.')
+  assert.equal(c.opened, 0)
 })

@@ -10,6 +10,19 @@ const TIMED_OUT = 'The import is taking too long. Please try again.'
 const GONE = 'This import was already fetched or has expired. Please import the CV again.'
 const FAILED = 'CV parsing failed. Please try again.'
 
+// Start an import and follow it: { profile } | { error }, or null once the caller has gone
+// (`isMounted` is false). It is asked again after the start: a tab closed while the request was
+// out must not leave a stream running that nobody can cancel.
+export async function runImport({ start, isMounted, onTracking, track = trackImport, ...tracking }) {
+  const started = await start()
+  if (!isMounted()) return null
+  if (!started.ok || !started.data.job_id) return { error: errorMessage(started, 'CV parsing failed.') }
+  const tracked = track({ ...tracking, jobId: started.data.job_id })
+  onTracking(tracked)
+  const outcome = await tracked
+  return isMounted() ? outcome : null
+}
+
 // -> { profile } | { error }
 export function trackImport({
   jobId,
