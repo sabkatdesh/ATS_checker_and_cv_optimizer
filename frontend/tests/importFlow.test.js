@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { trackImport } from '../src/lib/importFlow.js'
+
+const PROFILE = { full_name: 'A', skills: { hard_skills: ['x'] } }
+
+// A stream stand-in the test drives by hand.
+function fakeOpen() {
+  const h = { closed: false }
+  h.open = (opts) => { h.opts = opts; return { close: () => { h.closed = true } } }
+  return h
+}
+
+const run = (h, results, extra = {}) => {
+  const calls = []
+  const p = trackImport({
+    jobId: 'j1',
+    open: h.open,
+    getToken: async () => 't',
+    getResult: async (id) => { calls.push(id); return results.shift() ?? { ok: false, status: 500, data: {} } },
+    sleep: async () => {},
+    ...extra,
+  })
+  return { p, calls }
+}
+
+const settle = () => new Promise((r) => setImmediate(r))
+
+test('import: done event fetches the result and returns the profile', async () => {
+  const h = fakeOpen()
+  const { p, calls } = run(h, [{ ok: true, status: 200, data: { profile: PROFILE } }])
+  await settle()
+  h.opts.onEvent({ seq: 1, type: 'done', data: { job_id: 'j1' } })
+  assert.deepEqual(await p, { profile: PROFILE })
+  assert.equal(calls.length, 1, 'the result is read once')
+  assert.ok(h.closed)
+})
+
+test('import: an error event gives an error and no profile', async () => {
+  const h = fakeOpen()
+  const { p } = run(h, [{ ok: false, status: 422, data: { detail: 'We could not read this CV.' } }])
+  await settle()
+  h.opts.onEvent({ seq: 1, type: 'error', data: { code: 'IMPORT_FAILED', message_key: 'k' } })
+  const out = await p
+  assert.equal(out.profile, undefined)
+  assert.equal(out.error, 'We could not read this CV.')
+})
+
+test('import: 410 on the result is an error, never a profile', async () => {
+  const h = fakeOpen()
+  const { p } = run(h, [{ ok: false, status: 410, data: { code: 'IMPORT_RESULT_GONE', detail: 'gone' } }])
+  await settle()
+  h.opts.onEvent({ seq: 1, type: 'done', data: { job_id: 'j1' } })
+  const out = await p
+  assert.equal(out.profile, undefined)
+  assert.match(out.error, /import/i)
+})
+
+test('import: 404 on the result is an error', async () => {
+  const h = fakeOpen()
+  const { p } = run(h, [{ ok: false, status: 404, data: {} }])
+  await settle()
+  h.opts.onEvent({ seq: 1, type: 'done', data: { job_id: 'j1' } })
+  assert.ok((await p).error)
+})
+
+test('import: a result that is still running (202) is polled again', async () => {
+  const h = fakeOpen()
+  const { p, calls } = run(h, [
+    { ok: true, status: 202, data: { status: 'running' } },
+    { ok: true, status: 200, data: { profile: PROFILE } },
+  ])
+  await settle()
+  h.opts.onEvent({ seq: 1, type: 'done', data: { job_id: 'j1' } })
+  assert.deepEqual(await p, { profile: PROFILE })
+  assert.equal(calls.length, 2)
+})
+
+test('import: when the stream cannot authenticate it falls back to polling the result', async () => {
+  const h = fakeOpen()
+  const { p } = run(h, [
+    { ok: true, status: 202, data: { status: 'running' } },
+    { ok: true, status: 200, data: { profile: PROFILE } },
+  ])
+  await settle()
+  h.opts.onState('auth')
+  assert.deepEqual(await p, { profile: PROFILE })
+})

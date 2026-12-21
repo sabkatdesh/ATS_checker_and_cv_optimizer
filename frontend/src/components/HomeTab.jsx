@@ -4,7 +4,9 @@ import { Coins, Layers, Download, AlertCircle, CheckCircle, Loader2, HelpCircle,
 import { api } from '../api.js'
 import { createActiveRunStore, isRunGone, pollOutcome, stoppedNotice } from '../lib/activeRun.js'
 import { errorMessage } from '../lib/apiErrors.js'
-import { cancelNotice, cancelWarning } from '../lib/cancelText.js'
+import { cancelNotice, cancelWarning, cancelledNotice, stopWarning } from '../lib/cancelText.js'
+import { stageLabel, stageStep, stopOutcome } from '../lib/runProgress.js'
+import { useJobProgress } from '../lib/useJobProgress.js'
 import TemplatePickerModal from './TemplatePickerModal.jsx'
 
 const BASE_INTERVAL = 3500
@@ -67,6 +69,8 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
   const [threadId, setThreadId] = useState(() => activeRuns.load(userId))
   const [sessionData, setSessionData] = useState(() => (threadId ? { status: 'running' } : null))
   const [gapAnswers, setGapAnswers] = useState([])
+  const [jobId, setJobId] = useState(null) // known once a start or reply returns one
+  const live = useJobProgress(jobId)
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
   const [showTemplatePicker, setShowTemplatePicker] = useState(false)
@@ -146,6 +150,13 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
     return () => { stopped = true; clearTimeout(timerRef.current); setPolling(false) }
   }, [threadId, token]) // a refreshed token restarts the poll
 
+  // The worker confirmed the stop: this is the one place the refund is known for a running run.
+  useEffect(() => {
+    if (!jobId || live.status !== 'cancelled') return
+    handleReset()
+    setNotice(cancelledNotice(live.refund))
+  }, [jobId, live.status])
+
   async function handleGenerate(e) {
     e.preventDefault()
     if (price === null) return
@@ -176,6 +187,7 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
       if (data.balance != null) setBalance(data.balance)
       // Leave the form at once, so it cannot be sent again before the first poll.
       setSessionData({ status: 'running' })
+      setJobId(data.job_id ?? null)
       activeRuns.save(userId, data.thread_id)
       setThreadId(data.thread_id)
       return
@@ -202,8 +214,10 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
     setSending(true)
     const res = await send()
     setSending(false)
-    if (res.ok) setSessionData(prev => ({ ...prev, status: 'running' }))
-    else if (isRunGone(res)) {
+    if (res.ok) {
+      setSessionData(prev => ({ ...prev, status: 'running' }))
+      if (res.data?.job_id) setJobId(res.data.job_id)
+    } else if (isRunGone(res)) {
       handleReset()
       setNotice(ENDED_NOTICE)
     } else setError(errorMessage(res, 'Could not send your answer. Please try again.'))
@@ -228,12 +242,19 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
 
   // Leave a paused run: only the API call releases its held credits.
   async function handleCancel() {
-    if (!window.confirm(cancelWarning(sessionData.status))) return
+    const running = sessionData.status === 'running' && jobId
+    if (!window.confirm(running ? stopWarning() : cancelWarning(sessionData.status))) return
     clearProblem()
     setSending(true)
-    const res = await api.cancelSession(token, threadId)
+    const res = running ? await api.cancelJob(token, jobId) : await api.cancelSession(token, threadId)
     setSending(false)
-    if (res.ok) {
+    const stop = running ? stopOutcome(res) : null
+    if (stop?.wait) {
+      setNotice(stop.notice) // the `cancelled` event ends the run and shows the refund
+    } else if (stop) {
+      handleReset()
+      setNotice(stop.notice)
+    } else if (res.ok) {
       handleReset()
       setNotice(cancelNotice(res.data))
     } else if (isRunGone(res)) {
@@ -248,6 +269,7 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
     clearTimeout(timerRef.current)
     activeRuns.clear(userId, threadId)
     setThreadId(null)
+    setJobId(null)
     setSessionData(null)
     setJd('')
     setGapAnswers([])
@@ -440,25 +462,43 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
 
   // ── Running / generating ──────────────────────────────────────────────────
   if (threadId && sessionData?.status === 'running') {
+    const steps = [
+      'Extracting job requirements',
+      'Matching against your profile',
+      'Scoring ATS keywords',
+      'Rewriting and optimizing',
+    ]
+    const liveStep = jobId ? stageStep(live.stage) : -1
+    const active = liveStep >= 0 ? liveStep : 2
     return (
       <div className="page">
+        {notice && <div className="alert alert-info" role="status">{notice}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
         <div className="loading-page">
           <div className="loading-spinner" />
           <div className="loading-title">Analyzing and tailoring your CV</div>
           <div className="loading-sub">Usually takes 1–2 minutes. The page updates automatically.</div>
+          {jobId && (
+            <div className="loading-sub" role="status">
+              {stageLabel(live.stage)} · {live.pct}%
+              {live.connection === 'reconnecting' && ' · reconnecting…'}
+              {live.connection === 'polling' && ' · connection is slow, still checking'}
+              {live.connection === 'offline' && ' · live updates unavailable'}
+            </div>
+          )}
           <div className="loading-steps">
-            {[
-              'Extracting job requirements',
-              'Matching against your profile',
-              'Scoring ATS keywords',
-              'Rewriting and optimizing',
-            ].map((step, i) => (
-              <div key={i} className={`loading-step${i === 2 ? ' active' : ''}`}>
+            {steps.map((step, i) => (
+              <div key={i} className={`loading-step${i === active ? ' active' : ''}`}>
                 <div className="loading-step-dot" />
                 {step}
               </div>
             ))}
           </div>
+          {jobId && live.status !== 'cancelling' && (
+            <button className="btn btn-ghost" type="button" onClick={handleCancel} disabled={sending}>
+              Stop
+            </button>
+          )}
         </div>
       </div>
     )

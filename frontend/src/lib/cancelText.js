@@ -16,3 +16,15 @@ export function cancelNotice(data) {
   if (data.credits_returned == null) return 'Cancelled.'
   return `Cancelled. ${data.credits_returned} credits returned.`
 }
+
+// A run that was still going when it was stopped: the question is what it costs.
+export function stopWarning() {
+  return 'Stop this CV? Credits for work not started are returned; work already done may be kept.'
+}
+
+// `refund` is the `cancelled` event's data (or the cancel reply's): { captured, released }.
+export function cancelledNotice(refund) {
+  if (!refund) return 'Cancelled.'
+  if (!refund.released) return 'Cancelled. No credits were returned.'
+  return `Cancelled. ${refund.released} credits returned.`
+}

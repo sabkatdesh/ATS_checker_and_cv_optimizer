@@ -26,7 +26,9 @@ const post = createIdempotentPoster({
 export const api = {
   getProfile: (token) => request('GET', '/profile', token),
   saveProfile: (token, body) => request('POST', '/profile', token, body),
-  importCV: (token, cv_text) => request('POST', '/profile/import-cv', token, { cv_text }),
+  // Starts an import job (202 { job_id }); the profile comes from getImportResult, once.
+  importCv: (token, cv_text) => post('/profile/import-cv', token, { cv_text }),
+  getImportResult: (token, jobId) => request('GET', `/profile/import/${jobId}/result`, token),
 
   startSession: (token, body) => post('/sessions/start', token, body),
   getStatus: (token, threadId) => request('GET', `/sessions/${threadId}/status`, token),
@@ -34,6 +36,9 @@ export const api = {
     post(`/sessions/${threadId}/reply`, token, { user_qna }),
   submitCoverLetterOptions: (token, threadId, tone, length) =>
     post(`/sessions/${threadId}/cover-letter-options`, token, { tone, length }),
+  getJob: (token, jobId, afterSeq) =>
+    request('GET', `/jobs/${jobId}${afterSeq != null ? `?after_seq=${afterSeq}` : ''}`, token),
+  cancelJob: (token, jobId) => post(`/jobs/${jobId}/cancel`, token),
   cancelSession: (token, threadId) => post(`/sessions/${threadId}/cancel`, token),
   saveCoverLetter: (token, threadId, text) =>
     request('POST', `/sessions/${threadId}/cover-letter`, token, { text }),

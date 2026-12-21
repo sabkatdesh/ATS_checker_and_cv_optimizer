@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react'
 import { api } from '../api.js'
+import { getToken as authToken } from '../lib/authToken.js'
+import { errorMessage } from '../lib/apiErrors.js'
+import { trackImport } from '../lib/importFlow.js'
 
 const DOMAINS = [
   { value: 'general',   label: 'General' },
@@ -157,10 +160,21 @@ export default function ProfileTab({ token }) {
     if (importText.trim().length < 100) { setError('Paste at least 100 characters of CV text.'); return }
     setImporting(true)
     setError('')
-    const { data, ok } = await api.importCV(token, importText.trim())
+    const started = await api.importCv(token, importText.trim())
+    if (!started.ok || !started.data.job_id) {
+      setImporting(false)
+      setError(errorMessage(started, 'CV parsing failed.'))
+      return
+    }
+    // The form is only touched once the result is in; on any failure it stays as it was.
+    const outcome = await trackImport({
+      jobId: started.data.job_id,
+      getToken: authToken,
+      getResult: async (id) => api.getImportResult((await authToken()) || token, id),
+    })
     setImporting(false)
-    if (!ok) { setError('CV parsing failed.'); return }
-    const p = data.profile || {}
+    if (!outcome.profile) { setError(outcome.error); return }
+    const p = outcome.profile
     const s = p.skills || {}
     setForm(f => ({
       ...f, ...p,
