@@ -54,6 +54,13 @@ def test_cover_letter_options_bad_reply_falls_back_to_defaults(monkeypatch):
     assert out["options"].cover_letter_length == "standard"
 
 
+def test_cover_letter_options_decline_drops_the_letter(monkeypatch):
+    monkeypatch.setattr(mod, "interrupt", lambda value: {"decline": True})
+    out = _call({"options": RunOptions(cover_letter=True, max_passes=3)})
+    assert out == {"options": RunOptions(cover_letter=False, max_passes=3)}
+    assert route_cover_letter(out) == "skip"
+
+
 def test_cover_letter_options_route():
     full = RunOptions(cover_letter=True, cover_letter_tone="formal", cover_letter_length="short")
     assert route_cover_letter({"options": full}) == "generate"

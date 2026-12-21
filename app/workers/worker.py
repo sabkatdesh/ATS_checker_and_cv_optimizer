@@ -14,11 +14,13 @@ import sys
 from typing import Any
 
 import structlog
+from arq import cron
 from arq.worker import func, run_worker
 
 from app.adapters.queue.arq_queue import DEFAULT_QUEUE_NAME, make_arq_redis
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container import Container, build_container
+from app.workers.reaper import reap
 from app.workers.tasks.enforce_cancel import enforce_cancel
 from app.workers.tasks.generate import generate
 from app.workers.tasks.resume import resume, resume_cover_letter
@@ -26,8 +28,7 @@ from app.workers.tasks.resume import resume, resume_cover_letter
 _log = structlog.get_logger("worker")
 
 FUNCTIONS = (generate, resume, resume_cover_letter, enforce_cancel)
-# The 60s reaper cron (Task 11) goes in CRON_JOBS: [cron(reap, second=0)].
-CRON_JOBS: list[Any] = []
+CRON_JOBS = (cron(reap, second=0),)  # every minute
 
 
 def use_selector_loop() -> None:
@@ -39,6 +40,7 @@ def use_selector_loop() -> None:
 async def on_startup(ctx: dict[str, Any]) -> None:
     settings: AppSettings = ctx["settings"]
     ctx["c"] = build_container(settings)
+    ctx["reaper_seen"] = set()  # orphan holds this worker's reaper has already met
     loop = type(asyncio.get_running_loop()).__name__
     _log.info("worker.started", loop=loop, max_jobs=settings.queue.max_jobs)
 

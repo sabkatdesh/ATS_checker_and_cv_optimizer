@@ -40,6 +40,7 @@ class Harness:
 
 def _memory() -> Iterator[Harness]:
     jobs = MemoryJobsRepo()
+    jobs.session_status = lambda sid: "draft"  # as _pg inserts them
     events = MemoryJobEventsRepo(jobs)
 
     def backdate(job_id: str, seq: int, when: datetime) -> None:

@@ -104,10 +104,16 @@ class FakeBackend:
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
         self.credit_ops = MemoryCreditOps(self.credits)
         self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops, self.jobs)
+        self.jobs.is_held = self._is_held
+        self.jobs.session_status = lambda sid: self.sessions.rows.get(sid, {}).get("status")
         self.job_events = MemoryJobEventsRepo(self.jobs, lambda: self.clock.now())
         self.queue = MemoryQueue(self.clock)
         self.tier_upgrades = MemoryTierUpgrade(self.sessions, self.credit_ops)
         self.payment_repo = MemoryPaymentRepo(self.credits, self.profiles)
+
+    def _is_held(self, reservation_id: str) -> bool:
+        found = self.credit_ops.reservations.get(reservation_id)
+        return found is not None and found.row.status == "held"
 
     def repos(self) -> dict[str, Any]:
         """Container keyword overrides for every fake persistence port."""

@@ -122,6 +122,13 @@ class FakePipeline:
     ) -> dict:
         return self.resume_cover_letter(thread_id, tone, length)
 
+    async def adecline_cover_letter(
+        self, thread_id: str, *, hooks: NodeHooks | None = None, cancel: CancelToken | None = None
+    ) -> dict:
+        self._enter("decline_cover_letter", (thread_id,), {})
+        self._resumed(thread_id)
+        return self.result
+
     async def acontinue(
         self, thread_id: str, *, hooks: NodeHooks | None = None, cancel: CancelToken | None = None
     ) -> dict:

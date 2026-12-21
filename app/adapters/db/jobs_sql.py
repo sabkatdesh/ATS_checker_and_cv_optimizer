@@ -3,6 +3,7 @@
 
 from app.domain.jobs.status import TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
+from app.domain.sessions.status import TERMINAL_STATUSES
 from app.ports.jobs import TRANSITION_FIELDS
 
 COLUMNS = (
@@ -35,6 +36,10 @@ CLAIM = (
 MARK_ENQUEUED = (
     "update public.jobs set enqueue_seq = enqueue_seq + 1, enqueued_at = %s, updated_at = %s "
     "where id = %s returning enqueue_seq"
+)
+REENQUEUE = (
+    "update public.jobs set enqueue_seq = enqueue_seq + 1, enqueued_at = %s, updated_at = %s "
+    "where id = %s and status = 'queued' and enqueue_seq = %s returning enqueue_seq"
 )
 # A note on an ended job (e.g. a success whose delivery was lost); never moves its status.
 SET_ERROR_CODE = (
@@ -74,6 +79,23 @@ TERMINAL_HELD = (
     "where j.status = ANY(%s) and j.finished_at < %s and r.status = 'held' "
     "order by j.finished_at"
 )
+# heartbeat_at of a paused job is its worker's last beat, or the resume that was undone.
+SESSION_MISMATCHES = (
+    f"{_SELECT} join public.cv_sessions s on s.id = j.session_id "
+    "where (j.status = ANY(%(ended)s) and j.finished_at < %(ended_before)s "
+    "and s.status <> ALL(%(session_ended)s)) "
+    "or (j.status = 'awaiting_input' and s.status <> 'awaiting_input' "
+    "and coalesce(j.heartbeat_at, j.created_at) < %(alive_before)s) "
+    "order by j.created_at"
+)
+FOR_HOLDS = f"{_SELECT} where j.reservation_id = ANY(%s::uuid[]) or j.session_id = ANY(%s::uuid[])"
+LEFTOVER_CHECKPOINTS = (
+    f"{_SELECT} join public.cv_sessions s on s.id = j.session_id "
+    "where j.status = ANY(%s) and s.status = ANY(%s) "
+    "and j.finished_at >= %s and j.finished_at < %s "
+    "and exists (select 1 from lg.checkpoints k where k.thread_id = j.session_id::text) "
+    "order by j.finished_at limit 100"
+)
 
 COUNT_CAP = (
     "select count(*) as n from public.jobs where user_id = %s and kind = 'generate' "
@@ -95,9 +117,12 @@ CLEAR_RESULTS = (
 )
 
 TERMINAL_LIST = sorted(TERMINAL)
+SESSION_TERMINAL_LIST = sorted(TERMINAL_STATUSES)
 
 
-def transition_sql(event: JobEvent, fields: dict[str, object], *, user_scoped: bool) -> str:
+def transition_sql(
+    event: JobEvent, fields: dict[str, object], *, user_scoped: bool, seq_guard: bool = False
+) -> str:
     """Conditional UPDATE: only rows whose status can take `event`, status set by source."""
     unknown = sorted(set(fields) - TRANSITION_FIELDS)
     if unknown:
@@ -118,5 +143,7 @@ def transition_sql(event: JobEvent, fields: dict[str, object], *, user_scoped: b
     where = "id = %(job_id)s and status = ANY(%(sources)s)"
     if user_scoped:
         where += " and user_id = %(user_id)s"
+    if seq_guard:
+        where += " and enqueue_seq = %(if_seq)s"
     # Column names come only from the TRANSITION_FIELDS whitelist above, never from input.
     return f"update public.jobs set {', '.join(sets)} where {where}{_RET}"

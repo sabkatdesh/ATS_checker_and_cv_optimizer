@@ -9,6 +9,9 @@
 4. An enqueue that fails puts the job back to waiting with the `unresume` CAS (queued only, so
    a worker that already claimed it keeps it) and raises QueueUnavailable.
 
+Nobody chose the cover letter's tone and length in time: `decline_cover_letter` (the reaper)
+resumes the job the same way, with a reply that drops the letter.
+
 A second submit of a reply that is already queued or running gets the same answer back.
 """
 
@@ -56,28 +59,48 @@ async def resume_job(
     now = c.job_clock.now()
     if job.expires_at is not None and now >= job.expires_at:
         raise SessionNotAwaitingInput
-    # A new phase: the attempts budget (max_attempts) counts claims since this resume.
-    resume = partial(c.jobs.transition, job.id, "resume", now, input=reply, attempt=0)
-    row = await asyncio.to_thread(resume)
-    if row is None:  # another request (a reply, a stop, the reaper) moved it first
+    if not await _resume(c, job, session.awaiting_kind, task, reply):
+        # another request (a reply, a stop, the reaper) moved it first
         current = await asyncio.to_thread(c.jobs.get, user_id, job.id)
         fresh = await asyncio.to_thread(c.sessions.get, user_id, session.id)
         if current is None or fresh is None:
             raise NotWaiting
         return _existing(current, fresh, task)
-    kind = session.awaiting_kind
+    return ResumeReply(job.id, replayed=False)
+
+
+async def decline_cover_letter(c: Container, job: JobRow) -> bool:
+    """Finish a job paused at the letter options without the letter; False when it already
+    moved on. Raises QueueUnavailable (the job is waiting again)."""
+    kind = _KIND["resume_cover_letter"]
+    return await _resume(c, job, kind, "resume_cover_letter", {"decline": True})
+
+
+async def _resume(
+    c: Container, job: JobRow, kind: str | None, task: ResumeTask, reply: dict[str, Any]
+) -> bool:
+    now, session_id = c.job_clock.now(), str(job.session_id)
+    # A new phase: the attempts budget (max_attempts) counts claims since this resume, and the
+    # wait in the queue is measured from heartbeat_at (see app/workers/reaper_rules.py).
+    fields: dict[str, Any] = {"input": reply, "attempt": 0, "heartbeat_at": now}
+    resume = partial(c.jobs.transition, job.id, "resume", now, **fields)
+    row = await asyncio.to_thread(resume)
+    if row is None:
+        return False
     if not await asyncio.to_thread(
-        c.sessions.transition, user_id, session.id, "awaiting_input", kind, "queued"
+        c.sessions.transition, job.user_id, session_id, "awaiting_input", kind, "queued"
     ):
         _log.warning("job.resume_session_mirror_lost", job_id=job.id)
-    await _enqueue(c, user_id, session.id, row, task, kind)
-    return ResumeReply(job.id, replayed=False)
+    await _enqueue(c, job.user_id, session_id, row, task, kind)
+    return True
 
 
 def _existing(job: JobRow, session: SessionRow, task: ResumeTask) -> ResumeReply:
     """A submit that cannot resume: the earlier resume's answer, or why not."""
     if job.status in _LIVE and job.input is not None and _matches(job, task):
         return ResumeReply(job.id, replayed=True)
+    if "decline" in (job.input or {}):  # the time to choose the letter's options has passed
+        raise SessionNotAwaitingInput
     if session.status in TERMINAL_STATUSES or job.status in ("cancelled", "expired"):
         raise SessionNotAwaitingInput
     raise NotWaiting

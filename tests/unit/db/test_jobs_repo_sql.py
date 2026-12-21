@@ -93,3 +93,16 @@ def test_request_cancel_clears_input_and_keeps_the_first_time() -> None:
     )
     assert "input = %(input)s" in sql
     assert "cancel_requested_at = coalesce(cancel_requested_at, %(cancel_requested_at)s)" in sql
+
+
+def test_reaper_updates_are_guarded_by_the_seq_it_read() -> None:
+    sql = jobs_sql.transition_sql("requeue", {}, user_scoped=False, seq_guard=True)
+    assert "enqueue_seq = %(if_seq)s" in sql.split(" where ")[1]
+    assert "if_seq" not in jobs_sql.transition_sql("requeue", {}, user_scoped=False)
+    assert "status = 'queued' and enqueue_seq = %s" in jobs_sql.REENQUEUE
+    assert "updated_at = %s" in jobs_sql.REENQUEUE
+
+
+def test_leftover_checkpoints_need_an_ended_job_and_session() -> None:
+    sql = jobs_sql.LEFTOVER_CHECKPOINTS
+    assert "j.status = ANY(%s) and s.status = ANY(%s)" in sql and "limit 100" in sql

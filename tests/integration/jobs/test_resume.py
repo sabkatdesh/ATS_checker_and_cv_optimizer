@@ -4,6 +4,7 @@ import asyncio
 from datetime import timedelta
 
 from app.ports.queue import QueueUnavailable
+from app.workers.reaper import reap
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.job_worker import run_due
@@ -55,6 +56,12 @@ def test_answers_after_expiry_409():
     assert (r.status_code, r.json()["code"]) == (409, "SESSION_NOT_AWAITING_INPUT")
     assert backend.jobs.rows[job.id].status == "awaiting_input"  # the reaper's to expire
     assert backend.credits.balance(USER_A) == (100, 8)
+    backend.clock.advance(1)
+    asyncio.run(reap({"c": c}))
+    assert backend.jobs.rows[job.id].status == "expired"
+    r = _reply(client(c), job)  # and after it, the same answer
+    assert (r.status_code, r.json()["code"]) == (409, "SESSION_NOT_AWAITING_INPUT")
+    assert backend.credits.balance(USER_A) == (98, 0)
 
 
 def test_answers_just_before_expiry_are_taken():

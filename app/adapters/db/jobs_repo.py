@@ -72,9 +72,15 @@ class PgJobsRepo:
         return self._transition(job_id, "cancel", now, fields, user_id, skip)
 
     def transition(
-        self, job_id: str, event: JobEvent, now: datetime, **fields: Any
+        self,
+        job_id: str,
+        event: JobEvent,
+        now: datetime,
+        *,
+        if_seq: int | None = None,
+        **fields: Any,
     ) -> JobRow | None:
-        return self._transition(job_id, event, now, fields, None)
+        return self._transition(job_id, event, now, fields, None, if_seq=if_seq)
 
     def _transition(
         self,
@@ -84,14 +90,19 @@ class PgJobsRepo:
         fields: JsonDict,
         user_id: str | None,
         skip: frozenset[str] = frozenset(),
+        if_seq: int | None = None,
     ) -> JobRow | None:
-        sql = q.transition_sql(event, fields, user_scoped=user_id is not None)
+        sql = q.transition_sql(
+            event, fields, user_scoped=user_id is not None, seq_guard=if_seq is not None
+        )
         if not is_uuid(job_id):
             return None
         params: JsonDict = {col: _json(v) if col in JSON_FIELDS else v for col, v in fields.items()}
         params.update(job_id=job_id, now=now, sources=sorted(sources(event) - skip))
         if user_id is not None:
             params["user_id"] = user_id
+        if if_seq is not None:
+            params["if_seq"] = if_seq
         return self._one(sql, params)
 
     def claim(self, job_id: str, enqueue_seq: int, now: datetime) -> JobRow | None:
@@ -114,6 +125,11 @@ class PgJobsRepo:
         if r is None:
             raise LookupError("job not found")
         return int(r["enqueue_seq"])
+
+    def reenqueue(self, job_id: str, seq: int, now: datetime) -> int | None:
+        with map_db_errors(), self._pool.connection() as conn:
+            r = conn.execute(q.REENQUEUE, (now, now, job_id, seq)).fetchone()
+        return int(r["enqueue_seq"]) if r else None
 
     def set_error_code(self, job_id: str, code: str, now: datetime) -> bool:
         if not is_uuid(job_id):
@@ -149,6 +165,22 @@ class PgJobsRepo:
 
     def terminal_with_held_reservation(self, before: datetime) -> list[JobRow]:
         return self._many(q.TERMINAL_HELD, (q.TERMINAL_LIST, before))
+
+    def session_mismatches(self, ended_before: datetime, alive_before: datetime) -> list[JobRow]:
+        params = {
+            "ended": q.TERMINAL_LIST,
+            "session_ended": q.SESSION_TERMINAL_LIST,
+            "ended_before": ended_before,
+            "alive_before": alive_before,
+        }
+        return self._many(q.SESSION_MISMATCHES, params)
+
+    def for_holds(self, reservation_ids: list[str], session_ids: list[str]) -> list[JobRow]:
+        return self._many(q.FOR_HOLDS, (reservation_ids, session_ids))
+
+    def with_leftover_checkpoints(self, since: datetime, before: datetime) -> list[JobRow]:
+        params = (q.TERMINAL_LIST, q.SESSION_TERMINAL_LIST, since, before)
+        return self._many(q.LEFTOVER_CHECKPOINTS, params)
 
     def count_cap(self, user_id: str) -> int:
         with map_db_errors(), self._pool.connection() as conn:

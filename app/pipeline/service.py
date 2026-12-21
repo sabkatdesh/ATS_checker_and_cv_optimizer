@@ -133,6 +133,13 @@ class PipelineService:
         payload: Command[Any] = Command(resume={"tone": tone, "length": length})
         return await self._ainvoke(payload, thread_id, hooks, cancel)
 
+    async def adecline_cover_letter(
+        self, thread_id: str, *, hooks: NodeHooks | None = None, cancel: CancelToken | None = None
+    ) -> JsonDict:
+        """Finish a run paused at the letter options without the letter."""
+        payload: Command[Any] = Command(resume={"decline": True})
+        return await self._ainvoke(payload, thread_id, hooks, cancel)
+
     async def acontinue(
         self, thread_id: str, *, hooks: NodeHooks | None = None, cancel: CancelToken | None = None
     ) -> JsonDict:

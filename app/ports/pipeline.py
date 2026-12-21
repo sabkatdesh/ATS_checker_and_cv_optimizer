@@ -74,6 +74,16 @@ class PipelineRunner(Protocol):
         cancel: "CancelToken | None" = None,
     ) -> JsonDict: ...
 
+    async def adecline_cover_letter(
+        self,
+        thread_id: str,
+        *,
+        hooks: "NodeHooks | None" = None,
+        cancel: "CancelToken | None" = None,
+    ) -> JsonDict:
+        """Finish a run paused at the letter options without the letter."""
+        ...
+
     async def acontinue(
         self,
         thread_id: str,

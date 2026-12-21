@@ -81,11 +81,26 @@ class JobsRepo(Protocol):
     def insert(self, conn: Any, row: JobRow) -> None: ...
     # transitions
     def transition(
-        self, job_id: str, event: JobEvent, now: datetime, **fields: Any
-    ) -> JobRow | None: ...
+        self,
+        job_id: str,
+        event: JobEvent,
+        now: datetime,
+        *,
+        if_seq: int | None = None,
+        **fields: Any,
+    ) -> JobRow | None:
+        """The CAS on the statuses `event` is legal from; None when lost. `if_seq` also needs
+        that enqueue_seq, so a reaper's old read never moves a job re-queued since."""
+        ...
+
     def claim(self, job_id: str, enqueue_seq: int, now: datetime) -> JobRow | None: ...
     # runtime updates
     def mark_enqueued(self, job_id: str, now: datetime) -> int: ...
+    def reenqueue(self, job_id: str, seq: int, now: datetime) -> int | None:
+        """mark_enqueued for the reaper: only while still queued with `seq`, so of several
+        reapers one gets the new seq and the others None."""
+        ...
+
     def heartbeat(self, job_id: str, now: datetime) -> bool: ...
     def set_error_code(self, job_id: str, code: str, now: datetime) -> bool:
         """Note a code on an ended job; its status never changes."""
@@ -100,6 +115,20 @@ class JobsRepo(Protocol):
     def awaiting_expired(self, now: datetime) -> list[JobRow]: ...
     def cancelling_since(self, before: datetime) -> list[JobRow]: ...
     def terminal_with_held_reservation(self, before: datetime) -> list[JobRow]: ...
+    def session_mismatches(self, ended_before: datetime, alive_before: datetime) -> list[JobRow]:
+        """Jobs that ended before `ended_before` whose session has not, and paused jobs, last
+        alive before `alive_before`, whose session is not awaiting_input."""
+        ...
+
+    def for_holds(self, reservation_ids: list[str], session_ids: list[str]) -> list[JobRow]:
+        """Every job of any of these reservations or sessions."""
+        ...
+
+    def with_leftover_checkpoints(self, since: datetime, before: datetime) -> list[JobRow]:
+        """Jobs ended in [since, before) with an ended session that still has checkpoints
+        (at most 100, oldest first)."""
+        ...
+
     # limits
     def count_cap(self, user_id: str) -> int: ...
     def created_since(self, user_id: str, since: datetime) -> tuple[int, datetime | None]: ...

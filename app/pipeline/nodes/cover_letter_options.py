@@ -1,4 +1,6 @@
-"""Pause for cover letter tone and length when requested but not chosen; route to generation."""
+"""Pause for cover letter tone and length when requested but not chosen; route to generation.
+
+The reply `{"decline": True}` (nobody answered in time) drops the letter and ends the run."""
 
 from typing import Any, Literal
 
@@ -26,6 +28,8 @@ async def cover_letter_options(
         return {}
     raw = interrupt({"type": "cover_letter_options"})
     reply = raw if isinstance(raw, dict) else {}
+    if reply.get("decline") is True:
+        return {"options": options.model_copy(update={"cover_letter": False})}
     updated = RunOptions.model_validate(
         {
             **options.model_dump(),

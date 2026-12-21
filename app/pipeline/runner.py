@@ -123,6 +123,8 @@ class JobRunner:
                 answers = reply.get("reply")
                 return await p.aresume(sid, answers, hooks=hooks, cancel=token)
             if task == "resume_cover_letter" and AWAIT_COVER_LETTER in waiting:
+                if reply.get("decline") is True:  # nobody chose in time (the reaper)
+                    return await p.adecline_cover_letter(sid, hooks=hooks, cancel=token)
                 tone = str(reply.get("tone") or "formal")
                 length = str(reply.get("length") or "standard")
                 return await p.aresume_cover_letter(sid, tone, length, hooks=hooks, cancel=token)

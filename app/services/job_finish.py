@@ -14,7 +14,7 @@ finisher racing a legacy path still cannot settle twice.
 
 import asyncio
 from datetime import timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import structlog
 from pydantic import BaseModel
@@ -47,7 +47,7 @@ async def _transition(c: Container, job: JobRow, event: JobEvent, **fields: Any)
     return await asyncio.to_thread(c.jobs.transition, job.id, event, c.job_clock.now(), **fields)
 
 
-def _progress(row: JobRow) -> Progress:
+def persisted_progress(row: JobRow) -> Progress:
     """The persisted high-water; an unknown value counts as none, in the user's favour."""
     value = row.refund_progress
     return cast(Progress, value) if value in REFUND_ORDER else "not_analysed"
@@ -165,15 +165,21 @@ async def finish_succeeded(c: Container, job: JobRow, finish: SessionFinish | No
 
 
 async def finish_failed(
-    c: Container, job: JobRow, code: str, finish: SessionFinish | None = None
+    c: Container,
+    job: JobRow,
+    code: str,
+    finish: SessionFinish | None = None,
+    *,
+    event: Literal["fail", "abandon"] = "fail",
 ) -> bool:
-    """Our fault: the whole hold goes back (a `failed` outcome captures nothing)."""
-    row = await _transition(c, job, "fail", error_code=code)
+    """Our fault: the whole hold goes back (a `failed` outcome captures nothing).
+    `abandon` only ends a job that is still queued, never one a worker has just claimed."""
+    row = await _transition(c, job, event, error_code=code)
     if row is None:
         return False
     fields = finish.fields if finish is not None else {}
     refund, _ = await asyncio.to_thread(
-        _mirror_and_settle, c, row, "failed", fields, "failed", _progress(row)
+        _mirror_and_settle, c, row, "failed", fields, "failed", persisted_progress(row)
     )
     await _emit(c, job.id, "error", _error(code, refund))
     return True
@@ -203,7 +209,7 @@ async def settle_cancelled(c: Container, row: JobRow) -> RefundData | None:
     """The rest of a cancel for a row the caller's own CAS has just moved to `cancelled`:
     mirror the session, settle from the row's progress, emit `cancelled`. Returns the refund."""
     refund, _ = await asyncio.to_thread(
-        _mirror_and_settle, c, row, "cancelled", {}, "cancelled", _progress(row)
+        _mirror_and_settle, c, row, "cancelled", {}, "cancelled", persisted_progress(row)
     )
     await _emit(c, row.id, "cancelled", CancelData(refund=refund))
     return refund
@@ -215,9 +221,19 @@ async def finish_expired(c: Container, job: JobRow) -> bool:
     if row is None:
         return False
     refund, _ = await asyncio.to_thread(
-        _mirror_and_settle, c, row, "expired", {}, "expired", _progress(row)
+        _mirror_and_settle, c, row, "expired", {}, "expired", persisted_progress(row)
     )
     await _emit(c, job.id, "error", _error("EXPIRED", refund))
+    return True
+
+
+async def finish_session_ended(c: Container, job: JobRow) -> bool:
+    """A paused job whose session has already ended can never resume: end it, all back."""
+    row = await _transition(c, job, "cancel", error_code="SESSION_ENDED")
+    if row is None or row.status != "cancelled":
+        return False
+    refund = await asyncio.to_thread(_settle, c, row, "failed", persisted_progress(row), False)
+    await _emit(c, job.id, "error", _error("SESSION_ENDED", refund))
     return True
 
 

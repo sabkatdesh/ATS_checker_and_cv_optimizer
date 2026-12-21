@@ -9,6 +9,7 @@ from typing import Any
 from app.adapters.db.errors import DbConflict
 from app.domain.jobs.status import CAP_COUNTED, TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
+from app.domain.sessions.status import TERMINAL_STATUSES
 from app.ports.jobs import REFUND_ORDER, TRANSITION_FIELDS, JobEventRow, JobRow
 from app.ports.repositories import JsonDict
 
@@ -17,6 +18,10 @@ class MemoryJobsRepo:
     def __init__(self) -> None:
         self.rows: dict[str, JobRow] = {}
         self.held_reservations: set[str] = set()  # stands in for credit_reservations.status
+        # Stand-ins for the joined tables; FakeBackend wires the first two to its other fakes.
+        self.is_held: Callable[[str], bool] = self.held_reservations.__contains__
+        self.session_status: Callable[[str], str | None] = lambda sid: None
+        self.has_checkpoint: Callable[[str], bool] = lambda sid: False
         self.lock = threading.RLock()
 
     def _put(self, row: JobRow, **changes: Any) -> JobRow:
@@ -65,7 +70,13 @@ class MemoryJobsRepo:
             return True
 
     def transition(
-        self, job_id: str, event: JobEvent, now: datetime, **fields: Any
+        self,
+        job_id: str,
+        event: JobEvent,
+        now: datetime,
+        *,
+        if_seq: int | None = None,
+        **fields: Any,
     ) -> JobRow | None:
         unknown = sorted(set(fields) - TRANSITION_FIELDS)
         if unknown:
@@ -73,6 +84,8 @@ class MemoryJobsRepo:
         with self.lock:
             r = self.rows.get(job_id)
             if r is None or r.status not in sources(event):
+                return None
+            if if_seq is not None and r.enqueue_seq != if_seq:
                 return None
             target = next_status(r.status, event)  # type: ignore[arg-type]
             changes: JsonDict = dict(fields)
@@ -102,6 +115,13 @@ class MemoryJobsRepo:
                 raise LookupError("job not found")
             return self._put(r, enqueue_seq=r.enqueue_seq + 1, enqueued_at=now).enqueue_seq
 
+    def reenqueue(self, job_id: str, seq: int, now: datetime) -> int | None:
+        with self.lock:
+            r = self.rows.get(job_id)
+            if r is None or r.status != "queued" or r.enqueue_seq != seq:
+                return None
+            return self.mark_enqueued(job_id, now)
+
     def heartbeat(self, job_id: str, now: datetime) -> bool:
         with self.lock:
             r = self.rows.get(job_id)
@@ -127,7 +147,7 @@ class MemoryJobsRepo:
             self._put(r, stage=stage if stage is not None else r.stage, refund_progress=best)
 
     def _where(self, pred: Any, key: Any = None) -> list[JobRow]:
-        hits = [r for r in self.rows.values() if pred(r)]
+        hits = [r for r in list(self.rows.values()) if pred(r)]
         return sorted(hits, key=key) if key else hits
 
     def stale_running(self, before: datetime) -> list[JobRow]:
@@ -170,10 +190,38 @@ class MemoryJobsRepo:
                 r.status in TERMINAL
                 and r.finished_at is not None
                 and r.finished_at < before
-                and r.reservation_id in self.held_reservations
+                and r.reservation_id is not None
+                and self.is_held(r.reservation_id)
             ),
             key=lambda r: r.finished_at,
         )
+
+    def session_mismatches(self, ended_before: datetime, alive_before: datetime) -> list[JobRow]:
+        def split(r: JobRow) -> bool:
+            session = self.session_status(r.session_id) if r.session_id else None
+            if session is None:
+                return False
+            if r.status == "awaiting_input":
+                alive = r.heartbeat_at or r.created_at
+                return session != "awaiting_input" and alive is not None and alive < alive_before
+            ended = r.status in TERMINAL and r.finished_at is not None
+            return ended and r.finished_at < ended_before and session not in TERMINAL_STATUSES  # type: ignore[operator]
+
+        return self._where(split)
+
+    def for_holds(self, reservation_ids: list[str], session_ids: list[str]) -> list[JobRow]:
+        return self._where(
+            lambda r: r.reservation_id in reservation_ids or r.session_id in session_ids
+        )
+
+    def with_leftover_checkpoints(self, since: datetime, before: datetime) -> list[JobRow]:
+        def leftover(r: JobRow) -> bool:
+            if r.status not in TERMINAL or r.session_id is None or r.finished_at is None:
+                return False
+            ended = self.session_status(r.session_id) in TERMINAL_STATUSES
+            return ended and since <= r.finished_at < before and self.has_checkpoint(r.session_id)
+
+        return self._where(leftover, key=lambda r: r.finished_at)[:100]
 
     def count_cap(self, user_id: str) -> int:
         return len(

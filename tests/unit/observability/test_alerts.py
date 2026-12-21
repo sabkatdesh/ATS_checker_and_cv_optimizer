@@ -10,6 +10,7 @@ from app.api.errors import AppError
 from app.config.settings import AppSettings
 from app.container import Container
 from app.domain.credits.errors import CreditsRejected, UnknownTier
+from app.observability.alerts import alert_warning
 from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
 from app.services.settlement import settle_session
@@ -69,3 +70,9 @@ def test_other_error_logs_still_reach_sentry(events):
     structlog.get_logger("pipeline").error("pipeline.broken")
     sentry_sdk.flush()
     assert len(events) == 1
+
+
+def test_a_warning_alert_is_one_warning_event(events):
+    alert_warning("job.reenqueued_again", job_id="j1")
+    _assert_one(events, "job.reenqueued_again")
+    assert events[0]["level"] == "warning"
