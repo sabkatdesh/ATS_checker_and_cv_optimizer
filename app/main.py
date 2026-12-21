@@ -10,6 +10,7 @@ from app.api.routers import (
     billing,
     cover_letters,
     health,
+    job_events,
     jobs,
     payments,
     profiles,
@@ -58,6 +59,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(sessions_credits.router)
     app.include_router(cover_letters.router)
     app.include_router(jobs.router)
+    app.include_router(job_events.router)
     return app
 
 
