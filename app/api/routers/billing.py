@@ -6,6 +6,7 @@ from functools import partial
 
 from fastapi import APIRouter, Depends, Header, Request
 
+from app.api.client_ip import client_ip
 from app.api.credit_problems import credit_problems
 from app.api.deps import get_container, require_user, require_user_id
 from app.api.errors import AppError
@@ -135,22 +136,6 @@ def checkout(authorization: str = Header(None), c: Container = Depends(get_conta
 
 
 _DEVICE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
-
-
-def client_ip(request: Request, hops: int, header: str | None) -> str:
-    """The configured edge header, else the Nth X-Forwarded-For entry from the right, else
-    the socket peer. Entries further left than the trusted hops can be forged by the client."""
-    peer = request.client.host if request.client else "unknown"
-    if header:
-        value = request.headers.get(header, "").split(",")[0].strip()
-        if value:
-            return value
-    if hops > 0:
-        parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",")]
-        parts = [p for p in parts if p]
-        if len(parts) >= hops:
-            return parts[-hops]
-    return peer
 
 
 def device_id(raw: str | None) -> str | None:

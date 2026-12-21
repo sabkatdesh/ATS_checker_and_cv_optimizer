@@ -4,13 +4,10 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from app.adapters.db.generation_start_repo import (
-    queued_job,
-    rate_retry_after,
-    rate_window_start,
-)
+from app.adapters.db.generation_start_repo import queued_job
+from app.adapters.db.job_limits import rate_window_start, refuse_over_limit
 from app.domain.credits.errors import DailyLimitReached
-from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
+from app.domain.jobs.errors import ConcurrencyLimited
 from app.ports.credits import JobLimits, NewJob, NewSession
 from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_jobs_repo import MemoryJobsRepo
@@ -41,9 +38,7 @@ class MemoryGenerationStart:
         if self._jobs.count_cap(user_id) >= limits.concurrency_cap:
             raise ConcurrencyLimited(limits.concurrency_cap, 0)
         made, oldest = self._jobs.created_since(user_id, rate_window_start(job.now))
-        if made >= limits.creations_per_hour:
-            retry = rate_retry_after(oldest, job.now)
-            raise CreationRateLimited(limits.creations_per_hour, retry)
+        refuse_over_limit(made, oldest, limits.creations_per_hour, job.now)
 
     def start(
         self,

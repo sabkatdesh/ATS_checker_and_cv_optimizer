@@ -30,8 +30,7 @@ class AppError(Exception):
         self.extras = extras
 
 
-async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, AppError)  # noqa: S101
+def problem_response(request: Request, exc: AppError) -> JSONResponse:
     body = {
         "type": f"/problems/{exc.code.lower().replace('_', '-')}",
         "title": exc.title,
@@ -46,6 +45,11 @@ async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(
         body, status_code=exc.status, media_type="application/problem+json", headers=headers
     )
+
+
+async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, AppError)  # noqa: S101
+    return problem_response(request, exc)
 
 
 async def _handle_queue_unavailable(request: Request, exc: Exception) -> JSONResponse:

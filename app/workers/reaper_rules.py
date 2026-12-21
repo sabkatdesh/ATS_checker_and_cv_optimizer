@@ -69,17 +69,22 @@ async def _stale(c: Container, job: JobRow) -> str | None:
     if job.status == "cancelling":
         return await _cancel(c, job)
     if job.attempt < c.settings.queue.max_attempts:
-        return await _requeue(c, job)
+        return await requeue(c, job)
     if not await finish_failed(c, job, "WORKER_LOST"):
         return None
     alert("job.worker_lost", job_id=job.id)
     return "worker_lost"
 
 
-async def _requeue(c: Container, job: JobRow) -> str | None:
+async def requeue(c: Container, job: JobRow, *, burn_attempt: bool = True) -> str | None:
+    """Queue a running job again. burn_attempt=False (a worker shutting down, which is nobody's
+    failure) also takes the claim's attempt back."""
     now = c.job_clock.now()
-    requeue = partial(c.jobs.transition, job.id, "requeue", now)
-    row = await asyncio.to_thread(partial(requeue, if_seq=job.enqueue_seq, heartbeat_at=now))
+    fields: dict[str, Any] = {"heartbeat_at": now}
+    if not burn_attempt:
+        fields["attempt"] = max(0, job.attempt - 1)
+    cas = partial(c.jobs.transition, job.id, "requeue", now, if_seq=job.enqueue_seq, **fields)
+    row = await asyncio.to_thread(cas)
     if row is None:
         return None
     if row.cancel_requested_at is not None:  # a stop landed since the read: honour it

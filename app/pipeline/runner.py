@@ -10,6 +10,7 @@
 """
 
 import asyncio
+from functools import partial
 from typing import Any
 
 import structlog
@@ -25,8 +26,7 @@ from app.ports.queue import TaskName
 from app.services.finalize import prepare_finish
 from app.services.generation import AWAIT_ANSWERS, AWAIT_COVER_LETTER, pause_of, run_options
 from app.services.job_finish import finish_cancelled, finish_failed, finish_succeeded, pause
-from app.workers.cancel_watch import watch_cancel
-from app.workers.heartbeat import heartbeat_loop
+from app.workers.supervise import claim, supervised
 
 _log = structlog.get_logger("jobs")
 JsonDict = dict[str, Any]
@@ -43,42 +43,14 @@ class JobRunner:
 
     async def run(self, job_id: str, task: TaskName, enqueue_seq: int) -> None:
         c = self._c
-        job = await asyncio.to_thread(c.jobs.claim, job_id, enqueue_seq, c.job_clock.now())
+        job = await claim(c, job_id, enqueue_seq)
         if job is None:
-            _log.info("job.claim_lost", job_id=job_id)
-            return
-        if job.attempt > c.settings.queue.max_attempts:
-            await finish_failed(c, job, "MAX_ATTEMPTS")
             return
         if job.session_id is None or not await self._session_running(job):
             await finish_failed(c, job, "SESSION_ENDED")
             return
-        token = CancelToken()
-        queue = c.settings.queue
-        helpers = [asyncio.create_task(heartbeat_loop(c, job.id, queue.heartbeat_s))]
-        if self._cooperative:
-            watch = watch_cancel(c, job.id, token, queue.cancel_watch_s, queue.cancel_db_poll_s)
-            helpers.append(asyncio.create_task(watch))
-        try:
-            await self._execute(job, task, token)
-        except asyncio.CancelledError:
-            # A hard abort (enforce_cancel) or a shutdown: only a stop the user asked for is
-            # confirmed here; anything else is the shutdown's or the reaper's to decide. Nothing
-            # may replace the CancelledError: Arq must record an abort, not a failure.
-            try:
-                await asyncio.shield(self._confirm_if_cancelling(job))
-            except Exception as exc:
-                _log.error("job.abort_finish_failed", job_id=job.id, error_type=type(exc).__name__)
-            raise
-        finally:
-            for helper in helpers:
-                helper.cancel()
-            await asyncio.gather(*helpers, return_exceptions=True)
-
-    async def _confirm_if_cancelling(self, job: JobRow) -> None:
-        current = await asyncio.to_thread(self._c.jobs.get_any, job.id)
-        if current is not None and current.status == "cancelling":
-            await finish_cancelled(self._c, current)
+        work = partial(self._execute, job, task)
+        await supervised(c, job, work, cooperative=self._cooperative)
 
     async def _session_running(self, job: JobRow) -> bool:
         """Mirror queued -> running; a re-claimed job's session is already running."""

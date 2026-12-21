@@ -13,8 +13,8 @@ from app.domain.cv.profile_text import ProfileBuilder
 from app.domain.cv.universal_cv import UniversalCVStructured
 from app.pipeline.blocks import user_message
 from app.pipeline.prompts.loader import PromptLibrary
-from app.ports.llm import CallMeta, LLMGateway, LLMRequest, Message
-from app.ports.llm_errors import LLMError, LLMOutputInvalid, LLMRefused
+from app.ports.llm import CallMeta, CancelToken, LLMGateway, LLMRequest, Message
+from app.ports.llm_errors import LLMCancelled, LLMError, LLMOutputInvalid, LLMRefused
 
 STEP = "profile_import"
 
@@ -40,8 +40,13 @@ def _code(err: LLMError) -> ImportErrorCode:
 
 
 async def import_profile(
-    gateway: LLMGateway, prompts: PromptLibrary, cv_text: str
+    gateway: LLMGateway,
+    prompts: PromptLibrary,
+    cv_text: str,
+    *,
+    cancel: CancelToken | None = None,
 ) -> UniversalCVStructured:
+    """Raises ProfileImportFailed, and LLMCancelled once `cancel` is set."""
     prompt = prompts.get(STEP)
     req: LLMRequest[Any] = LLMRequest(
         step=STEP,
@@ -51,7 +56,9 @@ async def import_profile(
         metadata=CallMeta(prompt_id=STEP, prompt_version=prompt.version),
     )
     try:
-        result = await gateway.complete(req)
+        result = await gateway.complete(req, cancel)
+    except LLMCancelled:
+        raise
     except LLMError as err:
         code = _code(err)
         _log.warning("profile_import.failed", code=code, kind=err.kind, length=len(cv_text))

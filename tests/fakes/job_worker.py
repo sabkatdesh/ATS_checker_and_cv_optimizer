@@ -17,8 +17,10 @@ from app.container import Container
 from app.pipeline.runner import JobRunner
 from app.ports.jobs import JobRow
 from app.ports.queue import Handlers
+from app.workers.run_gate import RunGate
 from app.workers.tasks.enforce_cancel import enforce_cancel
 from app.workers.tasks.generate import generate
+from app.workers.tasks.import_profile import import_profile
 from app.workers.tasks.resume import resume, resume_cover_letter
 
 # What a cancel during each pause keeps (the hooks persist it before the pause).
@@ -26,12 +28,13 @@ PAUSE_PROGRESS = {"questions": "analysed", "cover_letter_options": "rewrite_star
 
 
 def worker_handlers(c: Container, *, cooperative_cancel: bool = True) -> Handlers:
-    c.queue.ctx["c"] = c  # type: ignore[attr-defined]
+    c.queue.ctx.update(c=c, gate=RunGate(c.settings.queue.max_jobs))  # type: ignore[attr-defined]
     if cooperative_cancel:
         return {
             "generate": generate,
             "resume": resume,
             "resume_cover_letter": resume_cover_letter,
+            "import_profile": import_profile,
             "enforce_cancel": enforce_cancel,
         }
 
@@ -45,6 +48,7 @@ def worker_handlers(c: Container, *, cooperative_cancel: bool = True) -> Handler
         "generate": runner("generate"),
         "resume": runner("resume"),
         "resume_cover_letter": runner("resume_cover_letter"),
+        "import_profile": import_profile,
         "enforce_cancel": enforce_cancel,
     }
 

@@ -79,6 +79,11 @@ class JobsRepo(Protocol):
     # system
     def get_any(self, job_id: str) -> JobRow | None: ...
     def insert(self, conn: Any, row: JobRow) -> None: ...
+    def create_limited(self, row: JobRow, per_hour: int) -> None:
+        """Insert a job with no session or hold, in one transaction under the user's lock with
+        the hourly count (every kind). Raises CreationRateLimited; then nothing is written."""
+        ...
+
     # transitions
     def transition(
         self,

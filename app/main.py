@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import install_error_handlers
 from app.api.middleware import RequestIdMiddleware
+from app.api.rate_limit import RateLimitMiddleware
 from app.api.routers import (
     billing,
     cover_letters,
@@ -36,10 +37,18 @@ def create_app(container: Container | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await container.aclose_job_clients()
             container.close()
 
     app = FastAPI(title="CV Optimizer API", lifespan=lifespan)
     app.state.container = container
+    # Innermost of the three: preflights are not counted, and a 429 has its CORS headers and id.
+    app.add_middleware(
+        RateLimitMiddleware,
+        limiter=container.limiter,
+        settings=container.settings,
+        verify=lambda token: container.auth.verify(token),  # built on first use
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=container.settings.api.cors_origins,

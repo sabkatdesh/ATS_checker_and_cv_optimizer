@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 
 from app.adapters.db import jobs_sql as q
 from app.adapters.db.errors import map_db_errors
+from app.adapters.db.job_limits import USER_LOCK, check_creation_rate
 from app.domain.jobs.status import CAP_COUNTED
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.ports.jobs import JSON_FIELDS, REFUND_ORDER, JobRow
@@ -62,6 +63,14 @@ class PgJobsRepo:
 
     def insert(self, conn: Any, row: JobRow) -> None:
         insert_job(conn, row)
+
+    def create_limited(self, row: JobRow, per_hour: int) -> None:
+        if row.created_at is None:
+            raise ValueError("a limited job needs created_at")
+        with map_db_errors(), self._pool.connection() as conn, conn.transaction():
+            conn.execute(USER_LOCK, {"user_id": row.user_id})
+            check_creation_rate(conn, row.user_id, row.created_at, per_hour)
+            insert_job(conn, row)
 
     def request_cancel(
         self, user_id: str, job_id: str, now: datetime, *, new_only: bool = False

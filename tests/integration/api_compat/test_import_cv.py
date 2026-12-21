@@ -35,16 +35,31 @@ def test_too_long_400(client):
     assert r.json() == {"detail": "CV text is too long. Please paste up to 15,000 characters."}
 
 
+def _import(client, text=LONG_CV):
+    """Start an import (the client's worker runs it) and read its result."""
+    started = _post(client, text)
+    assert started.status_code == 202
+    assert "Experienced professional" not in started.text
+    job_id = started.json()["job_id"]
+    return client.get(f"/profile/import/{job_id}/result", headers=auth_header())
+
+
+def test_invalid_text_creates_no_job(client, backend):
+    for text in ("a" * 99, "a" * 15001):
+        assert _post(client, text).status_code == 400
+    assert backend.jobs.rows == {}
+
+
 def test_import_valid(client, backend):
     backend.llm.push("profile_import", _TECH)
-    r = _post(client, LONG_CV)
+    r = _import(client)
     assert r.status_code == 200
     assert r.json()["profile"]["domain"] == "tech"
 
 
 def test_import_cv_text_in_data_block(client, backend):
     backend.llm.push("profile_import", _TECH)
-    _post(client, LONG_CV)
+    _import(client)
     req = backend.llm.requests[0]
     assert f"<cv>\n{LONG_CV.strip()}\n</cv>" in req.messages[0].content
     assert LONG_CV.strip() not in (req.system or "")
@@ -52,7 +67,7 @@ def test_import_cv_text_in_data_block(client, backend):
 
 def test_import_truncated_twice_is_422(client, backend):
     backend.llm.push("profile_import", LLMOutputTruncated("truncated"))
-    r = _post(client, LONG_CV)
+    r = _import(client)
     assert r.status_code == 422
     assert r.json()["code"] == "CV_IMPORT_FAILED"
     assert "profile" not in r.json()
@@ -61,7 +76,7 @@ def test_import_truncated_twice_is_422(client, backend):
 
 def test_import_refused_is_422(client, backend):
     backend.llm.push("profile_import", LLMRefused("refused"))
-    r = _post(client, LONG_CV)
+    r = _import(client)
     assert r.status_code == 422
     assert r.json()["code"] == "CONTENT_REFUSED"
     assert "Experienced professional" not in r.text
@@ -69,7 +84,7 @@ def test_import_refused_is_422(client, backend):
 
 def test_import_unavailable_is_503(client, backend):
     backend.llm.push("profile_import", LLMUnavailable("down"))
-    r = _post(client, LONG_CV)
+    r = _import(client)
     assert r.status_code == 503
     assert r.json()["code"] == "LLM_UNAVAILABLE"
 
@@ -82,6 +97,6 @@ def test_success_general_domain_is_detected(client, backend):
             professional_summary="Registered nurse working in a hospital ward caring for patients.",
         ),
     )
-    r = _post(client, LONG_CV)
+    r = _import(client)
     assert r.status_code == 200
     assert r.json()["profile"]["domain"] == "medical"

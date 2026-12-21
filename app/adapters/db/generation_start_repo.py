@@ -1,35 +1,25 @@
 """One transaction for a priced start: user lock, limit counts, session insert, reserve, job."""
 
-import math
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from app.adapters.db import jobs_sql
 from app.adapters.db.credit_errors import map_credit_errors
 from app.adapters.db.credit_ops_repo import RESERVE_SQL
 from app.adapters.db.errors import map_db_errors
+from app.adapters.db.job_limits import USER_LOCK, check_creation_rate
 from app.adapters.db.jobs_repo import insert_job
 from app.adapters.db.session_repo import insert_session
 from app.domain.credits.errors import DailyLimitReached
-from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
+from app.domain.jobs.errors import ConcurrencyLimited
 from app.domain.jobs.status import CAP_COUNTED
 from app.ports.credits import JobLimits, NewJob, NewSession
 from app.ports.jobs import JobRow
 
-# Held until the transaction ends, so two starts of one user cannot both pass the counts.
-_USER_LOCK = "select pg_advisory_xact_lock(hashtextextended(%(user_id)s::text, 0))"
 _COUNT_TODAY = (
     "select count(*) as n from public.cv_sessions where user_id = %(user_id)s "
     "and created_at >= %(day_start_utc)s and status <> 'failed'"
 )
-RATE_WINDOW = timedelta(hours=1)
-# Postgres keeps microseconds: `created_at >= now - 1h + 1us` is the window (now - 1h, now],
-# so a job leaves it exactly retry_after seconds after a refusal and the retry is admitted.
-_TICK = timedelta(microseconds=1)
-
-
-def rate_window_start(now: datetime) -> datetime:
-    return now - RATE_WINDOW + _TICK
 
 
 def _count(conn: Any, user_id: str, day_start_utc: datetime) -> int:
@@ -37,21 +27,11 @@ def _count(conn: Any, user_id: str, day_start_utc: datetime) -> int:
     return int(conn.execute(_COUNT_TODAY, params).fetchone()["n"])
 
 
-def rate_retry_after(oldest: datetime | None, now: datetime) -> int:
-    """Seconds until the oldest job in the window leaves it; at least 1."""
-    if oldest is None:
-        return 1
-    return max(1, math.ceil((oldest + RATE_WINDOW - now).total_seconds()))
-
-
 def _check_job_limits(conn: Any, user_id: str, job: NewJob, limits: JobLimits) -> None:
     active = conn.execute(jobs_sql.COUNT_CAP, (user_id, sorted(CAP_COUNTED))).fetchone()
     if int(active["n"]) >= limits.concurrency_cap:
         raise ConcurrencyLimited(limits.concurrency_cap, 0)
-    made = conn.execute(jobs_sql.CREATED_SINCE, (user_id, rate_window_start(job.now))).fetchone()
-    if int(made["n"]) >= limits.creations_per_hour:
-        retry = rate_retry_after(made["oldest"], job.now)
-        raise CreationRateLimited(limits.creations_per_hour, retry)
+    check_creation_rate(conn, user_id, job.now, limits.creations_per_hour)
 
 
 def queued_job(new: NewSession, job: NewJob, reservation_id: str) -> JobRow:
@@ -96,7 +76,7 @@ class PgGenerationStartRepo:
             conn.transaction(),
         ):
             if daily_cap is not None or job is not None:
-                conn.execute(_USER_LOCK, {"user_id": new.user_id})
+                conn.execute(USER_LOCK, {"user_id": new.user_id})
             if job is not None and limits is not None:
                 _check_job_limits(conn, new.user_id, job, limits)
             if daily_cap is not None and _count(conn, new.user_id, day_start_utc) >= daily_cap:

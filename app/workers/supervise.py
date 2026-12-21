@@ -1,0 +1,65 @@
+"""What every job run has around its work: the claim, the heartbeat and the cancel watcher."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+
+import structlog
+
+from app.container import Container
+from app.ports.jobs import JobRow
+from app.ports.llm import CancelToken
+from app.services.job_finish import finish_cancelled, finish_failed
+from app.workers.cancel_watch import watch_cancel
+from app.workers.heartbeat import heartbeat_loop
+
+_log = structlog.get_logger("jobs")
+
+
+async def claim(c: Container, job_id: str, enqueue_seq: int) -> JobRow | None:
+    """The job, now running here. None: a ghost or stale delivery, or its attempts are used up
+    (then it is failed)."""
+    job = await asyncio.to_thread(c.jobs.claim, job_id, enqueue_seq, c.job_clock.now())
+    if job is None:
+        _log.info("job.claim_lost", job_id=job_id)
+        return None
+    if job.attempt > c.settings.queue.max_attempts:
+        await finish_failed(c, job, "MAX_ATTEMPTS")
+        return None
+    return job
+
+
+async def supervised(
+    c: Container,
+    job: JobRow,
+    work: Callable[[CancelToken], Awaitable[None]],
+    *,
+    cooperative: bool = True,
+) -> None:
+    """Run `work` with the heartbeat and (when cooperative) the cancel watcher beside it."""
+    token = CancelToken()
+    queue = c.settings.queue
+    helpers = [asyncio.create_task(heartbeat_loop(c, job.id, queue.heartbeat_s))]
+    if cooperative:
+        watch = watch_cancel(c, job.id, token, queue.cancel_watch_s, queue.cancel_db_poll_s)
+        helpers.append(asyncio.create_task(watch))
+    try:
+        await work(token)
+    except asyncio.CancelledError:
+        # A hard abort (enforce_cancel) or a shutdown: only a stop the user asked for is
+        # confirmed here; anything else is the shutdown's or the reaper's to decide. Nothing
+        # may replace the CancelledError: Arq must record an abort, not a failure.
+        try:
+            await asyncio.shield(_confirm_if_cancelling(c, job))
+        except Exception as exc:
+            _log.error("job.abort_finish_failed", job_id=job.id, error_type=type(exc).__name__)
+        raise
+    finally:
+        for helper in helpers:
+            helper.cancel()
+        await asyncio.gather(*helpers, return_exceptions=True)
+
+
+async def _confirm_if_cancelling(c: Container, job: JobRow) -> None:
+    current = await asyncio.to_thread(c.jobs.get_any, job.id)
+    if current is not None and current.status == "cancelling":
+        await finish_cancelled(c, current)

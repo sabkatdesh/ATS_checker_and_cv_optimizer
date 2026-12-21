@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.adapters.db.errors import DbConflict
+from app.adapters.db.job_limits import rate_window_start, refuse_over_limit
 from app.domain.jobs.status import CAP_COUNTED, TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.domain.sessions.status import TERMINAL_STATUSES
@@ -51,6 +52,14 @@ class MemoryJobsRepo:
             ):
                 raise DbConflict
             self.rows[row.id] = row
+
+    def create_limited(self, row: JobRow, per_hour: int) -> None:
+        if row.created_at is None:
+            raise ValueError("a limited job needs created_at")
+        with self.lock:
+            made, oldest = self.created_since(row.user_id, rate_window_start(row.created_at))
+            refuse_over_limit(made, oldest, per_hour, row.created_at)
+            self.insert(None, row)
 
     def request_cancel(
         self, user_id: str, job_id: str, now: datetime, *, new_only: bool = False

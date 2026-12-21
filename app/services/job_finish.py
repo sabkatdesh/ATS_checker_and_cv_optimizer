@@ -32,6 +32,7 @@ from app.domain.jobs.events import (
 from app.domain.jobs.transitions import JobEvent
 from app.domain.sessions.status import TERMINAL_STATUSES
 from app.ports.jobs import REFUND_ORDER, JobRow
+from app.ports.repositories import JsonDict
 from app.services.finalize import SessionFinish
 from app.services.job_events import emit
 from app.services.settlement import settle_session
@@ -135,10 +136,18 @@ def _error(code: str, refund: RefundData | None) -> ErrorData:
     return ErrorData(code=code, message_key=f"error.{code.lower()}", refund=refund)
 
 
-async def finish_succeeded(c: Container, job: JobRow, finish: SessionFinish | None = None) -> bool:
-    """The run finished: `finish` says how the session ends (succeeded or ineligible)."""
+async def finish_succeeded(
+    c: Container,
+    job: JobRow,
+    finish: SessionFinish | None = None,
+    *,
+    result: JsonDict | None = None,
+) -> bool:
+    """The run finished: `finish` says how the session ends (succeeded or ineligible). A job
+    without a session (an import) keeps its `result` on the row until it is fetched."""
     f = finish or SessionFinish("succeeded", "succeeded", "rewrite_started")
-    row = await _transition(c, job, "succeed")
+    kept = {"result": result} if result is not None else {}
+    row = await _transition(c, job, "succeed", **kept)
     if row is None:
         return False
     refund, delivered = await asyncio.to_thread(

@@ -7,7 +7,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.config.settings import AppSettings
 from app.container import Container
@@ -145,7 +144,10 @@ def test_api_start_and_reply_offline(container):
 
 
 def test_profile_import_offline(container):
-    client = TestClient(create_app(container), raise_server_exceptions=False)
-    r = client.post("/profile/import-cv", json={"cv_text": "x" * 150}, headers=auth_header())
+    client = JobClient(create_app(container), raise_server_exceptions=False)
+    started = client.post("/profile/import-cv", json={"cv_text": "x" * 150}, headers=auth_header())
+    assert started.status_code == 202
+    job_id = started.json()["job_id"]
+    r = client.get(f"/profile/import/{job_id}/result", headers=auth_header())
     assert r.status_code == 200
     assert r.json()["profile"]["meta"]["full_name"] == "Jane Example"

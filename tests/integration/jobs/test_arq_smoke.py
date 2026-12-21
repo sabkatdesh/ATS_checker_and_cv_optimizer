@@ -13,6 +13,8 @@ from app.adapters.queue.arq_queue import ArqQueue
 from app.config.queue_settings import RedisSettings
 from app.pipeline.runner import JobRunner
 from app.services import job_cancel
+from app.services.job_import import start_import
+from app.workers.run_gate import RunGate
 from app.workers.worker import worker_kwargs
 from tests.contract.ports_env import needs_redis, scratch_url
 from tests.fakes.fake_auth import USER_A
@@ -33,7 +35,7 @@ def _arq_world(steps, **overrides):
     kw.update(
         on_startup=None,
         on_shutdown=None,
-        ctx={"c": c},
+        ctx={"c": c, "gate": RunGate(settings.queue.max_jobs)},
         poll_delay=0.1,
         handle_signals=False,
         **overrides,
@@ -112,3 +114,36 @@ def test_arq_abort_lands_a_stop_the_worker_ignores():
 
     asyncio.run(main())
     assert backend.credits.balance(USER_A) == (96, 0)
+
+
+def test_arq_full_run_slots_leave_one_for_enforce_cancel(monkeypatch):
+    """Two hanging runs and two waiting ones: enforce_cancel still runs (so would the reaper),
+    and a waiting run, put back by the gate, starts once a slot is free."""
+    enforced: list[str] = []
+
+    async def record(c, job_id: str) -> None:
+        enforced.append(job_id)
+
+    monkeypatch.setattr(job_cancel, "enforce_cancel", record)
+    backend, c, worker = _arq_world(script())
+    backend.llm.push("profile_import", *[Hang(60)] * 4)
+
+    def running() -> list[str]:
+        return [j.id for j in backend.jobs.rows.values() if j.status == "running"]
+
+    async def main() -> None:
+        task = asyncio.create_task(worker().async_run())
+        try:
+            for _ in range(4):
+                await start_import(c, USER_A, "Engineer. " * 20, None)
+            await _until(lambda: len(backend.llm.requests) == 2, 30)
+            await c.queue.enqueue("enforce_cancel", "probe", enqueue_seq=1)
+            await _until(lambda: enforced == ["probe"], 5)
+            assert len(running()) == 2 and len(backend.llm.requests) == 2
+            await job_cancel.request_cancel(c, USER_A, running()[0])
+            await _until(lambda: len(backend.llm.requests) == 3, 10)
+            assert len(running()) == 2
+        finally:
+            await _stop(task, c)
+
+    asyncio.run(main())

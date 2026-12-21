@@ -1,3 +1,5 @@
+from contextvars import ContextVar
+
 from fastapi import HTTPException, Request
 
 from app.api.errors import AppError
@@ -6,16 +8,30 @@ from app.container import Container
 from app.ports.auth import AuthUnavailable, VerifiedUser
 from app.ports.repositories import SessionRow
 
+# (token, user) the rate limiter verified for the current request, so it is done once.
+verified_user: ContextVar[tuple[str, VerifiedUser] | None] = ContextVar(
+    "verified_user", default=None
+)
+
 
 def get_container(request: Request) -> Container:
     container: Container = request.app.state.container
     return container
 
 
-def require_user(container: Container, authorization: str | None) -> VerifiedUser:
+def bearer_token(authorization: str | None) -> str | None:
     if not authorization or not authorization.startswith("Bearer "):
+        return None
+    return authorization.replace("Bearer ", "")
+
+
+def require_user(container: Container, authorization: str | None) -> VerifiedUser:
+    token = bearer_token(authorization)
+    if token is None:
         raise HTTPException(status_code=401, detail="Not logged in")
-    token = authorization.replace("Bearer ", "")
+    known = verified_user.get()
+    if known is not None and known[0] == token:
+        return known[1]
     try:
         return container.auth.verify(token)
     except (AuthUnavailable, ConfigError):

@@ -14,6 +14,7 @@ The request never waits on the pipeline; a worker runs the job. Order:
 import asyncio
 from dataclasses import dataclass
 from functools import partial
+from typing import Any
 
 import structlog
 
@@ -52,30 +53,41 @@ async def start_generation(
         seq = await asyncio.to_thread(c.jobs.mark_enqueued, job_id, c.job_clock.now())
         await c.queue.enqueue("generate", job_id, enqueue_seq=seq)
     except Exception as exc:
-        code = "QUEUE_UNAVAILABLE" if isinstance(exc, QueueUnavailable) else "ENQUEUE_FAILED"
-        args = (c, user_id, new.session_id, job_id, reservation_id, code)
+        args = (c, user_id, new.session_id, job_id, reservation_id, enqueue_error_code(exc))
         if await asyncio.to_thread(_abandon, *args):
             raise
     balance = await asyncio.to_thread(_balance_after_reserve, credits, user_id)
     return StartResult(new.session_id, job_id, price, balance)
 
 
-def _abandon(
-    c: Container, user_id: str, session_id: str, job_id: str, reservation_id: str, code: str
-) -> bool:
-    """Undo a start whose enqueue failed; True when undone. Only a still-queued job is
-    abandoned (the CAS matches `queued` alone), and its idempotency key is cleared so a retry
-    with the same key can insert a new job. False: a worker claimed it, or the DB could not be
-    reached and the reaper will enqueue it again; either way the start stands."""
+def enqueue_error_code(exc: Exception) -> str:
+    return "QUEUE_UNAVAILABLE" if isinstance(exc, QueueUnavailable) else "ENQUEUE_FAILED"
+
+
+def abandon_job(c: Container, job_id: str, code: str) -> bool:
+    """Fail a job whose enqueue failed; True when done. Only a still-queued job is abandoned
+    (the CAS matches `queued` alone), and its idempotency key is cleared so a retry with the
+    same key can insert a new job. False: a worker claimed it, or the DB could not be reached
+    and the reaper will enqueue it again; either way the start stands."""
     _log.warning("job.enqueue_failed", job_id=job_id, error_code=code)
     try:
         now = c.job_clock.now()
-        abandoned = c.jobs.transition(job_id, "abandon", now, error_code=code, idempotency_key=None)
+        fields: dict[str, Any] = {"error_code": code, "idempotency_key": None, "input": None}
+        abandoned = c.jobs.transition(job_id, "abandon", now, **fields)
     except Exception as exc:
         _log.error("job.abandon_failed", step="job", error_type=type(exc).__name__)
         return False
     if abandoned is None:
         _log.info("job.enqueue_failed_but_claimed", job_id=job_id)
+        return False
+    return True
+
+
+def _abandon(
+    c: Container, user_id: str, session_id: str, job_id: str, reservation_id: str, code: str
+) -> bool:
+    """Undo a start whose enqueue failed: the job, its hold and its session."""
+    if not abandon_job(c, job_id, code):
         return False
     steps = (
         ("release", partial(c.credits_service.release, reservation_id)),

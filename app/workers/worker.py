@@ -5,8 +5,11 @@ connection and the queue limits from QueueSettings. Run it through `main()`, not
 on Windows the selector event loop must be in place before Arq creates its loop, and the CLI
 would also not see the Redis URL from our settings.
 
-`on_startup` builds the Container into ctx["c"] (each task reads it); `on_shutdown` closes the
-Redis clients and the DB pool. A graceful drain on shutdown comes with Task 12.
+`on_startup` builds the Container into ctx["c"] (each task reads it), with the render pool, and
+the RunGate that bounds the heavy runs; `on_shutdown` hands unfinished jobs over, then closes the
+render pool, the Redis clients and the DB pool.
+
+Arq gets max_jobs + 1 slots: the gate keeps the extra one for the reaper and enforce_cancel.
 """
 
 import asyncio
@@ -19,15 +22,20 @@ from arq.worker import func, run_worker
 
 from app.adapters.queue.arq_queue import DEFAULT_QUEUE_NAME, make_arq_redis
 from app.config.settings import AppSettings, ConfigError, load_settings
-from app.container import Container, build_container
+from app.container import Container
+from app.container_jobs import JobPorts
+from app.rendering.process_pool import RenderPool
 from app.workers.reaper import reap
+from app.workers.run_gate import MAX_TRIES, RunGate
+from app.workers.shutdown import graceful_shutdown
 from app.workers.tasks.enforce_cancel import enforce_cancel
 from app.workers.tasks.generate import generate
+from app.workers.tasks.import_profile import import_profile
 from app.workers.tasks.resume import resume, resume_cover_letter
 
 _log = structlog.get_logger("worker")
 
-FUNCTIONS = (generate, resume, resume_cover_letter, enforce_cancel)
+RUNS = (generate, resume, resume_cover_letter, import_profile)  # through the RunGate
 CRON_JOBS = (cron(reap, second=0),)  # every minute
 
 
@@ -39,26 +47,26 @@ def use_selector_loop() -> None:
 
 async def on_startup(ctx: dict[str, Any]) -> None:
     settings: AppSettings = ctx["settings"]
-    ctx["c"] = build_container(settings)
+    q = settings.queue
+    ctx["render_pool"] = RenderPool.from_settings(q, max_workers=q.max_jobs)
+    ctx["c"] = Container(settings, job_ports=JobPorts(render_pool=ctx["render_pool"]))
+    ctx["gate"] = RunGate(q.max_jobs)
     ctx["reaper_seen"] = set()  # orphan holds this worker's reaper has already met
     loop = type(asyncio.get_running_loop()).__name__
-    _log.info("worker.started", loop=loop, max_jobs=settings.queue.max_jobs)
+    _log.info("worker.started", loop=loop, max_jobs=q.max_jobs)
 
 
 async def on_shutdown(ctx: dict[str, Any]) -> None:
     c: Container | None = ctx.get("c")
     if c is None:
         return
-    for name in ("queue", "bus", "limiter"):  # only the ones built, never a new connection
-        client = getattr(c, f"_{name}", None)
-        close = getattr(client, "aclose", None)
-        if close is not None:
-            try:
-                await close()
-            except Exception as exc:
-                _log.warning("worker.close_failed", client=name, error_type=type(exc).__name__)
-    c.close()
-    _log.info("worker.stopped")
+    try:
+        await graceful_shutdown(ctx, ctx["settings"].queue.shutdown_grace_s)
+    finally:
+        await asyncio.to_thread(ctx["render_pool"].close)
+        await c.aclose_job_clients()
+        c.close()
+        _log.info("worker.stopped")
 
 
 def worker_kwargs(settings: AppSettings, *, queue_name: str = DEFAULT_QUEUE_NAME) -> dict[str, Any]:
@@ -69,13 +77,17 @@ def worker_kwargs(settings: AppSettings, *, queue_name: str = DEFAULT_QUEUE_NAME
     q = settings.queue
     timeout = settings.redis.socket_timeout_s
     return {
-        "functions": [func(f, name=f.__name__) for f in FUNCTIONS],
+        "functions": [
+            *(func(f, name=f.__name__, max_tries=MAX_TRIES) for f in RUNS),
+            func(enforce_cancel, name=enforce_cancel.__name__),
+        ],
         "cron_jobs": list(CRON_JOBS),
         "redis_pool": make_arq_redis(url, queue_name=queue_name, socket_timeout_s=timeout),
         "queue_name": queue_name,
-        "max_jobs": q.max_jobs,
+        "max_jobs": q.max_jobs + 1,
         "job_timeout": q.job_timeout_s,
         "poll_delay": q.poll_delay_s,
+        "job_completion_wait": q.shutdown_grace_s,
         "allow_abort_jobs": True,
         "keep_result": 0,
         "on_startup": on_startup,

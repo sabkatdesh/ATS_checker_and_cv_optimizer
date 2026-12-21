@@ -1,6 +1,7 @@
 """Scripted LLMGateway for pipeline tests: per-step queues of outputs or errors."""
 
 import asyncio
+import time
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -56,9 +57,10 @@ class ScriptedGateway:
 
 
 async def _hang(seconds: float, cancel: CancelToken | None) -> None:
-    waited = 0.0
-    while waited < seconds:
+    # The real clock, not a sum of sleeps: Windows fires timers under ~16ms early, so two
+    # hangs side by side would count 60s off in a moment.
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
         if cancel is not None and cancel.is_cancelled:
             raise LLMCancelled("cancelled")
         await asyncio.sleep(0.01)
-        waited += 0.01

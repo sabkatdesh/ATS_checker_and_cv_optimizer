@@ -116,6 +116,21 @@ class JobsWiring:
                 self._job_events = PgJobEventsRepo(self.pool)
             return self._job_events
 
+    async def aclose_job_clients(self) -> None:
+        """Close the Redis clients that were built; never opens one."""
+        for name, client in (
+            ("queue", self._queue),
+            ("bus", self._bus),
+            ("limiter", self._limiter),
+        ):
+            close = getattr(client, "aclose", None)
+            if close is None:
+                continue
+            try:
+                await close()
+            except Exception as exc:
+                _log.warning("jobs.close_failed", client=name, error_type=type(exc).__name__)
+
     def pooled_pdf(self, factory: Callable[[], CvPdfRenderer]) -> CvPdfRenderer:
         """The CV renderer: through the kill-able pool when one is set, else the factory's."""
         if self._render_pool is None:
