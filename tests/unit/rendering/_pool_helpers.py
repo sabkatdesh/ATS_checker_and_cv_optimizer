@@ -21,3 +21,12 @@ def explode(secret: str) -> bytes:
 
 def pid_of_worker() -> bytes:
     return str(os.getpid()).encode()
+
+
+def slow_first_time(marker: str) -> bytes:
+    """Hangs on the first run (marker absent), returns at once on a later run."""
+    m = Path(marker)
+    if not m.exists():
+        m.write_text("1")
+        time.sleep(120)
+    return b"%PDF-retried"
