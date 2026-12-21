@@ -8,5 +8,6 @@ from app.workers.run_gate import gated
 
 
 async def generate(ctx: dict[str, Any], job_id: str, enqueue_seq: int) -> None:
-    run = partial(JobRunner(ctx["c"]).run, job_id, "generate", enqueue_seq)
+    runner = JobRunner(ctx["c"], on_claim=ctx["gate"].claimed)
+    run = partial(runner.run, job_id, "generate", enqueue_seq)
     await gated(ctx, job_id, enqueue_seq, run)

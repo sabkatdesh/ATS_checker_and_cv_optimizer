@@ -15,13 +15,20 @@ from app.workers.heartbeat import heartbeat_loop
 _log = structlog.get_logger("jobs")
 
 
-async def claim(c: Container, job_id: str, enqueue_seq: int) -> JobRow | None:
+OnClaim = Callable[[JobRow], None]
+
+
+async def claim(
+    c: Container, job_id: str, enqueue_seq: int, on_claim: OnClaim | None = None
+) -> JobRow | None:
     """The job, now running here. None: a ghost or stale delivery, or its attempts are used up
-    (then it is failed)."""
+    (then it is failed). `on_claim` is told of every claim this call won."""
     job = await asyncio.to_thread(c.jobs.claim, job_id, enqueue_seq, c.job_clock.now())
     if job is None:
         _log.info("job.claim_lost", job_id=job_id)
         return None
+    if on_claim is not None:
+        on_claim(job)
     if job.attempt > c.settings.queue.max_attempts:
         await finish_failed(c, job, "MAX_ATTEMPTS", if_seq=job.enqueue_seq)
         return None

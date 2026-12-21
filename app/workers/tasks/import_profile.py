@@ -12,17 +12,20 @@ from app.ports.llm_errors import LLMCancelled
 from app.services import profile_import
 from app.services.job_finish import finish_cancelled, finish_failed, finish_succeeded
 from app.workers.run_gate import gated
-from app.workers.supervise import claim, supervised
+from app.workers.supervise import OnClaim, claim, supervised
 
 _log = structlog.get_logger("jobs")
 
 
 async def import_profile(ctx: dict[str, Any], job_id: str, enqueue_seq: int) -> None:
-    await gated(ctx, job_id, enqueue_seq, partial(_run, ctx["c"], job_id, enqueue_seq))
+    run = partial(_run, ctx["c"], job_id, enqueue_seq, ctx["gate"].claimed)
+    await gated(ctx, job_id, enqueue_seq, run)
 
 
-async def _run(c: Container, job_id: str, enqueue_seq: int) -> None:
-    job = await claim(c, job_id, enqueue_seq)
+async def _run(
+    c: Container, job_id: str, enqueue_seq: int, on_claim: OnClaim | None = None
+) -> None:
+    job = await claim(c, job_id, enqueue_seq, on_claim)
     if job is not None:
         await supervised(c, job, partial(_import, c, job))
 

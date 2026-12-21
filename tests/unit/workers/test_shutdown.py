@@ -137,6 +137,60 @@ def test_shutdown_leaves_a_job_taken_over_since():
     asyncio.run(main())
 
 
+def test_shutdown_leaves_a_live_run_of_the_same_delivery():
+    """Arq delivered the same seq again and another worker claimed it: the seq has not moved,
+    but the claim is not this worker's."""
+    backend, c = new_world(script(rewrite=[Hang(60)]))
+
+    async def main() -> None:
+        ctx = _worker(c)
+        job = await astart_job(c)
+        run = asyncio.create_task(generate(ctx, job.id, 1))
+        await _until(lambda: backend.jobs.rows[job.id].refund_progress == "rewrite_started")
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        backend.clock.advance(91)
+        now = c.job_clock.now()
+        backend.jobs.transition(job.id, "requeue", now)  # the seq bump after it failed
+        other = backend.jobs.claim(job.id, 1, now)
+        assert other is not None
+        assert await graceful_shutdown(ctx, grace_s=0.05) == 0
+        assert backend.jobs.rows[job.id] == other
+
+    asyncio.run(main())
+
+
+def test_cut_off_runs_are_forgotten_once_their_job_moved_on():
+    backend, c = new_world(script(rewrite=[Hang(60), draft(), draft()]))
+    backend.llm.push("profile_import", Hang(60))
+
+    async def cut_off(task, ctx, job_id: str, started) -> str:
+        run = asyncio.create_task(task(ctx, job_id, 1))
+        await _until(started)
+        await asyncio.sleep(0.1)  # into the hanging call, so its scripted Hang is spent
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+        return job_id
+
+    async def main() -> None:
+        ctx = _worker(c)
+        job, imported = await astart_job(c), await start_import(c, USER_A, "Engineer. " * 20, None)
+        rewriting = lambda: backend.jobs.rows[job.id].refund_progress == "rewrite_started"  # noqa: E731
+        moved = await cut_off(generate, ctx, job.id, rewriting)
+        ours = await cut_off(import_profile, ctx, imported, lambda: backend.llm.requests)
+        assert ctx["gate"].interrupted() == sorted([(moved, 1), (ours, 1)])
+        now = c.job_clock.now()
+        backend.jobs.transition(moved, "requeue", now)
+        assert backend.jobs.reenqueue(moved, 1, now) == 2
+        await generate(ctx, moved, 2)  # any run that ends brings the list up to date
+        assert backend.jobs.rows[moved].status == "succeeded"
+        assert ctx["gate"].interrupted() == [(ours, 1)]  # still running here: ours to hand over
+        assert await graceful_shutdown(ctx, grace_s=0.05) == 1
+        assert backend.jobs.rows[ours].status == "queued"
+
+    asyncio.run(main())
+
+
 def test_shutdown_honours_a_stop_and_survives_a_dead_queue():
     backend, c = new_world(script(rewrite=[Hang(60)]))
 

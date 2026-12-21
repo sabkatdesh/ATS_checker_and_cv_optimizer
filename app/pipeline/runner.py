@@ -27,7 +27,7 @@ from app.ports.queue import TaskName
 from app.services.finalize import prepare_finish
 from app.services.generation import AWAIT_ANSWERS, AWAIT_COVER_LETTER, pause_of, run_options
 from app.services.job_finish import finish_cancelled, finish_failed, finish_succeeded, pause
-from app.workers.supervise import claim, supervised
+from app.workers.supervise import OnClaim, claim, supervised
 
 _log = structlog.get_logger("jobs")
 JsonDict = dict[str, Any]
@@ -38,13 +38,16 @@ class _CheckpointLost(Exception):  # noqa: N818 - internal signal, never leaves 
 
 
 class JobRunner:
-    def __init__(self, c: Container, *, cooperative_cancel: bool = True) -> None:
+    def __init__(
+        self, c: Container, *, cooperative_cancel: bool = True, on_claim: OnClaim | None = None
+    ) -> None:
         self._c = c
+        self._on_claim = on_claim
         self._cooperative = cooperative_cancel
 
     async def run(self, job_id: str, task: TaskName, enqueue_seq: int) -> None:
         c = self._c
-        job = await claim(c, job_id, enqueue_seq)
+        job = await claim(c, job_id, enqueue_seq, self._on_claim)
         if job is None:
             return
         if job.session_id is None or not await self._session_running(job):
