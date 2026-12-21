@@ -107,6 +107,12 @@ def test_reaper_updates_are_guarded_by_the_seq_it_read() -> None:
     assert "updated_at = %s" in jobs_sql.REENQUEUE
 
 
+def test_session_mismatches_look_at_recently_ended_jobs_only() -> None:
+    ended, paused = jobs_sql.SESSION_MISMATCHES.split(" or (")
+    assert "j.finished_at < %(ended_before)s and j.finished_at >= %(ended_after)s" in ended
+    assert "ended_after" not in paused  # a paused job has no finished_at
+
+
 def test_leftover_checkpoints_need_an_ended_job_and_session() -> None:
     sql = jobs_sql.LEFTOVER_CHECKPOINTS
     assert "j.status = ANY(%s) and s.status = ANY(%s)" in sql and "limit 100" in sql

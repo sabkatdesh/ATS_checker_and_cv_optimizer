@@ -101,6 +101,25 @@ def test_awaiting_expiry_index():
     )
 
 
+@pytest.mark.parametrize(
+    "index",
+    [
+        "job_events_created_idx on public.job_events (created_at);",
+        "jobs_finished_idx on public.jobs (finished_at) where finished_at is not null;",
+        "credit_reservations_held_idx on public.credit_reservations (created_at) "
+        "where status = 'held';",
+    ],
+)
+def test_reaper_scan_indexes(index):
+    sql = " ".join(sqlscan.strip_comments(_sql()).split())
+    assert f"create index if not exists {index}" in sql
+
+
+def test_every_index_can_be_created_twice():
+    stmts = [s for s in _stmts() if type(s).__name__ == "IndexStmt"]
+    assert len(stmts) == 5 and all(s.if_not_exists for s in stmts)
+
+
 @pytest.mark.parametrize("word", ["drop table", "drop column", "truncate", "delete from"])
 def test_no_destructive_statements(word):
     assert word not in " ".join(sqlscan.strip_comments(_sql()).lower().split())

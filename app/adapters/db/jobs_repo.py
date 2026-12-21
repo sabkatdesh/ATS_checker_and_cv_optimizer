@@ -11,7 +11,7 @@ from app.adapters.db.errors import map_db_errors
 from app.adapters.db.job_limits import USER_LOCK, check_creation_rate
 from app.domain.jobs.status import CAP_COUNTED
 from app.domain.jobs.transitions import JobEvent, next_status, sources
-from app.ports.jobs import JSON_FIELDS, REFUND_ORDER, JobRow
+from app.ports.jobs import JSON_FIELDS, MISMATCH_WINDOW, REFUND_ORDER, JobRow
 from app.ports.repositories import JsonDict, is_uuid
 
 _ROW_FIELDS = {f.name for f in dc_fields(JobRow)}
@@ -180,6 +180,7 @@ class PgJobsRepo:
             "ended": q.TERMINAL_LIST,
             "session_ended": q.SESSION_TERMINAL_LIST,
             "ended_before": ended_before,
+            "ended_after": ended_before - MISMATCH_WINDOW,
             "alive_before": alive_before,
         }
         return self._many(q.SESSION_MISMATCHES, params)

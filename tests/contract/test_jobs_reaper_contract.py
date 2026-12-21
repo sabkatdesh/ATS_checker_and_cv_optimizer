@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+import pytest
+
 from tests.contract.test_jobs_repo_contract import T0, Harness, h  # noqa: F401 - the fixture
 
 OLD = T0 - timedelta(seconds=400)
@@ -13,6 +15,19 @@ def test_requeue_needs_the_seq_that_was_read(h: Harness) -> None:  # noqa: F811
     row = h.jobs.transition(job.id, "requeue", T0, if_seq=2, heartbeat_at=T0)
     assert row is not None and (row.status, row.heartbeat_at) == ("queued", T0)
     assert h.jobs.transition(job.id, "requeue", T0, if_seq=2) is None
+
+
+@pytest.mark.parametrize(
+    ("event", "status"),
+    [("succeed", "running"), ("fail", "running"), ("pause", "running"), ("cancel", "running"),
+     ("confirm_cancel", "cancelling")],
+)  # fmt: skip
+def test_a_replaced_run_moves_nothing(h: Harness, event, status) -> None:  # noqa: F811
+    job = h.add(status=status, enqueue_seq=2)
+    assert h.jobs.transition(job.id, event, T0, if_seq=1) is None
+    row = h.jobs.get_any(job.id)
+    assert row is not None and (row.status, row.finished_at) == (status, None)
+    assert h.jobs.transition(job.id, event, T0, if_seq=2) is not None
 
 
 def test_reenqueue_wins_once(h: Harness) -> None:  # noqa: F811
@@ -31,10 +46,12 @@ def test_session_mismatches(h: Harness) -> None:  # noqa: F811
     paused = h.add(status="awaiting_input", heartbeat_at=OLD)
     just_paused = h.add(status="awaiting_input", heartbeat_at=T0)
     running = h.add(status="running", heartbeat_at=OLD)
+    long_ago = h.add(status="failed", finished_at=T0 - timedelta(days=8))
+    paused_long = h.add(status="awaiting_input", heartbeat_at=T0 - timedelta(days=8))
     cutoff = T0 - timedelta(seconds=300)
     found = {r.id for r in h.jobs.session_mismatches(cutoff, cutoff)}
-    assert {ended.id, paused.id} <= found
-    assert not found & {just_ended.id, just_paused.id, running.id}
+    assert {ended.id, paused.id, paused_long.id} <= found
+    assert not found & {just_ended.id, just_paused.id, running.id, long_ago.id}
 
 
 def test_for_holds(h: Harness) -> None:  # noqa: F811

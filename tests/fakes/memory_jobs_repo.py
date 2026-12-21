@@ -11,7 +11,7 @@ from app.adapters.db.job_limits import rate_window_start, refuse_over_limit
 from app.domain.jobs.status import CAP_COUNTED, TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.domain.sessions.status import TERMINAL_STATUSES
-from app.ports.jobs import REFUND_ORDER, TRANSITION_FIELDS, JobEventRow, JobRow
+from app.ports.jobs import MISMATCH_WINDOW, REFUND_ORDER, TRANSITION_FIELDS, JobEventRow, JobRow
 from app.ports.repositories import JsonDict
 
 
@@ -216,7 +216,9 @@ class MemoryJobsRepo:
                 alive = r.heartbeat_at or r.created_at
                 return session != "awaiting_input" and alive is not None and alive < alive_before
             ended = r.status in TERMINAL and r.finished_at is not None
-            return ended and r.finished_at < ended_before and session not in TERMINAL_STATUSES  # type: ignore[operator]
+            if not ended or session in TERMINAL_STATUSES:
+                return False
+            return ended_before - MISMATCH_WINDOW <= r.finished_at < ended_before  # type: ignore[operator]
 
         return self._where(split)
 

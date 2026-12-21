@@ -79,11 +79,12 @@ TERMINAL_HELD = (
     "where j.status = ANY(%s) and j.finished_at < %s and r.status = 'held' "
     "order by j.finished_at"
 )
-# heartbeat_at of a paused job is its worker's last beat, or the resume that was undone.
+# heartbeat_at of a paused job is its worker's last beat, or the resume that was undone. The
+# lower bound keeps the every-minute scan of ended jobs small.
 SESSION_MISMATCHES = (
     f"{_SELECT} join public.cv_sessions s on s.id = j.session_id "
     "where (j.status = ANY(%(ended)s) and j.finished_at < %(ended_before)s "
-    "and s.status <> ALL(%(session_ended)s)) "
+    "and j.finished_at >= %(ended_after)s and s.status <> ALL(%(session_ended)s)) "
     "or (j.status = 'awaiting_input' and s.status <> 'awaiting_input' "
     "and coalesce(j.heartbeat_at, j.created_at) < %(alive_before)s) "
     "order by j.created_at"

@@ -1,7 +1,7 @@
 """Ports for the jobs and job_events tables. Sync: the worker calls them via to_thread."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from app.domain.jobs.transitions import JobEvent
@@ -28,6 +28,8 @@ TRANSITION_FIELDS: frozenset[str] = frozenset(
     }
 )
 JSON_FIELDS: frozenset[str] = frozenset({"result", "input"})
+# How far back session_mismatches looks at ended jobs; the reaper meets them within minutes.
+MISMATCH_WINDOW = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -125,8 +127,9 @@ class JobsRepo(Protocol):
     def cancelling_since(self, before: datetime) -> list[JobRow]: ...
     def terminal_with_held_reservation(self, before: datetime) -> list[JobRow]: ...
     def session_mismatches(self, ended_before: datetime, alive_before: datetime) -> list[JobRow]:
-        """Jobs that ended before `ended_before` whose session has not, and paused jobs, last
-        alive before `alive_before`, whose session is not awaiting_input."""
+        """Jobs that ended in the MISMATCH_WINDOW before `ended_before` whose session has not,
+        and paused jobs, last alive before `alive_before`, whose session is not
+        awaiting_input."""
         ...
 
     def for_holds(self, reservation_ids: list[str], session_ids: list[str]) -> list[JobRow]:

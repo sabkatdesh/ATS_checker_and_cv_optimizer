@@ -32,3 +32,12 @@ create unique index if not exists jobs_one_generate_per_session
 -- The reaper finds paused jobs whose answer window has passed.
 create index if not exists jobs_awaiting_expiry_idx
   on public.jobs (expires_at) where status = 'awaiting_input';
+
+-- What the reaper scans every minute. Old progress events are pruned by age.
+create index if not exists job_events_created_idx on public.job_events (created_at);
+-- Ended jobs in a time window: unsettled holds, split sessions, old results, checkpoints.
+create index if not exists jobs_finished_idx
+  on public.jobs (finished_at) where finished_at is not null;
+-- Open holds are few among all reservations ever made.
+create index if not exists credit_reservations_held_idx
+  on public.credit_reservations (created_at) where status = 'held';
