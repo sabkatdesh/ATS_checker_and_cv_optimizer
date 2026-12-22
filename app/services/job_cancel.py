@@ -74,10 +74,7 @@ async def _signal_stop(c: Container, row: JobRow) -> None:
         await c.bus.set_cancel(row.id, queue.cancel_key_ttl_s)
     except Exception as exc:  # the DB flag is the truth: the watcher polls it too
         _log.warning("job.cancel_flag_failed", job_id=row.id, error_type=_name(exc))
-    try:
-        await emit(c, row.id, "cancelling", CancelData())
-    except Exception as exc:
-        _log.error("job.event_failed", job_id=row.id, type="cancelling", error_type=_name(exc))
+    # Before the event, which is for show: the grace counts from the click.
     try:
         await c.queue.enqueue(
             "enforce_cancel", row.id, enqueue_seq=row.enqueue_seq, defer_s=queue.cancel_grace_s
@@ -85,6 +82,10 @@ async def _signal_stop(c: Container, row: JobRow) -> None:
     except QueueUnavailable:
         # The reaper forces a cancelling job to cancelled after `cancelling_force_after_s`.
         _log.warning("job.enforce_cancel_enqueue_failed", job_id=row.id)
+    try:
+        await emit(c, row.id, "cancelling", CancelData())
+    except Exception as exc:
+        _log.error("job.event_failed", job_id=row.id, type="cancelling", error_type=_name(exc))
 
 
 async def enforce_cancel(c: Container, job_id: str) -> None:
