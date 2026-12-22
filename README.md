@@ -186,7 +186,18 @@ uv run uvicorn app.main:app --reload
 ```
 Backend runs on `http://localhost:8000`
 
-5. **Run Frontend (Terminal 2)**
+5. **Run the Worker (Terminal 2)**
+```bash
+uv run python -m app.workers.worker
+```
+The API only queues generations and CV imports; this process runs them, and it also times out and
+refunds stuck ones, so nothing moves without it.
+- Both processes need the same Redis 7, set as `REDIS__URL` (e.g. `redis://localhost:6379/0`).
+- The API accepts a start only if Redis answers; otherwise it returns 503 and holds no credits.
+- The worker opens no port. After a Redis outage it reconnects by itself.
+- In a deployment run both `Procfile` entries: `web` (listens on `$PORT`) and `worker`.
+
+6. **Run Frontend (Terminal 3)**
 ```bash
 streamlit run streamlit_app.py
 ```
@@ -291,6 +302,7 @@ Set in Railway dashboard:
 - SUPABASE_SERVICE_KEY
 - GROQ_API_KEY
 - SUPABASE_ANON_KEY
+- REDIS__URL (the same for the `web` and `worker` services)
 - API_URL (set to your Railway backend URL)
 
 ---
