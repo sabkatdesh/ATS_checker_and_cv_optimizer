@@ -9,6 +9,8 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
   fullyParallel: true,
+  // More browsers than this exhaust a small laptop and fail for no reason.
+  workers: 2,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: 'http://localhost:4180', channel, serviceWorkers: 'block', trace: 'retain-on-failure' },
