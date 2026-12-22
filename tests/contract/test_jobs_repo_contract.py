@@ -62,7 +62,7 @@ def _pg() -> Iterator[Harness]:
     from app.adapters.db.pool import make_pool
     from app.config.db_settings import DbSettings
 
-    pool = make_pool(DbSettings())
+    pool = make_pool(DbSettings(dsn=os.environ["DB__DSN"]))
     pool.open()
     jobs = PgJobsRepo(pool)
     sessions: list[str] = []
