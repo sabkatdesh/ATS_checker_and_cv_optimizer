@@ -12,6 +12,7 @@ from app.api.idempotency import run_idempotent_async
 from app.api.schemas.sessions import HITLReplyRequest, StartSessionRequest
 from app.container import Container
 from app.domain.common import uuid7
+from app.domain.credits.errors import InsufficientCredits
 from app.domain.cv.minimums import check_minimums
 from app.domain.cv.profile_to_cv import profile_to_universal_cv
 from app.domain.parsing.input_validator import validate_jd
@@ -72,9 +73,14 @@ async def _start_generation(
     c: Container, user_id: str, body: StartSessionRequest, idem_key: str
 ) -> tuple[int, dict[str, Any]]:
     credits = c.credits_service
-    with credit_problems(partial(credits.available, user_id)):
-        new = await asyncio.to_thread(_priced_session, c, user_id, body)
-        started = await start_generation(c, user_id, new, new.price_credits, idem_key)
+    available = 0
+    with credit_problems(lambda: available):
+        try:
+            new = await asyncio.to_thread(_priced_session, c, user_id, body)
+            started = await start_generation(c, user_id, new, new.price_credits, idem_key)
+        except InsufficientCredits:  # the 402 shows the balance: read it off the event loop
+            available = await asyncio.to_thread(credits.available, user_id)
+            raise
     return 202, {
         "thread_id": started.session_id,
         "job_id": started.job_id,
