@@ -90,6 +90,7 @@ def test_startup_builds_the_container_and_shutdown_closes_it():
     asyncio.run(mod.on_shutdown(ctx))
     assert c._closed is True  # noqa: SLF001
     assert ctx["gate"].draining is True
+    asyncio.run(mod.on_shutdown(ctx))  # a second call (see restart.run_worker) does nothing
 
 
 def test_startup_renders_through_a_pool_that_shutdown_closes():

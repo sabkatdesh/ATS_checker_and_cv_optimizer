@@ -6,7 +6,6 @@ _SPEC = {
     "job_timeout_s": 1200,
     "heartbeat_s": 15,
     "stale_after_s": 90,
-    "reaper_every_s": 60,
     "queued_reenqueue_after_s": 600,
     "queued_fail_after_s": 1200,
     "cancel_watch_s": 1.0,

@@ -9,6 +9,8 @@ would also not see the Redis URL from our settings.
 the RunGate that bounds the heavy runs; `on_shutdown` hands unfinished jobs over, then closes the
 render pool, the Redis clients and the DB pool.
 
+A Redis outage ends an Arq Worker; `main()` then starts a new one (app/workers/restart.py).
+
 Arq gets max_jobs + 1 slots: the gate keeps the extra one for the reaper and enforce_cancel.
 """
 
@@ -18,7 +20,7 @@ from typing import Any
 
 import structlog
 from arq import cron
-from arq.worker import func, run_worker
+from arq.worker import func
 
 from app.adapters.queue.arq_queue import DEFAULT_QUEUE_NAME, make_arq_redis
 from app.config.settings import AppSettings, ConfigError, load_settings
@@ -28,6 +30,7 @@ from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
 from app.rendering.process_pool import RenderPool
 from app.workers.reaper import reap
+from app.workers.restart import keep_running, run_worker
 from app.workers.run_gate import MAX_TRIES, RunGate
 from app.workers.shutdown import graceful_shutdown
 from app.workers.tasks.enforce_cancel import enforce_cancel
@@ -60,8 +63,9 @@ async def on_startup(ctx: dict[str, Any]) -> None:
 
 async def on_shutdown(ctx: dict[str, Any]) -> None:
     c: Container | None = ctx.get("c")
-    if c is None:
+    if c is None or ctx.get("shut_down"):  # nothing started, or Arq has called this already
         return
+    ctx["shut_down"] = True
     try:
         await graceful_shutdown(ctx, ctx["settings"].queue.shutdown_grace_s)
     finally:
@@ -103,7 +107,7 @@ def main() -> None:
     settings = load_settings()
     configure_logging(settings.obs)  # as the API does: redacted JSON, no exception text
     init_sentry(settings)
-    run_worker(worker_kwargs(settings))
+    keep_running(lambda: run_worker(worker_kwargs(settings)))
 
 
 if __name__ == "__main__":

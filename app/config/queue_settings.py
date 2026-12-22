@@ -14,7 +14,6 @@ class QueueSettings(BaseModel):
     job_timeout_s: int = 1200
     heartbeat_s: int = 15
     stale_after_s: int = 90
-    reaper_every_s: int = 60
     queued_reenqueue_after_s: int = 600
     queued_fail_after_s: int = 1200
     cancel_watch_s: float = 1.0
