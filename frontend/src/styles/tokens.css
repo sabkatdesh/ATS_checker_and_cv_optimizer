@@ -1,0 +1,56 @@
+/* One declaration per colour: light value, then dark value. */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#fff9ec, #1a0203);
+  --surface-1: light-dark(#ffffff, #250708);
+  --surface-2: light-dark(#fff3d2, #310b0c);
+  --surface-3: light-dark(#ffe9ae, #3d1011);
+  --text: light-dark(#2b0f16, #ffe4dc);
+  --text-muted: light-dark(#64434a, #dca89e);
+  --border: light-dark(#8a6a52, #b0746b);
+  --hairline: light-dark(#ecdfc4, #4a1c1d);
+  --accent: light-dark(#2b0f16, #ff6a5c);
+  --accent-contrast: light-dark(#ffffff, #1a0203);
+  --field: light-dark(#ffd05c, #34090a);
+  --on-field: light-dark(#2b0f16, #ffe4dc);
+  --sun: light-dark(#f0441c, #ff5a45);
+  --success: light-dark(#1c6235, #86d99f);
+  --warning: light-dark(#744800, #ffc266);
+  --danger: light-dark(#a5211a, #ff9a90);
+  --info: light-dark(#1d4b88, #a3c8ff);
+  --focus-ring: light-dark(#2b0f16, #ffb3a8);
+  --diff-add: light-dark(#dbf0dd, #12351d);
+  --diff-remove: light-dark(#fcdcd8, #53140f);
+  --highlight-ai: light-dark(#ffe08f, #4f3406);
+
+  --font-sans: 'Familjen Grotesk Variable', 'Anek Bangla Variable', system-ui, sans-serif;
+  --font-bn: 'Anek Bangla Variable', 'Familjen Grotesk Variable', system-ui, sans-serif;
+
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+
+  --z-nav: 40;
+  --z-sheet: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
