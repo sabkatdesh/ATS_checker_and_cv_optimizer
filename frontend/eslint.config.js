@@ -17,7 +17,7 @@ const STORAGE_OWNERS = [
 
 export default tseslint.config(
   // Legacy JavaScript is not linted; each file is linted once it is ported.
-  { ignores: ['dist', 'node_modules', 'src/**/*.{js,jsx}', 'tests/**', 'test-results', 'playwright-report'] },
+  { ignores: ['dist', 'node_modules', 'tests/**', 'test-results', 'playwright-report'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

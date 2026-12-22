@@ -10,7 +10,6 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:legacy": "node --test tests/*.test.js",
     "mock": "node src/mocks/http.ts"
   },
   "dependencies": {
@@ -18,17 +17,14 @@
     "@fontsource-variable/familjen-grotesk": "5.3.1",
     "@supabase/supabase-js": "2.120.0",
     "@tanstack/react-query": "5.108.7",
-    "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "i18next": "27.2.12",
     "lucide-react": "1.91.0",
-    "motion": "12.43.0",
     "radix-ui": "1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3",
     "react-router": "8.5.4",
-    "sonner": "2.0.8",
     "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   },
