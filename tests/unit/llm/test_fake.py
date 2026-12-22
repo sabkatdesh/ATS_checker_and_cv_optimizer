@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field
 from app.adapters.llm._breaker import BreakerRegistry
 from app.adapters.llm._pricing import ModelPrice, PriceTable
 from app.adapters.llm._retry import RetryPolicy
-from app.adapters.llm.fake import Fail, Hang, Reply, build_fake_provider
+from app.adapters.llm.fake import Fail, Hang, Reply, _CallInfo, _current, build_fake_provider
+from app.adapters.llm.registry import DEFAULT_FACTORIES
+from app.config.settings import AppSettings
 from app.domain.match.schemas import Eligibility
 from app.ports.llm import CallMeta, CancelToken, LLMRequest, Message, Route, Usage
 from app.ports.llm_errors import LLMBadRequest, LLMThrottled
@@ -142,3 +144,27 @@ def test_default_instance_names_schema_when_constraints_block_it():
 def test_constrained_schema_without_script_surfaces_named_error_through_provider():
     with pytest.raises(LLMBadRequest, match="Constrained"):
         _run(_provider(), _req("unknown.key", Constrained))
+
+
+def test_latency_is_set_per_call_from_the_environment(monkeypatch):
+    """LLM__FAKE_LATENCY_S slows a real worker process: "*" for every call, or one by its key."""
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr("app.adapters.llm.fake.asyncio.sleep", sleep)
+    monkeypatch.setenv("LLM__FAKE_LATENCY_S", '{"*": 0.5, "rewrite": 20}')
+    settings = AppSettings(_env_file=None, env="test")
+    transport = DEFAULT_FACTORIES["fake"](settings)
+    for key in ("eligibility", "rewrite"):
+        token = _current.set(_CallInfo(key, None))
+        try:
+            asyncio.run(transport.send(None, CancelToken()))  # type: ignore[arg-type]
+        finally:
+            _current.reset(token)
+    assert waited == [0.5, 20]
+
+
+def test_no_latency_by_default():
+    assert AppSettings(_env_file=None, env="test").llm.fake_latency_s == {}

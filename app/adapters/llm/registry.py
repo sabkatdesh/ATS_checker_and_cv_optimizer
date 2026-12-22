@@ -18,10 +18,10 @@ from app.ports.llm_errors import LLMBadRequest
 TransportFactory = Callable[[AppSettings], Transport]
 
 
-def _fake(_settings: AppSettings) -> Transport:
+def _fake(settings: AppSettings) -> Transport:
     from app.adapters.llm.fake import FakeTransport
 
-    return FakeTransport()
+    return FakeTransport(latency_s=settings.llm.fake_latency_s)
 
 
 def _bedrock(settings: AppSettings) -> Transport:

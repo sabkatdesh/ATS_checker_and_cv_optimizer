@@ -9,6 +9,7 @@ import asyncio
 import contextvars
 import re
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -107,13 +108,13 @@ class FakeTransport:
         script: dict[str, list[FakeOutcome]] | None = None,
         *,
         defaults_dir: Path | None = DEFAULT_DIR,
-        latency_s: float = 0.0,
+        latency_s: Mapping[str, float] | None = None,
     ) -> None:
         self._script: dict[str, list[FakeOutcome]] = defaultdict(list)
         for key, outcomes in (script or {}).items():
             self._script[key] = list(outcomes)
         self._defaults_dir = defaults_dir
-        self._latency_s = latency_s
+        self._latency_s = dict(latency_s or {})  # by prompt id; "*" is every other call
         self.sent: list[WireRequest] = []
 
     def push(self, key: str, *outcomes: FakeOutcome) -> None:
@@ -125,8 +126,9 @@ class FakeTransport:
             raise RuntimeError("FakeTransport must be used through FakeProvider")
         self.sent.append(wire)
         key = info.key
-        if self._latency_s > 0:
-            await asyncio.sleep(self._latency_s)
+        latency = self._latency_s.get(key, self._latency_s.get("*", 0.0))
+        if latency > 0:
+            await asyncio.sleep(latency)
         queue = self._script.get(key)
         if queue:
             outcome = queue.pop(0)
