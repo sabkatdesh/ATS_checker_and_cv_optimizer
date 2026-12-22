@@ -158,6 +158,18 @@ def report(args: argparse.Namespace, db: LiveDb, users: list[LiveUser]) -> int:
     return 0 if fast and not broken and len(ended) == args.jobs else 1
 
 
+def load_env() -> bool:
+    """The live suite's variables from .env, where not already set. False when it is not enabled."""
+    if os.environ.get("M6_LIVE") != "1" or not os.environ.get("M4_PROJECT_REF"):
+        print("needs M6_LIVE=1 and M4_PROJECT_REF (the dev project)", file=sys.stderr)
+        return False
+    values = dotenv_values(ROOT / ".env")
+    for name in FROM_ENV_FILE:
+        if not os.environ.get(name) and values.get(name):
+            os.environ[name] = str(values[name])
+    return True
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--jobs", type=int, default=50)
@@ -167,13 +179,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--parallel", type=int, default=3, help="start requests at once")
     parser.add_argument("--timeout", type=float, default=2400, help="seconds for all to end")
     args = parser.parse_args(argv)
-    if os.environ.get("M6_LIVE") != "1" or not os.environ.get("M4_PROJECT_REF"):
-        print("needs M6_LIVE=1 and M4_PROJECT_REF (the dev project)", file=sys.stderr)
+    if not load_env():
         return 2
-    values = dotenv_values(ROOT / ".env")
-    for name in FROM_ENV_FILE:
-        if not os.environ.get(name) and values.get(name):
-            os.environ[name] = str(values[name])
     logging.getLogger("httpx").setLevel(logging.WARNING)  # its lines would carry signed URLs
     return smoke(args)
 
