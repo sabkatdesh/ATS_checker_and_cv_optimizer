@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { motion } from 'motion/react'
 import { Coins, Layers, Download, AlertCircle, CheckCircle, Loader2, HelpCircle, Mail, Sparkles } from 'lucide-react'
 import { api } from '../api.js'
 import { createActiveRunStore, isRunGone, jobIdFrom, pollOutcome, stoppedNotice } from '../lib/activeRun.js'

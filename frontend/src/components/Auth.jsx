@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase, authCallbackUrl } from '../config.js'
-import { motion } from 'framer-motion'
+import { motion } from 'motion/react'
 import { Zap, Mail, Lock, Loader2 } from 'lucide-react'
 import CheckEmailPanel from './CheckEmailPanel.jsx'
 import CaptchaBox from './CaptchaBox.jsx'

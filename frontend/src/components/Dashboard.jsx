@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../config.js'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { Sparkles, User, Clock, FileText, CreditCard, LogOut, Zap } from 'lucide-react'
 import HomeTab from './HomeTab.jsx'
 import ProfileTab from './ProfileTab.jsx'
