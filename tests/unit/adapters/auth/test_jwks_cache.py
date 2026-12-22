@@ -104,7 +104,35 @@ def test_concurrent_callers_do_not_queue_behind_slow_fetch(keys, clock):
     t.join(2)
 
 
-def test_cold_concurrent_caller_fails_fast_during_fetch(keys, clock):
+def test_cold_concurrent_callers_wait_for_the_first_fetch(keys, clock):
+    """Right after a start the first requests come together: only one of them fetches."""
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+    calls: list[str] = []
+
+    def fetch(url):
+        calls.append(url)
+        started.set()
+        release.wait(5)
+        return {"keys": [keys.jwk("k1")]}
+
+    cache = make(clock, fetch)
+    got: list = []
+    threads = [
+        threading.Thread(target=lambda: got.append(cache.key_for("k1")), daemon=True)
+        for _ in range(8)
+    ]
+    for t in threads:
+        t.start()
+    assert started.wait(2)
+    release.set()
+    for t in threads:
+        t.join(4)
+    assert len(got) == 8 and len(calls) == 1
+
+
+def test_cold_concurrent_caller_gives_up_on_a_hanging_fetch(keys, clock):
     import threading
 
     started, release = threading.Event(), threading.Event()
@@ -114,7 +142,7 @@ def test_cold_concurrent_caller_fails_fast_during_fetch(keys, clock):
         release.wait(5)
         return {"keys": [keys.jwk("k1")]}
 
-    cache = make(clock, fetch)
+    cache = JwksCache("https://x/jwks", 600, fetch, clock, cold_wait_s=0.05)
     t = threading.Thread(target=lambda: cache.key_for("k1"))
     t.start()
     assert started.wait(2)

@@ -11,7 +11,10 @@ _INVALID = "Invalid token"
 
 
 class JwksCache:
-    """Holds the provider's public keys; refetches on TTL expiry or one unknown kid at a time."""
+    """Holds the provider's public keys; refetches on TTL expiry or one unknown kid at a time.
+
+    With keys cached nobody waits for a refetch. Without any (just started), callers wait up to
+    `cold_wait_s` for the fetch in flight; then, or at once when it failed, AuthUnavailable."""
 
     def __init__(
         self,
@@ -20,17 +23,20 @@ class JwksCache:
         fetch: Callable[[str], dict[str, Any]],
         clock: Callable[[], float],
         min_refetch_s: float = 30,
+        cold_wait_s: float = 3,
     ) -> None:
         self._url = url
         self._ttl_s = ttl_s
         self._fetch = fetch
         self._clock = clock
         self._min_refetch_s = min_refetch_s
+        self._cold_wait_s = cold_wait_s
         self._keys: dict[str, jwt.PyJWK] = {}
         self._fetched_at: float | None = None
         self._last_attempt: float | None = None
         self._in_flight = False
         self._lock = threading.Lock()
+        self._idle = threading.Condition(self._lock)  # notified when a fetch has ended
 
     def key_for(self, kid: str) -> jwt.PyJWK:
         with self._lock:
@@ -47,7 +53,9 @@ class JwksCache:
                 self._in_flight = True
                 self._last_attempt = now
             elif cold:
-                raise AuthUnavailable(_NO_KEYS)
+                self._idle.wait_for(lambda: not self._in_flight, timeout=self._cold_wait_s)
+                if not self._keys:
+                    raise AuthUnavailable(_NO_KEYS)
         if may_fetch:
             self._refresh(now)
         with self._lock:
@@ -71,6 +79,7 @@ class JwksCache:
                     self._keys = keys
                     self._fetched_at = now
                 cold = not self._keys
+                self._idle.notify_all()
         if cold:
             raise AuthUnavailable(_NO_KEYS) from None
         # otherwise keep serving the stale keys until the next allowed attempt
