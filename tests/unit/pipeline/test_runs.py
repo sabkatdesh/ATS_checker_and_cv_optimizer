@@ -2,6 +2,7 @@ import threading
 
 from app.pipeline.hooks import NoopHooks
 from app.pipeline.runs import RunRegistry
+from app.ports.llm import CancelToken
 
 
 class _Hooks(NoopHooks):
@@ -36,10 +37,22 @@ def test_get_absent_returns_a_default_context_with_noop_hooks():
 
 def test_close_forgets_the_run():
     runs = RunRegistry()
-    runs.open("s1")
-    runs.close("s1")
+    ctx = runs.open("s1")
+    runs.close(ctx)
     assert runs.cancel("s1") is False
-    runs.close("s1")  # closing twice is harmless
+    runs.close(ctx)  # closing twice is harmless
+
+
+def test_a_replaced_run_closes_only_its_own_context():
+    """The reaper's second run of a session can be on the same worker as the first."""
+    runs, hooks, token = RunRegistry(), _Hooks(), CancelToken()
+    old = runs.open("s1")
+    new = runs.open("s1", hooks, token)
+    runs.close(old)
+    assert runs.get("s1") is new and runs.get("s1").hooks is hooks
+    assert runs.cancel("s1") is True and token.is_cancelled
+    runs.close(new)
+    assert runs.cancel("s1") is False
 
 
 def test_open_reuses_a_context_cancelled_while_paused():
@@ -57,10 +70,10 @@ def test_thread_safety_smoke():
         try:
             for j in range(200):
                 sid = f"s{i}-{j}"
-                runs.open(sid)
+                ctx = runs.open(sid)
                 assert runs.cancel(sid) is True
                 assert runs.get(sid).cancel.is_cancelled
-                runs.close(sid)
+                runs.close(ctx)
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 

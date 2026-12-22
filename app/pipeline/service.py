@@ -73,7 +73,7 @@ class PipelineService:
         cancel: CancelToken | None = None,
     ) -> JsonDict:
         """Run the graph on the current loop; the saver's connection lives and dies with it."""
-        self._runs.open(thread_id, hooks, cancel)
+        ctx = self._runs.open(thread_id, hooks, cancel)
         try:
             async with self._checkpoints.open_async() as saver:
                 graph = self._builder.compile(checkpointer=saver)
@@ -86,7 +86,7 @@ class PipelineService:
             self._cancelled[thread_id] = cancelled.stage
             raise
         finally:
-            self._runs.close(thread_id)
+            self._runs.close(ctx)
         self._failures.pop(thread_id, None)
         self._cancelled.pop(thread_id, None)
         return dict(snapshot.values)

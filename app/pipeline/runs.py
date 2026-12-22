@@ -42,6 +42,9 @@ class RunRegistry:
         ctx.cancel.cancel()
         return True
 
-    def close(self, session_id: str) -> None:
+    def close(self, ctx: RunContext) -> None:
+        """Forget `ctx`. A run replaced by a later one of the same session (both on this worker)
+        leaves the later one's context, with its hooks and cancel token, in place."""
         with self._lock:
-            self._runs.pop(session_id, None)
+            if self._runs.get(ctx.session_id) is ctx:
+                del self._runs[ctx.session_id]
