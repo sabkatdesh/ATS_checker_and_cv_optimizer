@@ -34,7 +34,10 @@ export function AppShell() {
   const primary = items.filter((i) => i.slot === 'primary');
   const rest = items.filter((i) => i.slot === 'more');
 
-  useEffect(() => window.scrollTo?.(0, 0), [pathname]);
+  useEffect(() => {
+    // Braces matter: newer browsers return a promise here, which React would call as a clean-up.
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">

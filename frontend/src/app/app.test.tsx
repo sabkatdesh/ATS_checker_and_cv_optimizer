@@ -167,3 +167,13 @@ it('announces that the connection is gone and that it is back', async () => {
   act(() => void window.dispatchEvent(new Event('online')));
   expect(screen.queryByText(/You are offline/)).not.toBeInTheDocument();
 });
+
+it('survives a browser whose scrollTo returns a promise', async () => {
+  const spy = vi.spyOn(window, 'scrollTo').mockImplementation((() => Promise.resolve()) as never);
+  const t = await renderApp('/', { as: 'happy' });
+  await screen.findByRole('navigation', { name: 'Main' });
+  await act(() => t.router.navigate('/history'));
+  expect(await screen.findByRole('heading', { level: 1, name: 'History' })).toBeInTheDocument();
+  expect(screen.queryByText('This screen stopped working')).not.toBeInTheDocument();
+  spy.mockRestore();
+});
