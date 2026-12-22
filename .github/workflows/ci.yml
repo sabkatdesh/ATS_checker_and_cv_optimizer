@@ -38,3 +38,51 @@ jobs:
       - run: sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
       - run: uv sync --locked
       - run: uv run pytest -q
+
+  # Frontend checks use made-up public values only; no job here holds a secret.
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/check-bundle.mjs
+
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_API_URL: /api
+      VITE_SUPABASE_URL: http://localhost:4190
+      VITE_SUPABASE_ANON_KEY: public-anon-key
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - run: npx -y @lhci/cli@0.15.1 autorun
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: frontend-reports
+          path: |
+            frontend/playwright-report
+            frontend/.lighthouseci/reports
+          retention-days: 7
