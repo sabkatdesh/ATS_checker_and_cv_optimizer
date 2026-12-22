@@ -284,20 +284,3 @@ def test_a_cancelled_resume_drops_the_answers():
     backend.jobs.rows[job.id] = replace(job, input={"reply": "secret answers"})
     assert _cancel(c, job.id).status == "cancelled"
     assert backend.jobs.rows[job.id].input is None
-
-
-def test_the_hard_stop_is_queued_before_the_event_is_stored():
-    """Its grace counts from the click, and a slow or lost event write must not hold it up."""
-    backend, c = new_world()
-    job = claim(backend, c, start_job(c))
-    seen: list[list[str]] = []
-    real = backend.queue.enqueue
-
-    async def spy(task, job_id, *, enqueue_seq, defer_s=0):
-        seen.append([e.type for e in events(backend, job)])
-        return await real(task, job_id, enqueue_seq=enqueue_seq, defer_s=defer_s)
-
-    backend.queue.enqueue = spy  # type: ignore[method-assign]
-    assert _cancel(c, job.id).accepted
-    assert seen == [[]]
-    assert [e.type for e in events(backend, job)] == ["cancelling"]

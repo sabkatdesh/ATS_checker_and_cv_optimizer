@@ -7,7 +7,9 @@ import pytest
 
 from app.adapters.clock import SystemClock
 from app.pipeline.runner import JobRunner
+from app.services.job_cancel import request_cancel
 from tests.fakes.fake_auth import USER_A
+from tests.integration.jobs.cancel_world import claim, new_world, start_job
 from tests.integration.jobs.runner_world import PRICE, draft, events, script, start, world
 from tests.pipeline.scripted_gateway import Hang
 
@@ -146,3 +148,20 @@ def test_resume_without_a_checkpoint_fails_and_refunds():
     assert (row.status, row.error_code) == ("failed", "CHECKPOINT_LOST")
     assert backend.credits.balance(USER_A) == (100, 0)
     assert [e.type for e in events(backend, job)] == ["error"]  # no analysis ran
+
+
+def test_the_hard_stop_is_queued_before_the_event_is_stored():
+    """Its grace counts from the click, and a slow or lost event write must not hold it up."""
+    backend, c = new_world()
+    job = claim(backend, c, start_job(c))
+    seen: list[list[str]] = []
+    real = backend.queue.enqueue
+
+    async def spy(task, job_id, *, enqueue_seq, defer_s=0):
+        seen.append([e.type for e in events(backend, job)])
+        return await real(task, job_id, enqueue_seq=enqueue_seq, defer_s=defer_s)
+
+    backend.queue.enqueue = spy  # type: ignore[method-assign]
+    assert asyncio.run(request_cancel(c, USER_A, job.id)).accepted
+    assert seen == [[]]
+    assert [e.type for e in events(backend, job)] == ["cancelling"]
