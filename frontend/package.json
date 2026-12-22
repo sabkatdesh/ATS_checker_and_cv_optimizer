@@ -16,7 +16,6 @@
   "dependencies": {
     "@fontsource-variable/anek-bangla": "5.3.1",
     "@fontsource-variable/familjen-grotesk": "5.3.1",
-    "@hookform/resolvers": "5.9.2",
     "@supabase/supabase-js": "2.120.0",
     "@tanstack/react-query": "5.108.7",
     "class-variance-authority": "0.7.1",
@@ -27,7 +26,6 @@
     "radix-ui": "1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "7.93.0",
     "react-i18next": "18.0.3",
     "react-router": "8.5.4",
     "sonner": "2.0.8",

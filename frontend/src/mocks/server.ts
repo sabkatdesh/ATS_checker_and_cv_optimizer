@@ -79,7 +79,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       return json(200, authSession(body.email));
     }
     if (path === '/token') {
-      const email = atob(String(body.refresh_token).split('.')[1] ?? '');
+      const email: string = unb64(String(body.refresh_token).split('.')[1] ?? '');
       return json(200, authSession(email));
     }
     if (path === '/signup') return json(200, { ...authSession(body.email).user, email_confirmed_at: null });

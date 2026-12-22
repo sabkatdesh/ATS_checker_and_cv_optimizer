@@ -1,0 +1,22 @@
+{
+  "title": "Profile",
+  "save": "Save profile",
+  "saved": "Profile saved",
+  "add": "Add",
+  "remove": "Remove",
+  "bangla": "Write my CVs in Bangla",
+  "domains": { "general": "General", "tech": "Technology", "medical": "Medical / Healthcare", "education": "Education / Academic", "trades": "Trades / Technical", "finance": "Finance / Accounting", "legal": "Legal", "creative": "Creative / Design" },
+  "skills": { "title": "Skills", "hint": "Separate with commas", "hard_skills": "Professional skills", "tools": "Tools", "frameworks": "Frameworks", "cloud_platforms": "Cloud platforms", "soft_skills": "People skills" },
+  "sections": { "experience": "Experience", "education": "Education", "certifications": "Certifications", "projects": "Projects", "licenses": "Licences and registrations", "clinical_practice": "Clinical practice", "trade_qualifications": "Trade qualifications", "publications": "Publications", "awards": "Awards" },
+  "missing": { "experience": "Job title and company are needed, or this entry is left out of your CV.", "education": "Degree and institution are needed, or this entry is left out of your CV.", "certifications": "A name is needed, or this entry is left out of your CV.", "projects": "A title is needed, or this entry is left out of your CV.", "licenses": "A name is needed, or this entry is left out of your CV.", "clinical_practice": "The ward or setting is needed, or this entry is left out of your CV.", "trade_qualifications": "The qualification is needed, or this entry is left out of your CV.", "publications": "A title is needed, or this entry is left out of your CV.", "awards": "A title is needed, or this entry is left out of your CV." },
+  "fields": {
+    "full_name": "Full name", "email": "Email", "phone": "Phone", "location": "Location", "linkedin": "LinkedIn", "github": "GitHub", "portfolio": "Portfolio", "summary": "Summary", "domain": "Field of work",
+    "job_title": "Job title", "company": "Company", "start_date": "Start", "end_date": "End", "responsibilities": "Responsibilities (one per line)", "achievements": "Achievements (one per line)",
+    "degree": "Degree", "field_of_study": "Field of study", "institution": "Institution", "graduation_year": "Graduation year",
+    "name": "Name", "issuer": "Issued by", "year": "Year", "title": "Title", "description": "Description", "technologies": "Technologies",
+    "issuing_body": "Issuing body", "license_number": "Licence number", "valid_until": "Valid until",
+    "setting": "Ward or setting", "role": "Role", "qualification": "Qualification", "certifying_body": "Certifying body", "authors": "Authors", "journal_or_venue": "Journal or venue"
+  },
+  "import": { "open": "Import a CV", "title": "Import a CV", "lead": "Paste your CV text. Nothing is saved until you press Save profile.", "label": "CV text", "read": "Read my CV", "short": "Paste at least 100 characters." },
+  "leave": { "title": "Leave without saving?", "body": "Your changes to the profile will be lost.", "stay": "Keep editing", "go": "Leave" }
+}

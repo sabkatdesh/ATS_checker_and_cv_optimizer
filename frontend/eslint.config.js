@@ -11,6 +11,7 @@ const STORAGE_OWNERS = [
   'src/features/generate/templatePreference.ts',
   'public/theme-init.js',
   '**/*.test.{ts,tsx}',
+  'src/test/**',
   'e2e/**',
 ];
 
@@ -45,5 +46,6 @@ export default tseslint.config(
       'no-restricted-globals': ['error', { name: 'localStorage', message: 'Use the owning storage module.' }],
     },
   },
+  { files: ['**/*.tsx'], rules: { 'jsx-a11y/label-has-associated-control': ['error', { depth: 3 }] } },
   { files: ['scripts/**'], rules: { 'no-console': 'off' } },
 );

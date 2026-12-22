@@ -79,3 +79,13 @@ it('signs out a user whose session the API rejects', async () => {
   await expect(t.api.getBalance()).rejects.toMatchObject({ kind: 'auth' });
   expect(t.onAuthLost).toHaveBeenCalled();
 });
+
+it('keeps the same person after a token refresh', async () => {
+  const server = createMockServer({ stepMs: 1 });
+  const token = async (grant: string, body: unknown) =>
+    (await server.handle(new Request(`http://supabase.test/auth/v1/token?grant_type=${grant}`, { method: 'POST', body: JSON.stringify(body) }))).json();
+  const first = await token('password', { email: 'happy@example.test', password: 'x' });
+  const next = await token('refresh_token', { refresh_token: first.refresh_token });
+  expect(next.user.id).toBe(first.user.id);
+  server.close();
+});

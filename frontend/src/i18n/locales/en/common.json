@@ -1,0 +1,18 @@
+{
+  "name": "CV Optimizer",
+  "retry": "Try again",
+  "close": "Close",
+  "cancel": "Cancel",
+  "save": "Save",
+  "continue": "Continue",
+  "loading": "Loading",
+  "offline": "You are offline. Changes and new CVs need a connection.",
+  "skip": "Skip to content",
+  "update": { "text": "A new version is ready.", "action": "Update" },
+  "nav": { "main": "Main", "home": "Home", "new": "New CV", "history": "History", "profile": "Profile", "more": "More", "credits": "Credits", "letters": "Cover letters", "settings": "Settings", "jobs": "Jobs" },
+  "badge": { "label": "{{count}} credits", "unknown": "Balance unavailable" },
+  "notFound": { "title": "Page not found", "body": "There is nothing at this address.", "home": "Go home" },
+  "crash": { "title": "This screen stopped working", "body": "Reload the page to carry on. Your saved work is safe.", "reload": "Reload" },
+  "comingSoon": "Coming soon",
+  "bonusPending": "Your welcome credits are waiting for a check."
+}

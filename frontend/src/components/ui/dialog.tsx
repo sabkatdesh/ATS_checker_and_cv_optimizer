@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Dialog as Radix } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { cn } from '../cn';
 
 interface Props {
@@ -18,11 +18,18 @@ interface Props {
 
 export function Dialog({ open, onOpenChange, title, description, closeLabel, sheet, blocking, children }: Props) {
   const stop = (event: Event) => blocking && event.preventDefault();
+  // Opened without a Radix trigger, so the control that had focus is remembered here.
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       <Radix.Portal>
         <Radix.Overlay className={cn('fixed inset-0 z-[var(--z-sheet)]', blocking ? 'bg-bg' : 'bg-scrim')} />
         <Radix.Content
+          onOpenAutoFocus={() => (opener.current = document.activeElement as HTMLElement | null)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current?.focus();
+          }}
           onEscapeKeyDown={stop}
           onPointerDownOutside={stop}
           onInteractOutside={stop}

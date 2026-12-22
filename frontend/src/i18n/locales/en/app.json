@@ -1,0 +1,41 @@
+{
+  "landing": {
+    "title": "Watch your CV find the right words",
+    "lead": "Give it a job. It rewrites your real experience for that job, one line at a time.",
+    "create": "Create your free account",
+    "signIn": "Sign in",
+    "how": "How it works",
+    "step1": "Save your experience once, or paste your old CV.",
+    "step2": "Paste the job post you want.",
+    "step3": "Get a CV written for that job, and check every change.",
+    "example": "Example",
+    "before": "Responsible for handling customers",
+    "after": "Managed a portfolio of SME and retail accounts",
+    "exampleNote": "Only what you told us. Nothing is made up.",
+    "creditsTitle": "Start with 100 free credits",
+    "creditsBody": "You get them after confirming your email. A CV costs 8 to 12 credits. English and Bangla content both work.",
+    "close": "Your next application, written for that job"
+  },
+  "home": {
+    "title": "Home",
+    "start": "New CV",
+    "running": "A CV is being made",
+    "waiting": "A CV is waiting for your answer",
+    "open": "Open it",
+    "recent": "Recent CVs",
+    "all": "See all",
+    "empty": "No CVs yet. Paste a job post to make the first one."
+  },
+  "credits": {
+    "title": "Credits",
+    "available": "Available",
+    "held": "{{count}} held for CVs in progress",
+    "buy": "Buy credits",
+    "buyBody": "Paying for more credits is not available yet.",
+    "history": "Activity",
+    "empty": "No activity yet.",
+    "more": "Show more"
+  },
+  "settings": { "title": "Settings", "theme": "Theme", "system": "Match my phone", "light": "Light", "dark": "Dark", "account": "Account", "password": "Change password", "signOut": "Sign out" },
+  "jobs": { "title": "Jobs", "body": "Job search is being built." }
+}
