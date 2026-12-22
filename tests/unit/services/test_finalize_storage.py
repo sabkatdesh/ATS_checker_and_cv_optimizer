@@ -5,10 +5,11 @@ from fastapi.testclient import TestClient
 from app.config.settings import AppSettings
 from app.container import Container
 from app.main import create_app
-from app.services.finalize import finalize_session
+from app.services.finalize import prepare_finish
 from tests.fakes.backend import FakeBackend, backend_with_session
 from tests.fakes.fake_auth import TOKEN_A, USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.job_worker import run_generation
 
 TID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a05"
 CV_PATH = f"{USER_A}/{TID}/cv.pdf"
@@ -20,6 +21,7 @@ def _container(backend: FakeBackend | None = None) -> tuple[Container, FakeBacke
     c = Container(
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
+        pipeline=backend.pipeline,
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
@@ -36,6 +38,12 @@ def _result(**extra):
     }
 
 
+def _finish(c: Container, backend: FakeBackend, sid: str, result: dict, user: str = USER_A) -> None:
+    """A run that ends with `result`, through the worker."""
+    backend.pipeline.result = result
+    run_generation(c, user, sid, profile={})
+
+
 def _with_renders(backend: FakeBackend, cv: str | None = None, cl: str | None = None) -> None:
     if cv:
         rid = backend.renders.add(USER_A, TID, pdf_path=cv, content_hash="cv", template_id="c")
@@ -46,7 +54,7 @@ def _with_renders(backend: FakeBackend, cv: str | None = None, cl: str | None = 
 
 def test_finalize_stores_path_not_public_url():
     c, backend = _container()
-    finalize_session(c, TID, _result(cover_letter={"body": "x"}), USER_A, {})
+    _finish(c, backend, TID, _result(cover_letter={"body": "x"}))
     row = c.sessions.get(USER_A, TID)
     assert row is not None
     assert (row.pdf_path, row.cover_letter_pdf_path) == (CV_PATH, CL_PATH)
@@ -58,7 +66,7 @@ def test_finalize_stores_path_not_public_url():
 def test_finalize_upload_failure_fails_the_session():
     c, backend = _container()
     backend.storage.fail_put = True
-    finalize_session(c, TID, _result(), USER_A, {})
+    _finish(c, backend, TID, _result())
     row = c.sessions.get(USER_A, TID)
     assert row is not None and row.status == "failed"
     assert row.current_render_id is None and row.pdf_path is None
@@ -67,7 +75,9 @@ def test_finalize_upload_failure_fails_the_session():
 
 def test_finalize_writes_only_the_callers_row():
     c, backend = _container()
-    finalize_session(c, TID, _result(), "user-b", {})
+    assert prepare_finish(c, TID, _result(), "user-b", {}) is None
+    assert backend.storage.objects == {} and backend.renders.rows == {}
+    _finish(c, backend, TID, _result(), user="user-b")
     assert backend.sessions.raw(TID)["status"] == "running"
 
 
@@ -131,7 +141,7 @@ def test_identical_pdfs_in_two_sessions_get_their_own_renders():
     c, backend = _container()
     _new_session(backend, USER_A, TID2)
     for sid in (TID, TID2):  # the fake renderers return identical bytes every time
-        finalize_session(c, sid, _result(cover_letter={"body": "x"}), USER_A, {})
+        _finish(c, backend, sid, _result(cover_letter={"body": "x"}))
     assert len(backend.renders.rows) == 4
     assert len({r["content_hash"] for r in backend.renders.rows.values()}) == 4
     for sid in (TID, TID2):
@@ -145,8 +155,8 @@ def test_identical_pdfs_in_two_sessions_get_their_own_renders():
 def test_identical_pdfs_across_users_do_not_conflict_or_link():
     c, backend = _container()
     _new_session(backend, "user-b", TID2)
-    finalize_session(c, TID, _result(), USER_A, {})
-    finalize_session(c, TID2, _result(), "user-b", {})
+    _finish(c, backend, TID, _result())
+    _finish(c, backend, TID2, _result(), user="user-b")
     a, b = c.sessions.get(USER_A, TID), c.sessions.get("user-b", TID2)
     assert a is not None and b is not None
     assert a.pdf_path == f"{USER_A}/{TID}/cv.pdf"

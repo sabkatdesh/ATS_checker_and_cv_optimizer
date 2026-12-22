@@ -39,10 +39,6 @@ class PipelineRunner(Protocol):
 
     def cancel(self, thread_id: str) -> bool: ...
 
-    def cancel_live(self, thread_id: str) -> bool:
-        """Cancel a run open in this process; False when there is none."""
-        ...
-
     # Async entry points: the worker runs the graph on its own loop (never via run_sync).
     async def arun(
         self,

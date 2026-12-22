@@ -1,5 +1,6 @@
 """The claim verifier and the one revise through the real graph on a scripted gateway."""
 
+import asyncio
 from pathlib import Path
 
 from app.config.settings import AppSettings
@@ -12,11 +13,14 @@ from app.pipeline.checkpointer import MemoryCheckpointerFactory
 from app.pipeline.graph import build_state_graph
 from app.pipeline.service import PipelineService
 from app.pipeline.state import RunOptions
+from app.ports.jobs import JobRow
 from app.ports.llm_errors import LLMOutputInvalid
-from app.services.finalize import finalize_session
+from app.services.finalize import prepare_finish
+from app.services.job_finish import finish_succeeded
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.job_worker import seed_job
 from tests.pipeline.helpers import (
     deps_for,
     persona_answers,
@@ -96,17 +100,18 @@ def test_fail_revise_pass():
     assert "<flagged_claims>" in flagged and "MBA" in flagged
 
 
-def _pdf_container(svc: PipelineService) -> Container:
+def _pdf_container(svc: PipelineService) -> tuple[Container, JobRow]:
     FakePdfRenderer.calls.clear()
     FakePdfRenderer.raise_on_render = None
     backend = backend_with_session(USER_A, T1)
-    return Container(
+    c = Container(
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=svc,
         pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
+    return c, seed_job(backend, USER_A, T1, "running")
 
 
 def test_fail_twice_warns_and_keeps_claims():
@@ -121,8 +126,10 @@ def test_fail_twice_warns_and_keeps_claims():
     summary = svc.summary(T1)
     assert summary is not None and summary.trust_report == report
 
-    container = _pdf_container(svc)
-    finalize_session(container, T1, final, USER_A)
+    container, job = _pdf_container(svc)
+    finish = prepare_finish(container, T1, final, USER_A)
+    assert finish is not None and finish.status == "succeeded"
+    assert asyncio.run(finish_succeeded(container, job, finish)) is True
     assert legacy_status_of(container.sessions, USER_A, T1) == "complete"
     row = container.sessions.get(USER_A, T1)
     assert row is not None and row.pdf_path == f"{USER_A}/{T1}/cv.pdf"

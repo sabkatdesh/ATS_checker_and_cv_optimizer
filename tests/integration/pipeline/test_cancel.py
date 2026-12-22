@@ -144,32 +144,6 @@ def test_cancel_between_nodes(index: int, a: str, b: str):
     assert summary is not None and summary.cancelled_stage == NODE_STAGES[a][0]
 
 
-def test_cancel_live_reaches_an_open_run_only():
-    gw, svc = _service(_script())
-    _start(svc)
-    assert svc.cancel_live(TID) is False  # paused: its checkpoint is not a live run
-    assert svc.get_state(TID)["next"] == ["await_answers"]
-    svc.resume(TID, "answers")  # nothing was marked
-
-    live: list[bool] = []
-
-    class Stop(Recorder):
-        async def before_node(self, event):  # type: ignore[no-untyped-def]
-            if not live:
-                live.append(self.svc.cancel_live(TID))
-
-    gw, svc = _service(_script())
-    with pytest.raises(PipelineCancelled):
-        svc.run(
-            job_description="jd",
-            profile=persona_profile(),
-            thread_id=TID,
-            options=RunOptions(cover_letter=False),
-            hooks=Stop(svc, gw),
-        )
-    assert live == [True]
-
-
 def test_cancel_while_paused_blocks_resume():
     gw, svc = _service(_script())
     _start(svc)

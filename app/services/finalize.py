@@ -11,8 +11,6 @@ from app.pipeline.summary import ats_score_of
 from app.ports.blob_storage import RENDERS_BUCKET, render_path
 from app.ports.pipeline import JsonDict
 from app.ports.repositories import COVER_LETTER_RENDER
-from app.services.settlement import settle_session
-from app.services.terminal import finish_session
 
 logger = logging.getLogger(__name__)
 PDF = "application/pdf"
@@ -42,48 +40,6 @@ class SessionFinish:
     cover_letter_undelivered: bool = False
 
 
-def finalize_session(
-    c: Container,
-    thread_id: str,
-    result: JsonDict,
-    user_id: str,
-    profile: JsonDict | None = None,
-) -> None:
-    """
-    Called after pipeline finishes, with the caller's user_id (never read from the row).
-    1. Generates CV PDF (WeasyPrint via PDFGenerator)
-    2. Optionally generates cover letter PDF (WeasyPrint via CoverLetterService)
-    3. Uploads both PDFs to the private renders bucket and records renders rows
-    4. Marks the session succeeded (current_render_id points at the CV render), stores the
-       tailored CV and pipeline summary, deletes the thread's checkpoints, then settles the
-       reservation; a paid cover letter that was not delivered is not charged. An ineligible
-       run, or one that leaves no stored CV PDF, ends here too.
-
-    Does nothing for a session that is no longer running (cancelled or failed meanwhile), and
-    settles only after winning the status write.
-    """
-    finish = prepare_finish(c, thread_id, result, user_id, profile)
-    if finish is not None:
-        commit_finish(c, user_id, thread_id, finish)
-
-
-def commit_finish(c: Container, user_id: str, thread_id: str, finish: SessionFinish) -> bool:
-    """Write the terminal row (CAS on `running`), then settle; False when another writer won."""
-    if not finish_session(
-        c, user_id, thread_id, status=finish.status, awaiting_kind=None, **finish.fields
-    ):
-        return False
-    settle_session(
-        c,
-        user_id,
-        thread_id,
-        finish.outcome,
-        finish.progress,
-        cover_letter_undelivered=finish.cover_letter_undelivered,
-    )
-    return True
-
-
 def prepare_finish(
     c: Container,
     thread_id: str,
@@ -91,9 +47,17 @@ def prepare_finish(
     user_id: str,
     profile: JsonDict | None = None,
 ) -> SessionFinish | None:
-    """Render and store the PDFs and say how the session ends; None when it is not running.
+    """Render and store the PDFs and say how a finished run's session ends, with the caller's
+    user_id (never read from the row); None when it is not running.
 
-    Writes no session status and settles nothing: the caller commits the result.
+    1. Generates the CV PDF and, if the run wrote one, the cover letter PDF.
+    2. Uploads both to the private renders bucket and records renders rows.
+    3. Returns the row to write (current_render_id points at the CV render, with the tailored CV)
+       and how to settle; a paid cover letter that was not delivered is not charged. An
+       ineligible run renders nothing, and one that leaves no stored CV PDF has failed.
+
+    Writes no session status and settles nothing: `job_finish` commits the result, and only for
+    the finisher that wins the job.
     """
     session = c.sessions.get(user_id, thread_id)
     if session is None or session.status != "running":

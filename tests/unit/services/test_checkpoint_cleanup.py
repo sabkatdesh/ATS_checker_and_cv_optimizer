@@ -9,7 +9,6 @@ from app.config.settings import AppSettings
 from app.container import Container
 from app.pipeline.errors import PipelineCancelled, PipelineStepFailed
 from app.pipeline.summary import SessionSummary
-from app.services.finalize import finalize_session
 from tests.fakes.backend import FakeBackend, backend_with_session
 from tests.fakes.fake_auth import USER_A
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
@@ -71,10 +70,16 @@ def _start(c: Container) -> None:
     run_generation(c, USER_A, TID, profile={})
 
 
+def _finish(c: Container, backend: FakeBackend, result: dict) -> None:
+    """A run that ends with `result`, through the worker."""
+    backend.pipeline.result = result
+    _start(c)
+
+
 def test_terminal_session_copies_summary_then_deletes_thread():
     log: list = []
     c, backend = _container(log)
-    finalize_session(c, TID, _result(), USER_A, {})
+    _finish(c, backend, _result())
     stored = SUMMARY.model_dump(mode="json")
     assert log == [("update", "succeeded", stored), ("delete", TID)]
     row = backend.sessions.get(USER_A, TID)
@@ -83,8 +88,8 @@ def test_terminal_session_copies_summary_then_deletes_thread():
 
 def test_ineligible_session_copies_summary_then_deletes_thread():
     log: list = []
-    c, _ = _container(log)
-    finalize_session(c, TID, {"eligible": False, "domain": "tech"}, USER_A, {})
+    c, backend = _container(log)
+    _finish(c, backend, {"eligible": False, "domain": "tech"})
     assert log == [("update", "ineligible", SUMMARY.model_dump(mode="json")), ("delete", TID)]
 
 
@@ -117,7 +122,7 @@ def test_delete_failure_is_logged_not_raised():
     log: list = []
     c, backend = _container(log, error=RuntimeError("db down: secret-dsn"))
     with capture_logs() as logs:
-        finalize_session(c, TID, _result(), USER_A, {})
+        _finish(c, backend, _result())
     row = backend.sessions.get(USER_A, TID)
     assert row is not None and row.status == "succeeded"
     events = [e for e in logs if e["event"] == "pipeline.checkpoint_delete_failed"]
