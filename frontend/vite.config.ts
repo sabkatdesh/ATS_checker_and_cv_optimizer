@@ -1,7 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { loadEnv } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { securityHeaders } from './build/csp.ts';
 
 const proxy = {
   '/api': {
@@ -11,8 +14,33 @@ const proxy = {
   },
 };
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+/** Only built files are cached. There is no runtime rule, so no API answer or PDF is ever stored. */
+const pwa = VitePWA({
+  registerType: 'prompt',
+  injectRegister: false,
+  manifest: {
+    name: 'CV Optimizer',
+    short_name: 'CV Optimizer',
+    description: 'Your CV, rewritten for the job you want.',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#ffd05c',
+    theme_color: '#ffd05c',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  },
+  workbox: {
+    globPatterns: ['**/*.{js,css,html,svg,png}', '**/*-latin-wght-normal*.woff2'],
+    navigateFallback: '/index.html',
+    navigateFallbackDenylist: [/^\/api\//],
+  },
+});
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), pwa, securityHeaders({ ...loadEnv(mode, process.cwd()), ...process.env })],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5180, strictPort: true, proxy },
   preview: { port: 4180, strictPort: true, proxy },
@@ -29,4 +57,4 @@ export default defineConfig({
     },
     css: false,
   },
-});
+}));

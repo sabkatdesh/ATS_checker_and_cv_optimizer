@@ -1,10 +1,11 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { AuthClient } from '@supabase/auth-js';
 import { createApiClient, type GetToken } from '../api/client';
 import { createApi, type Api } from '../api/endpoints';
 import { parseAuthLink, type AuthLink } from '../auth/authLink';
 
 export interface Services {
-  supabase: SupabaseClient;
+  /** Only the sign-in part of Supabase is used, so only that is downloaded. */
+  supabase: { auth: InstanceType<typeof AuthClient> };
   api: Api;
   getToken: GetToken;
   apiUrl: string;
@@ -22,11 +23,19 @@ export function createServices({
   // Order matters: the link is read before the client consumes the URL.
   const link = parseAuthLink(location);
   const apiUrl = import.meta.env.VITE_API_URL || '/api';
-  const supabase = createClient(
-    import.meta.env.VITE_SUPABASE_URL || 'http://localhost:4190',
-    import.meta.env.VITE_SUPABASE_ANON_KEY || 'public-anon-key',
-    { auth: { storageKey: 'cvo.auth', persistSession: true, autoRefreshToken: true, flowType: 'implicit' }, global: { fetch: fetchImpl } },
-  );
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'public-anon-key';
+  const supabase = {
+    auth: new AuthClient({
+      url: `${import.meta.env.VITE_SUPABASE_URL || 'http://localhost:4190'}/auth/v1`,
+      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+      storageKey: 'cvo.auth',
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      flowType: 'implicit',
+      fetch: fetchImpl,
+    }),
+  };
   const getToken: GetToken = async (options) => {
     const { data } = options?.forceRefresh
       ? await supabase.auth.refreshSession()

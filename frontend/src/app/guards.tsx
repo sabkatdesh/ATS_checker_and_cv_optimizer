@@ -1,11 +1,15 @@
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router';
 import { useAuth } from '../auth/auth';
-import { ReauthDialog } from '../auth/ReauthDialog';
-import { AppShell } from '../components/shell/AppShell';
 import { ErrorState, Skeletons } from '../components/state/QueryState';
 import { ApiError } from '../api/errors';
-import { LandingPage } from '../features/landing/LandingPage';
+
+// Visitors never download the signed-in shell, and people signed in never download the landing page.
+const AppShell = lazy(() => import('../components/shell/AppShell').then((m) => ({ default: m.AppShell })));
+const LandingPage = lazy(() => import('../features/landing/LandingPage').then((m) => ({ default: m.LandingPage })));
+
+const ReauthDialog = lazy(() => import('../auth/ReauthDialog').then((m) => ({ default: m.ReauthDialog })));
 
 function Waiting() {
   const { status, retry } = useAuth();
@@ -20,11 +24,17 @@ function Waiting() {
 
 /** Signed in (or expired, with the sign-in dialog on top) keeps the page; a new user starts fresh. */
 function Signed() {
-  const { userId } = useAuth();
+  const { userId, status } = useAuth();
   return (
     <>
-      <AppShell key={userId} />
-      <ReauthDialog />
+      <Suspense fallback={null}>
+        <AppShell key={userId} />
+      </Suspense>
+      {status === 'expired' && (
+        <Suspense fallback={null}>
+          <ReauthDialog />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -35,7 +45,13 @@ export function RootGate() {
   const { pathname, search } = useLocation();
   if (status === 'loading' || status === 'error') return <Waiting />;
   if (status === 'signed-out') {
-    if (pathname === '/') return <LandingPage />;
+    if (pathname === '/') {
+      return (
+        <Suspense fallback={null}>
+          <LandingPage />
+        </Suspense>
+      );
+    }
     return <Navigate to={left ? '/' : `/auth/sign-in?next=${encodeURIComponent(pathname + search)}`} replace />;
   }
   return <Signed />;
