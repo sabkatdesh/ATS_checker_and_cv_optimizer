@@ -137,6 +137,7 @@ async def main_async(args: argparse.Namespace) -> None:
                 transport=transport, base_url="http://measure", timeout=60
             ) as http:
                 await measure(Caller(http, tokens), args)
+            print(f"one database round trip afterwards: {s.db.round_trip_ms():.0f} ms")
         finally:
             await container.aclose_job_clients()
             container.close()
