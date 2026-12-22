@@ -51,6 +51,28 @@ def test_failed_beat_is_logged_and_the_loop_continues(backend, c, job):
     ]
 
 
+def test_a_beat_for_a_job_that_moved_on_says_so_once_and_ends(backend, c, job):
+    sleep, lost = FakeSleep(backend.clock, limit=5), []
+    backend.jobs.transition(job.id, "requeue", backend.clock.now())  # the reaper replaced the run
+    beat = heartbeat_loop(
+        c, job.id, job.enqueue_seq, 15, on_lost=lambda: lost.append(1), sleep=sleep
+    )
+    asyncio.run(beat)  # returns: no more beats
+    assert (len(sleep.calls), lost) == (1, [1])
+
+
+def test_a_failed_beat_is_not_a_lost_job(backend, c, job):
+    sleep, lost = FakeSleep(backend.clock, limit=2), []
+
+    def broken(job_id, enqueue_seq, now):
+        raise RuntimeError("db down")
+
+    backend.jobs.heartbeat = broken
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(heartbeat_loop(c, job.id, 0, 15, on_lost=lambda: lost.append(1), sleep=sleep))
+    assert lost == []
+
+
 def test_heartbeat_stops_when_cancelled(c, job):
     async def main():
         task = asyncio.create_task(heartbeat_loop(c, job.id, job.enqueue_seq, 0.01))

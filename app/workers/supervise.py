@@ -1,7 +1,16 @@
-"""What every job run has around its work: the claim, the heartbeat and the cancel watcher."""
+"""What every job run has around its work: the claim, the heartbeat and the cancel watcher.
+
+A heartbeat that finds the job is no longer the run's (the reaper re-queued it, or something
+else ended it) sets `RunScope.lost`. Only the part of a run inside `RunScope.owned` is stopped by
+that: the LLM work. The finishers are never cut off, since the run's own finish also makes the
+job "not running" while its session write and settlement are still to come; a finisher of a run
+that really lost its job loses the CAS on `enqueue_seq` or status and changes nothing.
+"""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
+from dataclasses import dataclass, field
+from typing import Any
 
 import structlog
 
@@ -16,6 +25,32 @@ _log = structlog.get_logger("jobs")
 
 
 OnClaim = Callable[[JobRow], None]
+
+
+class RunLost(Exception):  # noqa: N818 - a signal for the run, never leaves it
+    """The job is no longer this run's: stop, end nothing and settle nothing."""
+
+
+@dataclass(frozen=True)
+class RunScope:
+    """What `supervised` hands to a run's work."""
+
+    token: CancelToken  # set when the user asked to stop
+    lost: asyncio.Event = field(default_factory=asyncio.Event)
+
+    async def owned[T](self, work: Coroutine[Any, Any, T]) -> T:
+        """`work`'s result; once the job is lost, `work` is cancelled and RunLost raised."""
+        task = asyncio.create_task(work)
+        lost = asyncio.create_task(self.lost.wait())
+        try:
+            await asyncio.wait({task, lost}, return_when=asyncio.FIRST_COMPLETED)
+            if self.lost.is_set():
+                raise RunLost
+            return task.result()
+        finally:  # also on a hard abort: `work` never outlives the run
+            task.cancel()
+            lost.cancel()
+            await asyncio.gather(task, lost, return_exceptions=True)
 
 
 async def claim(
@@ -38,20 +73,22 @@ async def claim(
 async def supervised(
     c: Container,
     job: JobRow,
-    work: Callable[[CancelToken], Awaitable[None]],
+    work: Callable[[RunScope], Awaitable[None]],
     *,
     cooperative: bool = True,
 ) -> None:
     """Run `work` with the heartbeat and (when cooperative) the cancel watcher beside it."""
-    token = CancelToken()
+    scope = RunScope(CancelToken())
     queue = c.settings.queue
-    beat = heartbeat_loop(c, job.id, job.enqueue_seq, queue.heartbeat_s)
+    beat = heartbeat_loop(c, job.id, job.enqueue_seq, queue.heartbeat_s, on_lost=scope.lost.set)
     helpers = [asyncio.create_task(beat)]
     if cooperative:
-        watch = watch_cancel(c, job.id, token, queue.cancel_watch_s, queue.cancel_db_poll_s)
+        watch = watch_cancel(c, job.id, scope.token, queue.cancel_watch_s, queue.cancel_db_poll_s)
         helpers.append(asyncio.create_task(watch))
     try:
-        await work(token)
+        await work(scope)
+    except RunLost:
+        _log.warning("job.run_lost", job_id=job.id, enqueue_seq=job.enqueue_seq)
     except asyncio.CancelledError:
         # A hard abort (enforce_cancel) or a shutdown: only a stop the user asked for is
         # confirmed here; anything else is the shutdown's or the reaper's to decide. Nothing

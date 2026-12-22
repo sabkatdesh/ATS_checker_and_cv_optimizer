@@ -7,7 +7,9 @@
    checkpoint's continuation for a job re-claimed after its worker died.
 5. Map the outcome to a finisher in `job_finish` (the jobs CAS decides who settles), always
    with the claimed `enqueue_seq`: a run the reaper has replaced changes nothing.
-6. Always stop the heartbeat and the watcher.
+6. A heartbeat that finds the job re-queued or ended stops the graph (`RunScope.owned`): the run
+   exits without ending or settling anything.
+7. Always stop the heartbeat and the watcher.
 """
 
 import asyncio
@@ -27,7 +29,7 @@ from app.ports.queue import TaskName
 from app.services.finalize import prepare_finish
 from app.services.generation import AWAIT_ANSWERS, AWAIT_COVER_LETTER, pause_of, run_options
 from app.services.job_finish import finish_cancelled, finish_failed, finish_succeeded, pause
-from app.workers.supervise import OnClaim, claim, supervised
+from app.workers.supervise import OnClaim, RunLost, RunScope, claim, supervised
 
 _log = structlog.get_logger("jobs")
 JsonDict = dict[str, Any]
@@ -71,11 +73,13 @@ class JobRunner:
         session = await asyncio.to_thread(c.sessions.get, uid, sid)
         return session is not None and session.status == "running"
 
-    async def _execute(self, job: JobRow, task: TaskName, token: CancelToken) -> None:
+    async def _execute(self, job: JobRow, task: TaskName, scope: RunScope) -> None:
         c = self._c
         try:
-            result = await self._invoke(job, task, token)
+            result = await scope.owned(self._invoke(job, task, scope.token))
             await self._conclude(job, result)
+        except RunLost:  # logged by `supervised`; whoever has the job now ends it
+            raise
         except PipelineCancelled as stopped:
             _log.info("job.cancelled", job_id=job.id, node=stopped.node, when=stopped.when)
             passes = await self._passes(str(job.session_id))

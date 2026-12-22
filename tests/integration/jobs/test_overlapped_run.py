@@ -5,10 +5,14 @@ run (a new enqueue_seq) now owns.
 """
 
 import asyncio
+import time
+
+from structlog.testing import capture_logs
 
 from app.domain.cv.universal_cv import UniversalCVStructured
 from app.pipeline.runner import JobRunner
 from app.ports.jobs import JobRow
+from app.services.job_finish import finish_failed
 from app.services.job_import import start_import
 from app.workers.reaper import reap
 from app.workers.supervise import supervised
@@ -80,6 +84,93 @@ def test_an_old_run_that_breaks_first_leaves_the_new_one_running():
     job = asyncio.run(main())
     assert backend.credits.balance(USER_A) == (100, 8)
     assert "error" not in [e.type for e in events(backend, job)]
+
+
+def _fast_beats(c) -> None:
+    c.settings.queue.heartbeat_s = 0.02
+
+
+def test_a_replaced_run_stops_at_its_next_beat():
+    """No more LLM calls for a job another run owns, and nothing ended or settled."""
+    backend, c = reaper_world(script(rewrite=[Hang(60)]))
+    _fast_beats(c)
+
+    async def main() -> JobRow:
+        job = await astart_job(c)
+        old = asyncio.create_task(JobRunner(c).run(job.id, "generate", 1))
+        await _until(lambda: job_row(backend, job).refund_progress == "rewrite_started")
+        new = _replaced(backend, c, job_row(backend, job))
+        with capture_logs() as logs:
+            async with asyncio.timeout(5):  # the hanging call would take 60 s
+                await old  # returns: no exception for Arq to record
+        assert [e["job_id"] for e in logs if e["event"] == "job.run_lost"] == [job.id]
+        row = job_row(backend, job)
+        assert (row.status, row.enqueue_seq) == ("running", new.enqueue_seq)
+        return job
+
+    job = asyncio.run(main())
+    assert backend.credits.balance(USER_A) == (100, 8)
+    assert [k for k, _, _ in ledger(backend, job)] == ["reserve"]
+    assert not {"error", "cancelled", "done"} & {e.type for e in events(backend, job)}
+
+
+def test_a_run_whose_job_was_ended_elsewhere_stops_without_a_second_settlement():
+    backend, c = reaper_world(script(rewrite=[Hang(60)]))
+    _fast_beats(c)
+
+    async def main() -> JobRow:
+        job = await astart_job(c)
+        run = asyncio.create_task(JobRunner(c).run(job.id, "generate", 1))
+        await _until(lambda: job_row(backend, job).refund_progress == "rewrite_started")
+        assert await finish_failed(c, job_row(backend, job), "WORKER_LOST")
+        async with asyncio.timeout(5):
+            await run
+        return job
+
+    job = asyncio.run(main())
+    assert job_row(backend, job).error_code == "WORKER_LOST"
+    assert [k for k, _, _ in ledger(backend, job)] == ["reserve", "release"]
+    assert [e.type for e in events(backend, job)].count("error") == 1
+
+
+def test_a_beat_after_the_runs_own_finish_does_not_cut_the_settlement_off():
+    """The job is terminal as soon as the run's CAS wins, and the settlement comes after it."""
+    backend, c = reaper_world()
+    _fast_beats(c)
+    real = backend.credit_ops.settle
+
+    def slow(*args, **kwargs):
+        time.sleep(0.3)  # many beats
+        return real(*args, **kwargs)
+
+    backend.credit_ops.settle = slow
+
+    async def main() -> JobRow:
+        job = await astart_job(c)
+        await JobRunner(c).run(job.id, "generate", 1)
+        return job
+
+    job = asyncio.run(main())
+    assert job_row(backend, job).status == "succeeded"
+    assert [k for k, _, _ in ledger(backend, job)] == ["reserve", "capture"]
+    assert [e.type for e in events(backend, job)][-1] == "done"
+
+
+def test_a_replaced_import_stops_at_its_next_beat():
+    backend, c = reaper_world()
+    _fast_beats(c)
+    backend.llm.push("profile_import", Hang(60))
+
+    async def main() -> None:
+        job_id = await start_import(c, USER_A, CV, None)
+        old = asyncio.create_task(_run(c, job_id, 1))
+        await _until(lambda: backend.llm.requests)
+        new = _replaced(backend, c, backend.jobs.rows[job_id])
+        async with asyncio.timeout(5):
+            await old
+        assert backend.jobs.rows[job_id] == new
+
+    asyncio.run(main())
 
 
 def test_an_old_run_aborted_while_the_new_one_is_stopping_leaves_the_stop_to_it():

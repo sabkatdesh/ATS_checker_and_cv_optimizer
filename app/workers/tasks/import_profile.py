@@ -7,12 +7,11 @@ import structlog
 
 from app.container import Container
 from app.ports.jobs import JobRow
-from app.ports.llm import CancelToken
 from app.ports.llm_errors import LLMCancelled
 from app.services import profile_import
 from app.services.job_finish import finish_cancelled, finish_failed, finish_succeeded
 from app.workers.run_gate import gated
-from app.workers.supervise import OnClaim, claim, supervised
+from app.workers.supervise import OnClaim, RunLost, RunScope, claim, supervised
 
 _log = structlog.get_logger("jobs")
 
@@ -30,12 +29,15 @@ async def _run(
         await supervised(c, job, partial(_import, c, job))
 
 
-async def _import(c: Container, job: JobRow, token: CancelToken) -> None:
+async def _import(c: Container, job: JobRow, scope: RunScope) -> None:
     try:
         cv_text = (job.input or {})["cv_text"]
-        profile = await profile_import.import_profile(c.llm, c.prompts, cv_text, cancel=token)
+        read = profile_import.import_profile(c.llm, c.prompts, cv_text, cancel=scope.token)
+        profile = await scope.owned(read)
         result = profile.model_dump(mode="json")
         await finish_succeeded(c, job, result=result, if_seq=job.enqueue_seq)
+    except RunLost:  # logged by `supervised`; whoever has the job now ends it
+        raise
     except LLMCancelled:
         _log.info("job.cancelled", job_id=job.id)
         await finish_cancelled(c, job, if_seq=job.enqueue_seq)
