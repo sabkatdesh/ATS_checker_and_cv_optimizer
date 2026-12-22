@@ -107,6 +107,19 @@ def test_reaper_updates_are_guarded_by_the_seq_it_read() -> None:
     assert "updated_at = %s" in jobs_sql.REENQUEUE
 
 
+def test_requeue_moves_the_job_to_a_new_seq_in_the_same_update() -> None:
+    sql = jobs_sql.transition_sql("requeue", {"heartbeat_at": 1}, user_scoped=False, seq_guard=True)
+    sets, where = sql.split(" where ")
+    assert "enqueue_seq = enqueue_seq + 1" in sets
+    assert "enqueue_seq = %(if_seq)s" in where  # compared with the seq before the bump
+    for event in ("resume", "unresume", "fail", "pause", "cancel"):
+        assert "enqueue_seq + 1" not in jobs_sql.transition_sql(event, {}, user_scoped=False)
+
+
+def test_mark_enqueued_only_touches_a_queued_job() -> None:
+    assert "where id = %s and status = 'queued'" in jobs_sql.MARK_ENQUEUED
+
+
 def test_session_mismatches_look_at_recently_ended_jobs_only() -> None:
     ended, paused = jobs_sql.SESSION_MISMATCHES.split(" or (")
     assert "j.finished_at < %(ended_before)s and j.finished_at >= %(ended_after)s" in ended

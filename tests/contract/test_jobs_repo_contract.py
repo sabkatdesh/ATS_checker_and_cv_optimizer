@@ -133,7 +133,7 @@ def test_claim_increments_attempt(h: Harness) -> None:
     job = h.add(status="queued", enqueue_seq=1)
     assert h.jobs.claim(job.id, 1, T0).attempt == 1  # type: ignore[union-attr]
     h.jobs.transition(job.id, "requeue", T0)
-    assert h.jobs.claim(job.id, 1, T0).attempt == 2  # type: ignore[union-attr]
+    assert h.jobs.claim(job.id, 2, T0).attempt == 2  # type: ignore[union-attr]
 
 
 def test_mark_enqueued_and_heartbeat(h: Harness) -> None:
@@ -145,6 +145,16 @@ def test_mark_enqueued_and_heartbeat(h: Harness) -> None:
     assert h.jobs.heartbeat(job.id, 1, T0 + timedelta(seconds=20)) is False  # an older run's
     assert h.jobs.heartbeat(job.id, 2, T0 + timedelta(seconds=15)) is True
     assert h.jobs.get_any(job.id).heartbeat_at == T0 + timedelta(seconds=15)  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("status", ["running", "cancelling", "awaiting_input", "cancelled"])
+def test_mark_enqueued_leaves_a_job_that_is_not_queued(h: Harness, status: str) -> None:
+    """A bump under a live run would cost it its result."""
+    job = h.add(status=status, enqueue_seq=2)
+    with pytest.raises(LookupError):
+        h.jobs.mark_enqueued(job.id, T0)
+    row = h.jobs.get_any(job.id)
+    assert row is not None and (row.status, row.enqueue_seq) == (status, 2)
 
 
 def test_set_progress_never_lowers(h: Harness) -> None:

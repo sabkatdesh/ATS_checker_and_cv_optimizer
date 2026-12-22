@@ -11,7 +11,14 @@ from app.adapters.db.job_limits import rate_window_start, refuse_over_limit
 from app.domain.jobs.status import CAP_COUNTED, TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.domain.sessions.status import TERMINAL_STATUSES
-from app.ports.jobs import MISMATCH_WINDOW, REFUND_ORDER, TRANSITION_FIELDS, JobEventRow, JobRow
+from app.ports.jobs import (
+    MISMATCH_WINDOW,
+    REFUND_ORDER,
+    SEQ_BUMPING_EVENTS,
+    TRANSITION_FIELDS,
+    JobEventRow,
+    JobRow,
+)
 from app.ports.repositories import JsonDict
 
 
@@ -98,6 +105,8 @@ class MemoryJobsRepo:
                 return None
             target = next_status(r.status, event)  # type: ignore[arg-type]
             changes: JsonDict = dict(fields)
+            if event in SEQ_BUMPING_EVENTS:
+                changes["enqueue_seq"] = r.enqueue_seq + 1
             if "cancel_requested_at" in fields and r.cancel_requested_at is not None:
                 changes["cancel_requested_at"] = r.cancel_requested_at  # first request stands
             if target in TERMINAL:
@@ -120,8 +129,8 @@ class MemoryJobsRepo:
     def mark_enqueued(self, job_id: str, now: datetime) -> int:
         with self.lock:
             r = self.rows.get(job_id)
-            if r is None:
-                raise LookupError("job not found")
+            if r is None or r.status != "queued":
+                raise LookupError("no queued job")
             return self._put(r, enqueue_seq=r.enqueue_seq + 1, enqueued_at=now).enqueue_seq
 
     def reenqueue(self, job_id: str, seq: int, now: datetime) -> int | None:
@@ -129,7 +138,7 @@ class MemoryJobsRepo:
             r = self.rows.get(job_id)
             if r is None or r.status != "queued" or r.enqueue_seq != seq:
                 return None
-            return self.mark_enqueued(job_id, now)
+            return self._put(r, enqueue_seq=seq + 1, enqueued_at=now).enqueue_seq
 
     def heartbeat(self, job_id: str, enqueue_seq: int, now: datetime) -> bool:
         with self.lock:

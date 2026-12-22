@@ -127,8 +127,9 @@ def test_worker_crash_resumes_from_the_checkpoint():
     asyncio.run(crash())
     assert c.pipeline.has_checkpoint(job.session_id)
     now = backend.clock.now()
-    assert backend.jobs.transition(job.id, "requeue", now)  # what the reaper does (Task 11)
-    seq = backend.jobs.mark_enqueued(job.id, now)
+    requeued = backend.jobs.transition(job.id, "requeue", now)  # what the reaper does
+    assert requeued is not None
+    seq = requeued.enqueue_seq
     # jd_extract has no second scripted reply: a fresh arun would fail, acontinue must be used.
     asyncio.run(JobRunner(c).run(job.id, "generate", seq))
     row = backend.jobs.rows[job.id]

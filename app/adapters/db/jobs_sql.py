@@ -4,7 +4,7 @@
 from app.domain.jobs.status import TERMINAL
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.domain.sessions.status import TERMINAL_STATUSES
-from app.ports.jobs import TRANSITION_FIELDS
+from app.ports.jobs import SEQ_BUMPING_EVENTS, TRANSITION_FIELDS
 
 COLUMNS = (
     "j.id::text as id, j.session_id::text as session_id, j.user_id::text as user_id, j.kind, "
@@ -35,7 +35,7 @@ CLAIM = (
 )
 MARK_ENQUEUED = (
     "update public.jobs set enqueue_seq = enqueue_seq + 1, enqueued_at = %s, updated_at = %s "
-    "where id = %s returning enqueue_seq"
+    "where id = %s and status = 'queued' returning enqueue_seq"
 )
 REENQUEUE = (
     "update public.jobs set enqueue_seq = enqueue_seq + 1, enqueued_at = %s, updated_at = %s "
@@ -132,6 +132,8 @@ def transition_sql(
     cases = " ".join(f"when '{s}' then '{next_status(s, event)}'" for s in src)
     finals = ", ".join(f"'{s}'" for s in src if next_status(s, event) in TERMINAL)
     sets = [f"status = case status {cases} end", "updated_at = %(now)s"]
+    if event in SEQ_BUMPING_EVENTS:  # the WHERE below still sees the old value
+        sets.append("enqueue_seq = enqueue_seq + 1")
     if finals:
         sets.append(
             f"finished_at = case when status in ({finals}) then %(now)s else finished_at end"

@@ -4,6 +4,8 @@ import asyncio
 from datetime import timedelta
 
 from app.ports.queue import QueueUnavailable
+from app.services.job_cancel import request_cancel
+from app.services.job_finish import finish_succeeded
 from app.workers.reaper import reap
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import USER_A
@@ -126,6 +128,45 @@ def test_enqueue_failure_after_a_claim_keeps_the_resume():
     r = _reply(client(c), job)
     assert r.status_code == 503
     assert backend.jobs.rows[job.id].status == "running"
+
+
+def _before_mark_enqueued(backend, act) -> None:
+    real = backend.jobs.mark_enqueued
+
+    def late(job_id, now):
+        act(job_id, now)
+        return real(job_id, now)
+
+    backend.jobs.mark_enqueued = late
+
+
+def test_a_reply_overtaken_by_the_reaper_leaves_the_live_run_alone():
+    """The request stalled after its CAS; the reaper delivered the job and a worker claimed it."""
+    backend, c, job = _paused()
+    claimed: list = []
+
+    def reaper_and_worker(job_id, now):
+        seq = backend.jobs.reenqueue(job_id, job.enqueue_seq, now)
+        claimed.append(backend.jobs.claim(job_id, seq, now))
+
+    _before_mark_enqueued(backend, reaper_and_worker)
+    r = _reply(client(c), job)
+    assert (r.status_code, r.json()["job_id"]) == (200, job.id)
+    row = backend.jobs.rows[job.id]
+    assert row == claimed[0] and row.status == "running"  # still the run's, seq and all
+    assert not asyncio.run(backend.queue.exists(f"{job.id}:{row.enqueue_seq + 1}"))
+    assert asyncio.run(finish_succeeded(c, row, if_seq=row.enqueue_seq)) is True
+    assert [k for k, _, _ in ledger(backend, job)] == ["reserve", "capture"]
+
+
+def test_a_reply_stopped_before_its_enqueue_settles_once():
+    backend, c, job = _paused()
+    stop = lambda job_id, now: asyncio.run(request_cancel(c, USER_A, job_id))  # noqa: E731
+    _before_mark_enqueued(backend, stop)
+    assert _reply(client(c), job).status_code == 200  # taken, then stopped
+    assert backend.jobs.rows[job.id].status == "cancelled"
+    assert backend.credits.balance(USER_A) == (98, 0)
+    assert [k for k, _, _ in ledger(backend, job)].count("capture") == 1
 
 
 def test_get_job_polling_view_and_events():

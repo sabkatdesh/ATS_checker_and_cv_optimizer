@@ -1,6 +1,7 @@
 """graceful_shutdown, called directly (Windows sends the worker no signal)."""
 
 import asyncio
+from dataclasses import replace
 
 from app.domain.cv.universal_cv import UniversalCVStructured
 from app.ports.queue import QueueUnavailable
@@ -129,7 +130,6 @@ def test_shutdown_leaves_a_job_taken_over_since():
         await asyncio.gather(run, return_exceptions=True)
         now = c.job_clock.now()
         backend.jobs.transition(job.id, "requeue", now)
-        backend.jobs.mark_enqueued(job.id, now)
         other = backend.jobs.claim(job.id, 2, now)  # another worker runs it now
         assert await graceful_shutdown(ctx, grace_s=0.05) == 0
         assert backend.jobs.rows[job.id] == other
@@ -151,7 +151,9 @@ def test_shutdown_leaves_a_live_run_of_the_same_delivery():
         await asyncio.gather(run, return_exceptions=True)
         backend.clock.advance(91)
         now = c.job_clock.now()
-        backend.jobs.transition(job.id, "requeue", now)  # the seq bump after it failed
+        # `requeue` always moves the seq, so this is put together by hand.
+        row = backend.jobs.rows[job.id]
+        backend.jobs.rows[job.id] = replace(row, status="queued")
         other = backend.jobs.claim(job.id, 1, now)
         assert other is not None
         assert await graceful_shutdown(ctx, grace_s=0.05) == 0
@@ -180,8 +182,7 @@ def test_cut_off_runs_are_forgotten_once_their_job_moved_on():
         ours = await cut_off(import_profile, ctx, imported, lambda: backend.llm.requests)
         assert ctx["gate"].interrupted() == sorted([(moved, 1), (ours, 1)])
         now = c.job_clock.now()
-        backend.jobs.transition(moved, "requeue", now)
-        assert backend.jobs.reenqueue(moved, 1, now) == 2
+        assert backend.jobs.transition(moved, "requeue", now).enqueue_seq == 2
         await generate(ctx, moved, 2)  # any run that ends brings the list up to date
         assert backend.jobs.rows[moved].status == "succeeded"
         assert ctx["gate"].interrupted() == [(ours, 1)]  # still running here: ours to hand over

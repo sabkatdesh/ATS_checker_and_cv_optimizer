@@ -132,7 +132,7 @@ class PgJobsRepo:
         with map_db_errors(), self._pool.connection() as conn:
             r = conn.execute(q.MARK_ENQUEUED, (now, now, job_id)).fetchone()
         if r is None:
-            raise LookupError("job not found")
+            raise LookupError("no queued job")
         return int(r["enqueue_seq"])
 
     def reenqueue(self, job_id: str, seq: int, now: datetime) -> int | None:

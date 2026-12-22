@@ -31,9 +31,9 @@ async def _until(predicate) -> None:
 def _replaced(backend, c, job: JobRow) -> JobRow:
     """The reaper gave the job up as stale and another worker claimed it."""
     now = backend.clock.now()
-    assert backend.jobs.transition(job.id, "requeue", now) is not None
-    seq = backend.jobs.reenqueue(job.id, job.enqueue_seq, now)
-    row = backend.jobs.claim(job.id, seq, now)
+    queued = backend.jobs.transition(job.id, "requeue", now)
+    assert queued is not None
+    row = backend.jobs.claim(job.id, queued.enqueue_seq, now)
     assert row is not None
     return row
 

@@ -67,9 +67,9 @@ def test_finish_race_with_a_replaced_run_property(order: list[str]):
     """The reaper requeued the job and a new run claimed it: the old run never wins."""
     backend, c = new_world()
     old = claim(backend, c, start_job(c, PRICE), "analysed")
-    backend.jobs.transition(old.id, "requeue", backend.clock.now())
-    seq = backend.jobs.reenqueue(old.id, old.enqueue_seq, backend.clock.now())
-    assert backend.jobs.claim(old.id, seq, backend.clock.now()) is not None
+    requeued = backend.jobs.transition(old.id, "requeue", backend.clock.now())
+    assert requeued is not None
+    assert backend.jobs.claim(old.id, requeued.enqueue_seq, backend.clock.now()) is not None
     backend.clock.advance(c.settings.queue.stale_after_s + 1)
 
     async def main() -> None:
@@ -81,7 +81,25 @@ def test_finish_race_with_a_replaced_run_property(order: list[str]):
     _check_settled_once(backend, old, moved=moved)
 
 
-def _check_settled_once(backend, job, *, moved: bool) -> None:
+@settings(max_examples=60, deadline=None)
+@given(st.lists(st.sampled_from(OPS + OLD_RUN_OPS), min_size=1, max_size=7))
+def test_finish_race_with_a_requeued_run_property(order: list[str]):
+    """The reaper has only just requeued the job (no delivery, no new claim yet). `fail` and
+    `cancel` are legal from `queued`, but the old run holds an older seq and never wins."""
+    backend, c = new_world()
+    old = claim(backend, c, start_job(c, PRICE), "analysed")
+    assert backend.jobs.transition(old.id, "requeue", backend.clock.now()) is not None
+
+    async def main() -> None:
+        ops = (_old_run_op if name in OLD_RUN_OPS else _op for name in order)
+        await asyncio.gather(*(op(c, old, name) for op, name in zip(ops, order, strict=True)))
+
+    asyncio.run(main())
+    moved = bool({"fail", "cancel_confirm"} & set(order))  # nothing to succeed or to enforce
+    _check_settled_once(backend, old, moved=moved, unmoved="queued")
+
+
+def _check_settled_once(backend, job, *, moved: bool, unmoved: str = "running") -> None:
     row = backend.jobs.rows[job.id]
     rows = ledger(backend, job)
     settles = [k for k, _, _ in rows if k in ("capture", "release")]
@@ -100,7 +118,7 @@ def _check_settled_once(backend, job, *, moved: bool) -> None:
         ]
         assert len(terminal_events) == 1
     else:  # only enforce_cancel (nobody asked to stop) or a replaced run: nothing moved
-        assert row.status == "running"
+        assert row.status == unmoved
         assert backend.job_events.after(job.id, 0) == []
         assert (balance, held) == (100, PRICE) and settles == []
     # Balance invariant: the ledger rows add up to the balance and the hold.

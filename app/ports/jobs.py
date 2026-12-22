@@ -27,6 +27,16 @@ TRANSITION_FIELDS: frozenset[str] = frozenset(
         "attempt",  # reset by a resume: each pause-to-pause phase has its own attempts
     }
 )
+# Events whose UPDATE also adds 1 to enqueue_seq.
+#
+# The enqueue_seq protocol. A delivery is named `job:seq` and only claims a queued job that still
+# has that seq; the claimed seq is then the run's identity (`if_seq`, heartbeat).
+# - start, import, resume: the job is already queued; `mark_enqueued` adds 1 and the delivery
+#   carries the new seq.
+# - requeue: a run may still be out there with the old seq, so the seq moves in the same UPDATE as
+#   the status, and the delivery carries the seq that UPDATE returned. No mark_enqueued after it.
+# - a delivery lost or never made: `reenqueue` adds 1, once, for the reaper that read the seq.
+SEQ_BUMPING_EVENTS: frozenset[JobEvent] = frozenset({"requeue"})
 JSON_FIELDS: frozenset[str] = frozenset({"result", "input"})
 # How far back session_mismatches looks at ended jobs; the reaper meets them within minutes.
 MISMATCH_WINDOW = timedelta(days=7)
@@ -98,12 +108,16 @@ class JobsRepo(Protocol):
     ) -> JobRow | None:
         """The CAS on the statuses `event` is legal from; None when lost. `if_seq` also needs
         that enqueue_seq, so neither a reaper's old read nor a replaced run moves a job
-        re-queued since."""
+        re-queued since; it is compared before a SEQ_BUMPING_EVENTS event moves the seq."""
         ...
 
     def claim(self, job_id: str, enqueue_seq: int, now: datetime) -> JobRow | None: ...
     # runtime updates
-    def mark_enqueued(self, job_id: str, now: datetime) -> int: ...
+    def mark_enqueued(self, job_id: str, now: datetime) -> int:
+        """The new seq for a queued job's delivery. LookupError when the job is not queued (any
+        more): a live run keeps the seq it claimed."""
+        ...
+
     def reenqueue(self, job_id: str, seq: int, now: datetime) -> int | None:
         """mark_enqueued for the reaper: only while still queued with `seq`, so of several
         reapers one gets the new seq and the others None."""

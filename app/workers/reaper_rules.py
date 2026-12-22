@@ -78,9 +78,12 @@ async def _stale(c: Container, job: JobRow) -> str | None:
 
 async def requeue(c: Container, job: JobRow, *, burn_attempt: bool = True) -> str | None:
     """Queue a running job again. burn_attempt=False (a worker shutting down, which is nobody's
-    failure) also takes the claim's attempt back."""
+    failure) also takes the claim's attempt back.
+
+    The same UPDATE moves the seq, so from then on the run it was taken from can end nothing;
+    the delivery carries the seq the UPDATE returned (see SEQ_BUMPING_EVENTS)."""
     now = c.job_clock.now()
-    fields: dict[str, Any] = {"heartbeat_at": now}
+    fields: dict[str, Any] = {"heartbeat_at": now, "enqueued_at": now}
     if not burn_attempt:
         fields["attempt"] = max(0, job.attempt - 1)
     cas = partial(c.jobs.transition, job.id, "requeue", now, if_seq=job.enqueue_seq, **fields)
@@ -94,7 +97,8 @@ async def requeue(c: Container, job: JobRow, *, burn_attempt: bool = True) -> st
         await emit(c, job.id, "warning", warning)
     except Exception as exc:
         _log.error("job.event_failed", job_id=job.id, type="warning", error_type=type(exc).__name__)
-    await _enqueue_again(c, row)  # if this fails the job is queued, and `queued` retries it
+    # If this fails the job is queued without a delivery, and `queued` makes one.
+    await c.queue.enqueue(task_for(row), row.id, enqueue_seq=row.enqueue_seq)
     return "requeued"
 
 
@@ -123,8 +127,8 @@ async def _queued(c: Container, now: datetime, job: JobRow) -> str | None:
     if since < now - timedelta(seconds=q.queued_fail_after_s):
         timed_out = await finish_failed(c, job, "QUEUE_TIMEOUT", event="abandon")
         return "queue_timeout" if timed_out else None
-    # A resume or a requeue bumps the seq and enqueues just after its own write: `enqueued_at` is
-    # still the old one until then, so the grace counts from `heartbeat_at` too.
+    # A resume bumps the seq and enqueues just after its own write: `enqueued_at` is still the old
+    # one until then, so the grace counts from `heartbeat_at` too.
     if job.heartbeat_at is not None and job.heartbeat_at > now - _MISSING_AFTER:
         return None
     # Asked first even for an old one: with Redis down this raises and nothing is counted.

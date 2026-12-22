@@ -4,6 +4,7 @@ import asyncio
 
 from app.ports.queue import QueueUnavailable
 from app.services.job_cancel import request_cancel
+from app.services.job_finish import finish_failed
 from app.services.job_resume import resume_job
 from tests.fakes.fake_auth import USER_A
 from tests.integration.jobs.cancel_world import claim, ledger, start_job
@@ -103,6 +104,43 @@ def test_a_stop_pressed_as_the_reaper_requeues_still_lands():
     assert reap_once(c).counts == {"cancelled": 1}
     assert job_row(backend, job).status == "cancelled"
     assert backend.credits.balance(USER_A) == (98, 0)
+
+
+def test_the_old_run_cannot_end_the_job_between_the_requeue_and_its_enqueue():
+    backend, c = reaper_world()
+    job = start_job(c)
+    old = claim(backend, c, job, "analysed")
+    backend.clock.advance(91)
+    real, ends = c.queue.enqueue, []
+
+    async def old_run_first(task, job_id, *, enqueue_seq, defer_s=0):
+        ends.append(await finish_failed(c, old, "INTERNAL", if_seq=old.enqueue_seq))
+        return await real(task, job_id, enqueue_seq=enqueue_seq, defer_s=defer_s)
+
+    backend.queue.enqueue = old_run_first
+    assert reap_once(c).counts == {"requeued": 1}
+    assert ends == [False]
+    row = job_row(backend, job)
+    assert (row.status, row.enqueue_seq) == ("queued", old.enqueue_seq + 1)  # one bump
+    assert queued_task(backend, job) == "generate"  # delivered under the row's seq
+    assert backend.credits.balance(USER_A) == (100, 8)
+
+
+def test_a_requeue_whose_enqueue_failed_is_delivered_by_a_later_pass():
+    backend, c = reaper_world()
+    job = start_job(c)
+    old = claim(backend, c, job)
+    backend.clock.advance(91)
+    backend.queue.down = True
+    assert reap_once(c).errors == 1
+    row = job_row(backend, job)
+    assert (row.status, row.enqueue_seq) == ("queued", old.enqueue_seq + 1)
+    backend.queue.down = False
+    backend.clock.advance(61)
+    assert reap_once(c).counts == {"reenqueued": 1}
+    assert job_row(backend, job).enqueue_seq == old.enqueue_seq + 2
+    work(c)
+    assert (job_row(backend, job).status, job_row(backend, job).attempt) == ("succeeded", 2)
 
 
 def test_a_stale_row_never_requeues_a_job_claimed_again():

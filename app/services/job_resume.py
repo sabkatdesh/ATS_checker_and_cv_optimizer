@@ -7,7 +7,8 @@
    attempts on its third claim); only one request can win it.
 3. The session mirrors awaiting_input -> queued, the seq is bumped and the task is enqueued.
 4. An enqueue that fails puts the job back to waiting with the `unresume` CAS (queued only, so
-   a worker that already claimed it keeps it) and raises QueueUnavailable.
+   a worker that already claimed it keeps it) and raises QueueUnavailable. A job no longer queued
+   when its seq is to be bumped (the reaper was faster, or a stop) is left as it is.
 
 Nobody chose the cover letter's tone and length in time: `decline_cover_letter` (the reaper)
 resumes the job the same way, with a reply that drops the letter.
@@ -121,6 +122,10 @@ async def _enqueue(
     except QueueUnavailable:
         await asyncio.to_thread(_back_to_waiting, c, user_id, session_id, row.id, kind)
         raise
+    except LookupError:
+        # Stalled since the CAS, and no longer queued: the reaper delivered the reply and a
+        # worker has it (its seq must stand), or a stop ended the job. The reply was taken.
+        _log.info("job.resume_overtaken", job_id=row.id)
 
 
 def _back_to_waiting(

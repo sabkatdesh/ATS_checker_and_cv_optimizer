@@ -14,7 +14,19 @@ def test_requeue_needs_the_seq_that_was_read(h: Harness) -> None:  # noqa: F811
     assert h.jobs.transition(job.id, "requeue", T0, if_seq=1) is None
     row = h.jobs.transition(job.id, "requeue", T0, if_seq=2, heartbeat_at=T0)
     assert row is not None and (row.status, row.heartbeat_at) == ("queued", T0)
+    assert row.enqueue_seq == 3  # moved in the same update
     assert h.jobs.transition(job.id, "requeue", T0, if_seq=2) is None
+
+
+def test_a_requeued_job_is_out_of_reach_of_the_run_it_was_taken_from(h: Harness) -> None:  # noqa: F811
+    """`fail` and `cancel` are legal from `queued`: the seq is what stops the old run."""
+    job = h.add(status="running", enqueue_seq=1, heartbeat_at=OLD)
+    queued = h.jobs.transition(job.id, "requeue", T0, if_seq=1)
+    for event in ("fail", "cancel", "abandon", "succeed", "pause"):
+        assert h.jobs.transition(job.id, event, T0, if_seq=1) is None  # type: ignore[arg-type]
+    assert h.jobs.get_any(job.id) == queued
+    assert h.jobs.claim(job.id, 1, T0) is None  # nor by a late delivery of the old seq
+    assert h.jobs.claim(job.id, 2, T0) is not None
 
 
 @pytest.mark.parametrize(
