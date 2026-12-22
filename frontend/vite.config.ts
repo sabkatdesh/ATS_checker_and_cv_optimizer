@@ -44,7 +44,8 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5180, strictPort: true, proxy },
   preview: { port: 4180, strictPort: true, proxy },
-  build: { manifest: true },
+  // An inlined font would be a data: URL, which the security policy refuses.
+  build: { manifest: true, assetsInlineLimit: (file: string) => (file.endsWith('.woff2') ? false : undefined) },
   test: {
     environment: 'jsdom',
     globals: true,
