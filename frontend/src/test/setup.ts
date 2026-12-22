@@ -1,3 +1,4 @@
+import { configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
@@ -21,3 +22,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+// The first screen in each test file is compiled on demand, which takes over a second on a busy machine.
+configure({ asyncUtilTimeout: 5000 });
