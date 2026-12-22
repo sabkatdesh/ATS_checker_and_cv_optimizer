@@ -3,12 +3,12 @@
 The request never waits on the pipeline; a worker runs the job. Order:
 1. ping the queue (down: nothing is written);
 2. one transaction under the user lock: concurrency cap, hourly creation limit, daily cap,
-   session `queued`, reservation, job `queued`;
-3. bump enqueue_seq and enqueue. If that fails after the commit and the job is still queued,
-   it is abandoned (failed, key cleared), the hold released and the session failed, then the
-   error is raised. If the job is no longer queued (a worker claimed it: the enqueue reached
-   Redis after all) or its state is unknown, the start stands and the reply is a normal 202;
-   the worker or the reaper owns the job from there.
+   session `queued`, reservation, job `queued` and marked enqueued;
+3. enqueue with the seq the job was stored with. If that fails and the job is still queued, it
+   is abandoned (failed, key cleared), the hold released and the session failed, then the error
+   is raised. If the job is no longer queued (a worker claimed it: the enqueue reached Redis
+   after all) or its state is unknown, the start stands and the reply is a normal 202; the
+   worker or the reaper owns the job from there.
 """
 
 import asyncio
@@ -20,10 +20,9 @@ import structlog
 
 from app.container import Container
 from app.domain.common import uuid7
-from app.observability.alerts import alert
 from app.ports.credits import NewJob, NewSession
+from app.ports.jobs import FIRST_SEQ
 from app.ports.queue import QueueUnavailable
-from app.services.credits import CreditsService
 
 _log = structlog.get_logger("jobs")
 
@@ -33,31 +32,36 @@ class StartResult:
     session_id: str
     job_id: str
     price: int
-    balance: int | None  # None when the read after the reserve failed
+    balance: int  # left to spend right after the hold
 
 
 async def start_generation(
-    c: Container, user_id: str, new: NewSession, price: int, idem_key: str
+    c: Container,
+    user_id: str,
+    new: NewSession,
+    price: int,
+    idem_key: str,
+    *,
+    never_paid: bool | None = None,
 ) -> StartResult:
-    """Raises QueueUnavailable, ConcurrencyLimited, CreationRateLimited and the credit errors."""
+    """`never_paid` as just read for this start; None reads it. Raises QueueUnavailable,
+    ConcurrencyLimited, CreationRateLimited and the credit errors."""
     if new.user_id != user_id:
         raise ValueError("the session belongs to another user")
     await c.queue.ping()
     credits = c.credits_service
     job_id = uuid7()
     job = NewJob(job_id=job_id, idempotency_key=idem_key, now=c.job_clock.now())
-    reservation_id = await asyncio.to_thread(credits.start, new, job)
+    held = await asyncio.to_thread(credits.start, new, job, never_paid=never_paid)
     # Committed: a failure here abandons the still-queued job (and raises), or else leaves the
     # job to its worker or the reaper and the start stands.
     try:
-        seq = await asyncio.to_thread(c.jobs.mark_enqueued, job_id, c.job_clock.now())
-        await c.queue.enqueue("generate", job_id, enqueue_seq=seq)
+        await c.queue.enqueue("generate", job_id, enqueue_seq=FIRST_SEQ)
     except Exception as exc:
-        args = (c, user_id, new.session_id, job_id, reservation_id, enqueue_error_code(exc))
+        args = (c, user_id, new.session_id, job_id, held.reservation_id, enqueue_error_code(exc))
         if await asyncio.to_thread(_abandon, *args):
             raise
-    balance = await asyncio.to_thread(_balance_after_reserve, credits, user_id)
-    return StartResult(new.session_id, job_id, price, balance)
+    return StartResult(new.session_id, job_id, price, held.available)
 
 
 def enqueue_error_code(exc: Exception) -> str:
@@ -99,12 +103,3 @@ def _abandon(
         except Exception as exc:  # the reaper releases holds of terminal jobs
             _log.error("job.abandon_failed", step=step, error_type=type(exc).__name__)
     return True
-
-
-def _balance_after_reserve(credits: CreditsService, user_id: str) -> int | None:
-    """Available credits; None when the read fails, which must not undo a started run."""
-    try:
-        return credits.available(user_id)
-    except Exception as exc:
-        alert("credits.balance_read_failed", error_type=type(exc).__name__)
-        return None

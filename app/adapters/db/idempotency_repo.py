@@ -5,6 +5,7 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from app.adapters.db.errors import map_db_errors
+from app.adapters.db.one_shot import autocommit
 from app.ports.idempotency import BeginResult, InProgress, Mismatch, New, Replay
 from app.ports.repositories import JsonDict
 
@@ -35,7 +36,7 @@ class PgIdempotencyStore:
 
     def begin(self, user_id: str, key: str, route: str, request_hash: str) -> BeginResult:
         params = {"user_id": user_id, "key": key, "route": route, "request_hash": request_hash}
-        with map_db_errors(), self._pool.connection() as conn:
+        with map_db_errors(), autocommit(self._pool) as conn:
             if conn.execute(_INSERT, params).fetchone() is not None:
                 return New()
             row = conn.execute(_SELECT, params).fetchone()
@@ -54,11 +55,11 @@ class PgIdempotencyStore:
             "status_code": status_code,
             "response": Jsonb(body),
         }
-        with map_db_errors(), self._pool.connection() as conn:
+        with map_db_errors(), autocommit(self._pool) as conn:
             conn.execute(_COMPLETE, params)
 
     def release(self, user_id: str, key: str) -> None:
-        with map_db_errors(), self._pool.connection() as conn:
+        with map_db_errors(), autocommit(self._pool) as conn:
             conn.execute(_RELEASE, {"user_id": user_id, "key": key})
 
     def purge_older_than(self, hours: int) -> int:

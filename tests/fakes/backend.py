@@ -10,7 +10,7 @@ from app.container_credits import PaymentPorts
 from app.container_jobs import JobPorts
 from app.ports.auth import TokenVerifier
 from app.ports.clock import Clock
-from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
+from app.ports.credits import CreditOpsRepo, GenerationStartRepo, StartContext, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
 from app.ports.photos import PhotoRepo
@@ -111,12 +111,20 @@ class FakeBackend:
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
         self.credit_ops = MemoryCreditOps(self.credits)
         self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops, self.jobs)
+        self.generation_start.read_context = self._start_context
         self.jobs.is_held = self._is_held
         self.jobs.session_status = lambda sid: self.sessions.rows.get(sid, {}).get("status")
         self.job_events = MemoryJobEventsRepo(self.jobs, lambda: self.clock.now())
         self.queue = MemoryQueue(self.clock)
         self.tier_upgrades = MemoryTierUpgrade(self.sessions, self.credit_ops)
         self.payment_repo = MemoryPaymentRepo(self.credits, self.profiles)
+
+    def _start_context(self, user_id: str) -> StartContext:
+        return StartContext(
+            profile=self.master_profiles.get_default(user_id),
+            never_paid=self.profiles.never_paid(user_id),
+            tiers={str(t["id"]): str(t["tier"]) for t in self.templates.list_active()},
+        )
 
     def _is_held(self, reservation_id: str) -> bool:
         found = self.credit_ops.reservations.get(reservation_id)

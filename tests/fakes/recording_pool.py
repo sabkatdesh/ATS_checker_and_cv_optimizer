@@ -4,6 +4,8 @@ import re
 from contextlib import contextmanager
 from typing import Any
 
+from psycopg.pq import TransactionStatus
+
 
 class _Cursor:
     def __init__(self, rows: list[Any], rowcount: int) -> None:
@@ -17,7 +19,15 @@ class _Cursor:
         return list(self._rows)
 
 
+class _Info:
+    transaction_status = TransactionStatus.IDLE
+
+
 class RecordingConnection:
+    closed = False
+    autocommit = False
+    info = _Info()
+
     def __init__(self, rows: list[Any], log: list[tuple[str, Any]], rowcount: int = 1) -> None:
         self._rows = rows
         self.log = log

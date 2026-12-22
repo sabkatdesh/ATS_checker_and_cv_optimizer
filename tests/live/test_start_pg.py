@@ -3,17 +3,22 @@ its retry, and the times the row carries."""
 
 import asyncio
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import pytest
 
 from app.container_jobs import JobPorts
+from app.domain.credits.errors import DailyLimitReached
+from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
 from app.main import create_app
+from app.ports.credits import JobLimits, NewJob
 from app.ports.queue import QueueUnavailable
 from tests.fakes.frozen_clock import FrozenClock
 from tests.integration.test_pipeline_offline_fake import JD
-from tests.live._inproc import PRICE, claim, current, run, start
+from tests.live._inproc import PRICE, claim, current, new_session, run, start
+from tests.live._trace import traced
 
 SAME_REQUEST = "m6live-one-request-twice"
 
@@ -109,3 +114,57 @@ def test_a_real_queue_keeps_one_delivery_per_seq(container, live, db) -> None:
         assert not await c.queue.exists(f"{job.id}:{job.enqueue_seq + 1}")
 
     run(c, story())
+
+
+def test_a_start_asks_the_database_four_times(container, live, db, token) -> None:
+    """The offline budget (tests/integration/jobs/test_start_budget.py), as psycopg sends it."""
+    c = container()
+    bearer = {"Authorization": f"Bearer {token(live.user_a)}"}
+
+    async def story() -> list[tuple[str, str]]:
+        transport = httpx.ASGITransport(create_app(c))
+        async with httpx.AsyncClient(transport=transport, base_url="http://live") as http:
+            for key in ("m6live-warm-1", "m6live-traced"):  # the first one wakes the connections
+                with traced() as trace:
+                    headers = bearer | {"Idempotency-Key": key}
+                    body = {"job_description": JD}
+                    reply = await http.post("/sessions/start", json=body, headers=headers)
+                assert reply.status_code == 202, reply.text
+        total, held = db.fund(live.user_a, 0)
+        assert reply.json()["balance"] == total - held
+        return trace.db
+
+    # Not the request's: the pool adding a connection, or checking one that sat idle.
+    sent = [
+        words for who, words in run(c, story()) if who != "pool" and words != "(connection check)"
+    ]
+    assert len(sent) == 4, sent
+
+
+def test_each_limit_refuses_and_writes_nothing(container, live, db) -> None:
+    c = container()
+    first = run(c, start(c, live.user_a))
+    assert first.created_at is not None
+    now = first.created_at + timedelta(minutes=10, microseconds=1)
+    day = datetime.now(UTC) - timedelta(hours=1)
+    tables = ("cv_sessions", "jobs", "credit_reservations")
+    before = [db.count(t, live.user_a) for t in tables]
+    made, _ = c.jobs.created_since(live.user_a, now - timedelta(hours=1))
+
+    def attempt(cap: int, per_hour: int, daily: int | None) -> None:
+        new = new_session(live.user_a)
+        job = NewJob(job_id=new.session_id, idempotency_key=f"m6live-{new.session_id}", now=now)
+        limits = JobLimits(cap, per_hour)
+        idem = f"reserve:{new.session_id}"
+        c.generation_start.start(new, PRICE, idem, daily, day, job=job, limits=limits)
+
+    with pytest.raises(ConcurrencyLimited):
+        attempt(1, made, 1)  # the first limit in line answers
+    with pytest.raises(CreationRateLimited) as rate:
+        attempt(100, made, 1)
+    assert rate.value.limit == made
+    with pytest.raises(DailyLimitReached):
+        attempt(100, 1000, 1)
+    assert [db.count(t, live.user_a) for t in tables] == before
+    if made == 1:  # exact unless this user started something else within the hour
+        assert rate.value.retry_after_s == 50 * 60

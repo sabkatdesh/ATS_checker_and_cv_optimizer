@@ -1,20 +1,16 @@
-"""PgGenerationStartRepo: one transaction, lock then count then insert then reserve."""
+"""PgGenerationStartRepo: one statement per call, and what each outcome becomes."""
 
 from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
 
+from app.adapters.db.errors import DbConflict
 from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.domain.credits.errors import DailyLimitReached, InsufficientCredits
 from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
-from app.ports.credits import JobLimits, NewJob, NewSession
-from tests.fakes.recording_pool import (
-    RecordingConnection,
-    RecordingPool,
-    _Cursor,
-    assert_user_scoped,
-)
+from app.ports.credits import JobLimits, NewJob, NewSession, StartContext, Started
+from tests.fakes.recording_pool import RecordingConnection, RecordingPool, assert_user_scoped
 
 UID = "11111111-1111-1111-1111-111111111111"
 SID = "22222222-2222-2222-2222-222222222222"
@@ -31,70 +27,114 @@ NEW = NewSession(
 )
 
 
-def _steps(pool):
-    names = []
-    for sql, _ in pool.log:
-        for marker, name in (
-            ("pg_advisory_xact_lock", "lock"),
-            ("count(*)", "count"),
-            ("insert into public.cv_sessions", "insert"),
-            ("credits_reserve", "reserve"),
-        ):
-            if marker in sql:
-                names.append(name)
-                break
-        else:
-            names.append(sql)
-    return names
+JID = "33333333-3333-3333-3333-333333333333"
+NOW = datetime(2026, 12, 18, 12, 0, 0, 123456, tzinfo=UTC)
+IDEM = "start-attempt-1"
+JOB = NewJob(job_id=JID, idempotency_key=IDEM, now=NOW)
+LIMITS = JobLimits(concurrency_cap=2, creations_per_hour=10)
+STARTED = {"outcome": "started", "reservation": "res-1", "available": 12, "oldest": None}
 
 
-def _start(pool, cap=5):
-    return PgGenerationStartRepo(pool).start(NEW, 8, f"reserve:{SID}", cap, DAY)
+def _start(pool, cap=5, job=JOB, limits=LIMITS):
+    repo = PgGenerationStartRepo(pool)
+    return repo.start(NEW, 8, f"reserve:{SID}", cap, DAY, job=job, limits=limits)
 
 
-def test_capped_start_runs_in_one_transaction():
-    pool = RecordingPool(rows=[{"n": 4, "id": "res-1"}])
-    assert _start(pool) == "res-1"
-    assert _steps(pool) == ["begin", "lock", "count", "insert", "reserve", "commit"]
-    params = [p for _, p in pool.log[1:-1]]
-    assert params[1] == {"user_id": UID, "day_start_utc": DAY}
-    assert (params[2]["paid_tier"], params[2]["price_credits"]) == ("standard", 8)
-    assert params[3] == {
-        "user_id": UID,
-        "session_id": SID,
-        "amount": 8,
-        "idem": f"reserve:{SID}",
+def _refused(**row):
+    return RecordingPool(rows=[{**STARTED, "reservation": None, "available": None, **row}])
+
+
+def test_a_start_is_one_statement():
+    pool = RecordingPool(rows=[STARTED])
+    assert _start(pool) == Started("res-1", 12)
+    ((sql, params),) = pool.log
+    assert "from public.start_generation(" in sql
+    assert (params["user_id"], params["amount"], params["idem"]) == (UID, 8, f"reserve:{SID}")
+    assert (params["daily_cap"], params["day_start_utc"]) == (5, DAY)
+    assert (params["concurrency_cap"], params["per_hour"]) == (2, 10)
+    assert params["cap_statuses"] == ["cancelling", "queued", "running"]
+    assert params["window_start"] == NOW - timedelta(hours=1) + timedelta(microseconds=1)
+    assert params["session"].obj == {
+        "id": SID,
+        "status": "queued",
+        "jd_text": "jd",
+        "source_cv": {"full_name": "A"},
+        "options": {"cover_letter": False},
+        "template_id": "classic",
+        "paid_tier": "standard",
+        "price_credits": 8,
     }
 
 
-def test_uncapped_start_skips_the_lock_and_count():
-    pool = RecordingPool(rows=[{"id": "res-1"}])
+def test_the_job_is_stored_as_enqueued_with_the_first_seq():
+    pool = RecordingPool(rows=[STARTED])
     _start(pool, cap=None)
-    assert _steps(pool) == ["begin", "insert", "reserve", "commit"]
+    params = pool.log[0][1]
+    job = params["job"].obj
+    assert (job["id"], job["session_id"], job["user_id"]) == (JID, SID, UID)
+    assert (job["kind"], job["status"], job["enqueue_seq"]) == ("generate", "queued", 1)
+    assert job["idempotency_key"] == IDEM
+    assert job["created_at"] == job["enqueued_at"] == "2026-12-18T12:00:00.123456+00:00"
+    assert params["daily_cap"] is None
 
 
-def test_at_the_cap_nothing_is_inserted():
-    pool = RecordingPool(rows=[{"n": 5}])
+def test_a_start_without_a_job_asks_for_no_job_limits():
+    pool = RecordingPool(rows=[STARTED])
+    _start(pool, job=None, limits=None)
+    params = pool.log[0][1]
+    assert params["session"].obj["status"] == "running"
+    assert params["job"] is params["concurrency_cap"] is params["per_hour"] is None
+
+
+def test_at_the_concurrency_cap():
+    with pytest.raises(ConcurrencyLimited) as e:
+        _start(_refused(outcome="concurrency"))
+    assert (e.value.limit, e.value.retry_after_s) == (2, 0)
+
+
+def test_over_the_creation_rate_retry_after_is_when_the_oldest_leaves_the_hour():
+    oldest = NOW - timedelta(minutes=50, seconds=30)
+    with pytest.raises(CreationRateLimited) as e:
+        _start(_refused(outcome="rate", oldest=oldest))
+    assert (e.value.limit, e.value.retry_after_s) == (10, 9 * 60 + 30)
+
+
+def test_at_the_daily_cap():
     with pytest.raises(DailyLimitReached) as e:
-        _start(pool)
+        _start(_refused(outcome="daily"))
     assert e.value.limit == 5
-    assert _steps(pool) == ["begin", "lock", "count", "rollback"]
 
 
-def test_insufficient_credits_rolls_back_the_session_insert():
+def test_an_unknown_outcome_is_not_a_start():
+    with pytest.raises(RuntimeError):
+        _start(_refused(outcome="other"))
+
+
+@pytest.mark.parametrize(
+    ("raised", "expected"),
+    [
+        (psycopg.errors.RaiseException("INSUFFICIENT_CREDITS"), InsufficientCredits),
+        (psycopg.errors.UniqueViolation("jobs_user_id_idempotency_key"), DbConflict),
+    ],
+)
+def test_database_rejections_are_mapped(raised, expected):
     class Refusing(RecordingConnection):
         def execute(self, sql, params=None):
-            cursor = super().execute(sql, params)
-            if "credits_reserve" in sql:
-                raise psycopg.errors.RaiseException("INSUFFICIENT_CREDITS")
-            return cursor
+            raise raised
 
-    pool = RecordingPool(rows=[{"n": 0}])
+    pool = RecordingPool()
     pool.connection_class = Refusing
-    with pytest.raises(InsufficientCredits) as e:
+    with pytest.raises(expected) as e:
         _start(pool)
-    assert e.value.required == 8
-    assert _steps(pool) == ["begin", "lock", "count", "insert", "reserve", "rollback"]
+    if expected is InsufficientCredits:
+        assert e.value.required == 8
+
+
+def test_a_job_without_limits_is_refused():
+    pool = RecordingPool()
+    with pytest.raises(ValueError):
+        _start(pool, limits=None)
+    assert pool.log == []
 
 
 def test_count_today_excludes_failed_sessions():
@@ -107,109 +147,21 @@ def test_count_today_excludes_failed_sessions():
     assert_user_scoped(sql)
 
 
-# --- with a job: caps and the job insert share the transaction (M6 Task 6) ------------------
-
-JID = "33333333-3333-3333-3333-333333333333"
-NOW = datetime(2026, 12, 18, 12, tzinfo=UTC)
-IDEM = "start-attempt-1"
-JOB = NewJob(job_id=JID, idempotency_key=IDEM, now=NOW)
-LIMITS = JobLimits(concurrency_cap=2, creations_per_hour=10)
-
-
-def _job_steps(pool):
-    names = []
-    for sql, _ in pool.log:
-        for marker, name in (
-            ("pg_advisory_xact_lock", "lock"),
-            ("kind = 'generate' and status = ANY", "cap"),
-            ("min(created_at)", "rate"),
-            ("from public.cv_sessions", "daily"),
-            ("insert into public.cv_sessions", "insert"),
-            ("credits_reserve", "reserve"),
-            ("insert into public.jobs", "job"),
-        ):
-            if marker in sql:
-                names.append(name)
-                break
-        else:
-            names.append(sql)
-    return names
+def _context(**row) -> StartContext:
+    pool = RecordingPool(rows=[{"never_paid": True, "tiers": {"classic": "standard"}, **row}])
+    found = PgGenerationStartRepo(pool).context(UID)
+    ((sql, params),) = pool.log
+    assert params == {"user_id": UID} and sql.count("user_id = %(user_id)s") == 3
+    assert "where t.is_active" in sql
+    return found
 
 
-def _start_job(pool, cap=5):
-    repo = PgGenerationStartRepo(pool)
-    return repo.start(NEW, 8, f"reserve:{SID}", cap, DAY, job=JOB, limits=LIMITS)
+def test_context_is_one_read():
+    found = _context(has_profile=True, cv_data={"full_name": "A", "user_id": "old"})
+    profile = {"full_name": "A", "user_id": UID}
+    assert found == StartContext(profile, True, {"classic": "standard"})
 
 
-def test_job_start_checks_limits_and_inserts_the_job_in_one_transaction():
-    pool = RecordingPool(rows=[{"n": 0, "oldest": None, "id": "res-1"}])
-    assert _start_job(pool) == "res-1"
-    assert _job_steps(pool) == [
-        "begin",
-        "lock",
-        "cap",
-        "rate",
-        "daily",
-        "insert",
-        "reserve",
-        "job",
-        "commit",
-    ]
-    assert_user_scoped(pool.log[4][0])  # the daily count
-    assert_user_scoped(pool.log[5][0])  # the session insert
-    cap_sql, cap_params = pool.log[2]
-    assert "user_id = %s" in cap_sql
-    assert cap_params == (UID, ["cancelling", "queued", "running"])
-    rate_sql, rate_params = pool.log[3]
-    assert "user_id = %s" in rate_sql and "created_at >= %s" in rate_sql
-    assert rate_params == (UID, NOW - timedelta(hours=1) + timedelta(microseconds=1))
-    assert pool.log[5][1]["status"] == "queued"
-    job_sql, job_values = pool.log[7]
-    assert "user_id" in job_sql
-    assert job_values[:5] == [JID, SID, UID, "generate", "queued"]
-    assert "res-1" in job_values and IDEM in job_values and NOW in job_values
-
-
-def test_job_start_locks_an_uncapped_user_and_skips_only_the_daily_count():
-    pool = RecordingPool(rows=[{"n": 0, "oldest": None, "id": "res-1"}])
-    _start_job(pool, cap=None)
-    assert _job_steps(pool) == [
-        "begin",
-        "lock",
-        "cap",
-        "rate",
-        "insert",
-        "reserve",
-        "job",
-        "commit",
-    ]
-
-
-def test_at_the_concurrency_cap_nothing_is_written():
-    pool = RecordingPool(rows=[{"n": 2, "oldest": None}])
-    with pytest.raises(ConcurrencyLimited) as e:
-        _start_job(pool)
-    assert (e.value.limit, e.value.retry_after_s) == (2, 0)
-    assert _job_steps(pool) == ["begin", "lock", "cap", "rollback"]
-
-
-def test_over_the_creation_rate_retry_after_is_when_the_oldest_leaves_the_hour():
-    oldest = NOW - timedelta(minutes=50, seconds=30)
-
-    class Counts(RecordingConnection):
-        def execute(self, sql, params=None):
-            self.log.append((sql, params))
-            n = 10 if "min(created_at)" in sql else 0
-            return _Cursor([{"n": n, "oldest": oldest}], 1)
-
-    pool = RecordingPool()
-    pool.connection_class = Counts
-    with pytest.raises(CreationRateLimited) as e:
-        _start_job(pool)
-    assert (e.value.limit, e.value.retry_after_s) == (10, 9 * 60 + 30)
-    assert _job_steps(pool) == ["begin", "lock", "cap", "rate", "rollback"]
-
-
-def test_a_job_without_limits_is_refused():
-    with pytest.raises(ValueError):
-        PgGenerationStartRepo(RecordingPool()).start(NEW, 8, "k", None, DAY, job=JOB)
+def test_context_without_a_profile_or_templates():
+    assert _context(has_profile=False, cv_data=None, tiers=None) == StartContext(None, True, {})
+    assert _context(has_profile=True, cv_data=None).profile == {"user_id": UID}

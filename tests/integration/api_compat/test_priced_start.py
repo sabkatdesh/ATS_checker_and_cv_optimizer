@@ -266,25 +266,25 @@ def test_unqueueable_run_returns_the_credits(client, ready):
     assert ready.idempotency.rows == {}
 
 
-def test_balance_read_failure_after_the_reserve_still_starts(client, ready):
+def test_the_balance_comes_with_the_start(client, ready):
+    """Nothing is read after the commit, so nothing can fail between it and the reply."""
+
     def down(user_id):
         raise DbUnavailable
 
+    client.auto_drain = False
     real_start = ready.generation_start.start
-
     original = ready.credits.balance
 
     def start_then_lose_the_database(*args, **kwargs):
-        reservation_id = real_start(*args, **kwargs)
+        started = real_start(*args, **kwargs)
         ready.credits.balance = down
-        return reservation_id
+        return started
 
     ready.generation_start.start = start_then_lose_the_database
-    client.auto_drain = False
     r = _start(client)
-    assert r.status_code == 202
-    assert r.json()["balance"] is None
     ready.credits.balance = original
+    assert (r.status_code, r.json()["balance"]) == (202, 92)
     client.drain()
     assert len(ready.credit_ops.reservations) == 1
     assert [c[0] for c in ready.pipeline.calls].count("run") == 1

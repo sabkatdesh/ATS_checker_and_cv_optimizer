@@ -28,6 +28,8 @@ INSERT = (
     "%s, %s, %s, %s, coalesce(%s, now()))"
 )
 
+CREATE_LIMITED = "select created, oldest from public.create_limited_job(%s, %s, %s, %s)"
+
 CLAIM = (
     "update public.jobs set status = %s, attempt = attempt + 1, started_at = %s, "
     "heartbeat_at = %s, updated_at = %s where id = %s and status = ANY(%s) and enqueue_seq = %s"

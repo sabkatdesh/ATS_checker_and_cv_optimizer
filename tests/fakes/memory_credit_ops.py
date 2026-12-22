@@ -33,6 +33,9 @@ class MemoryCreditOps:
         self._credits = credits
         self.reservations: dict[str, _Reservation] = {}
 
+    def balance_of(self, user_id: str) -> tuple[int, int]:
+        return self._credits.balance(user_id)
+
     def _replayed(self, user_id: str, kind: str, idem: str) -> JsonDict | None:
         old = self._credits.by_key.get(idem)
         if old is not None and (old["user_id"], old["kind"]) != (user_id, kind):

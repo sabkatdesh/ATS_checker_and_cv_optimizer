@@ -8,7 +8,9 @@ from psycopg.types.json import Jsonb
 
 from app.adapters.db import jobs_sql as q
 from app.adapters.db.errors import map_db_errors
-from app.adapters.db.job_limits import USER_LOCK, check_creation_rate
+from app.adapters.db.job_limits import rate_retry_after, rate_window_start
+from app.adapters.db.one_shot import autocommit
+from app.domain.jobs.errors import CreationRateLimited
 from app.domain.jobs.status import CAP_COUNTED
 from app.domain.jobs.transitions import JobEvent, next_status, sources
 from app.ports.jobs import JSON_FIELDS, MISMATCH_WINDOW, REFUND_ORDER, JobRow
@@ -36,6 +38,12 @@ def insert_job(conn: Any, row: JobRow) -> None:
         _json(getattr(row, c)) if c in JSON_FIELDS else getattr(row, c) for c in _INSERT_ORDER
     ]
     conn.execute(q.INSERT, values)
+
+
+def job_json(row: JobRow) -> Jsonb:
+    """The row for the SQL functions that insert one; Postgres keeps the microseconds."""
+    values = {c: getattr(row, c) for c in _INSERT_ORDER}
+    return Jsonb({c: v.isoformat() if isinstance(v, datetime) else v for c, v in values.items()})
 
 
 class PgJobsRepo:
@@ -67,10 +75,11 @@ class PgJobsRepo:
     def create_limited(self, row: JobRow, per_hour: int) -> None:
         if row.created_at is None:
             raise ValueError("a limited job needs created_at")
-        with map_db_errors(), self._pool.connection() as conn, conn.transaction():
-            conn.execute(USER_LOCK, {"user_id": row.user_id})
-            check_creation_rate(conn, row.user_id, row.created_at, per_hour)
-            insert_job(conn, row)
+        params = (row.user_id, job_json(row), per_hour, rate_window_start(row.created_at))
+        with map_db_errors(), autocommit(self._pool) as conn:
+            r = conn.execute(q.CREATE_LIMITED, params).fetchone()
+        if not r["created"]:
+            raise CreationRateLimited(per_hour, rate_retry_after(r["oldest"], row.created_at))
 
     def request_cancel(
         self, user_id: str, job_id: str, now: datetime, *, new_only: bool = False

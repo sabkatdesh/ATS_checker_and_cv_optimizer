@@ -8,7 +8,7 @@ from app.adapters.db.generation_start_repo import queued_job
 from app.adapters.db.job_limits import rate_window_start, refuse_over_limit
 from app.domain.credits.errors import DailyLimitReached
 from app.domain.jobs.errors import ConcurrencyLimited
-from app.ports.credits import JobLimits, NewJob, NewSession
+from app.ports.credits import JobLimits, NewJob, NewSession, StartContext, Started
 from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_jobs_repo import MemoryJobsRepo
 from tests.fakes.memory_session_repos import MemorySessionRepo
@@ -26,7 +26,12 @@ class MemoryGenerationStart:
         self._sessions, self._credit_ops = sessions, credit_ops
         self._jobs = jobs if jobs is not None else MemoryJobsRepo()
         self._lock = threading.Lock()
+        # FakeBackend reads its other fakes here.
+        self.read_context: Callable[[str], StartContext] = lambda uid: StartContext(None, True, {})
         self.clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+
+    def context(self, user_id: str) -> StartContext:
+        return self.read_context(user_id)
 
     def count_today(self, user_id: str, day_start_utc: datetime) -> int:
         return sum(
@@ -49,7 +54,7 @@ class MemoryGenerationStart:
         day_start_utc: datetime,
         job: NewJob | None = None,
         limits: JobLimits | None = None,
-    ) -> str:
+    ) -> Started:
         if job is not None and limits is None:
             raise ValueError("a job start needs its limits")
         with self._lock:
@@ -78,4 +83,5 @@ class MemoryGenerationStart:
                 raise
             if job is not None:
                 self._jobs.insert(None, queued_job(new, job, reservation_id))
-            return reservation_id
+            balance, held = self._credit_ops.balance_of(new.user_id)
+            return Started(reservation_id, balance - held)

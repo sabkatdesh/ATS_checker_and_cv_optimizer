@@ -9,13 +9,14 @@ import asyncio
 
 from app.container import Container
 from app.domain.common import uuid7
-from app.ports.jobs import JobRow
+from app.ports.jobs import FIRST_SEQ, JobRow
 from app.services.job_start import abandon_job, enqueue_error_code
 
 
 async def start_import(c: Container, user_id: str, cv_text: str, idem_key: str | None) -> str:
     """The new job's id. Raises QueueUnavailable and CreationRateLimited."""
     await c.queue.ping()  # down: nothing is written
+    now = c.job_clock.now()
     job = JobRow(
         id=uuid7(),
         session_id=None,
@@ -24,13 +25,14 @@ async def start_import(c: Container, user_id: str, cv_text: str, idem_key: str |
         status="queued",
         input={"cv_text": cv_text},
         idempotency_key=idem_key,
-        created_at=c.job_clock.now(),
+        created_at=now,
+        enqueue_seq=FIRST_SEQ,
+        enqueued_at=now,
     )
     per_hour = c.settings.limits.job_creations_per_hour
     await asyncio.to_thread(c.jobs.create_limited, job, per_hour)
     try:
-        seq = await asyncio.to_thread(c.jobs.mark_enqueued, job.id, c.job_clock.now())
-        await c.queue.enqueue("import_profile", job.id, enqueue_seq=seq)
+        await c.queue.enqueue("import_profile", job.id, enqueue_seq=FIRST_SEQ)
     except Exception as exc:
         if await asyncio.to_thread(abandon_job, c, job.id, enqueue_error_code(exc)):
             raise

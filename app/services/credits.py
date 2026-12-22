@@ -21,6 +21,8 @@ from app.ports.credits import (
     JobLimits,
     NewJob,
     NewSession,
+    StartContext,
+    Started,
     TierUpgrade,
     TierUpgradeRepo,
 )
@@ -33,6 +35,27 @@ from app.ports.repositories import (
 )
 
 DEFAULT_TEMPLATE = "classic"
+
+
+def choose_template(
+    requested: str | None, profile: JsonDict | None, active_tier: Callable[[str], str | None]
+) -> tuple[str, str]:
+    """(id, tier) of the requested template, else the profile's preferred one, else classic.
+    Only an explicit request is refused; a stale preference falls back."""
+    if requested is not None:
+        tier = active_tier(requested)
+        if tier is None:
+            raise UnknownTemplate(requested)
+        return requested, tier
+    preferred = (profile or {}).get("preferred_template")
+    if isinstance(preferred, str) and preferred:
+        tier = active_tier(preferred)
+        if tier is not None:
+            return preferred, tier
+    tier = active_tier(DEFAULT_TEMPLATE)
+    if tier is None:
+        raise UnknownTemplate(DEFAULT_TEMPLATE)
+    return DEFAULT_TEMPLATE, tier
 
 
 class CreditsService:
@@ -57,47 +80,45 @@ class CreditsService:
         self._generation_start = generation_start
         self._tier_upgrades = tier_upgrades
 
-    def _template(self, user_id: str, requested: str | None) -> JsonDict:
-        """The requested template, else the profile's preferred one, else classic. Only an
-        explicit request is refused; a stale preference falls back."""
-        if requested is not None:
-            row = self._templates.get_active(requested)
-            if row is None:
-                raise UnknownTemplate(requested)
-            return row
-        preferred = (self._master_profiles.get_default(user_id) or {}).get("preferred_template")
-        if isinstance(preferred, str) and preferred:
-            row = self._templates.get_active(preferred)
-            if row is not None:
-                return row
-        row = self._templates.get_active(DEFAULT_TEMPLATE)
-        if row is None:
-            raise UnknownTemplate(DEFAULT_TEMPLATE)
-        return row
+    def _active_tier(self, template_id: str) -> str | None:
+        row = self._templates.get_active(template_id)
+        return None if row is None else str(row["tier"])
 
     def priced_template(
         self, user_id: str, template_id: str | None, cover_letter: bool, deep_tailoring: bool
     ) -> tuple[str, PriceQuote]:
         """The template to use and its price; the tier comes from the database only."""
-        row = self._template(user_id, template_id)
-        price = quote(
-            self._pricing,
-            str(row["tier"]),
-            cover_letter=cover_letter,
-            deep_tailoring=deep_tailoring,
-        )
-        return str(row["id"]), price
+        profile = self._master_profiles.get_default(user_id) if template_id is None else None
+        chosen, tier = choose_template(template_id, profile, self._active_tier)
+        return chosen, self._quote(tier, cover_letter, deep_tailoring)
+
+    def start_context(self, user_id: str) -> StartContext:
+        return self._generation_start.context(user_id)
+
+    def priced_in(
+        self, context: StartContext, template_id: str | None, cover_letter: bool
+    ) -> tuple[str, PriceQuote]:
+        """priced_template() for a start, from what was already read."""
+        chosen, tier = choose_template(template_id, context.profile, context.tiers.get)
+        return chosen, self._quote(tier, cover_letter, deep_tailoring=False)
+
+    def _quote(self, tier: str, cover_letter: bool, deep_tailoring: bool) -> PriceQuote:
+        return quote(self._pricing, tier, cover_letter=cover_letter, deep_tailoring=deep_tailoring)
 
     def quote_for(
         self, user_id: str, template_id: str | None, cover_letter: bool, deep_tailoring: bool
     ) -> PriceQuote:
         return self.priced_template(user_id, template_id, cover_letter, deep_tailoring)[1]
 
-    def start(self, new: NewSession, job: NewJob | None = None) -> str:
-        """Create the session (and its queued job) and hold its price; returns the reservation
-        id. Raises DailyLimitReached, ConcurrencyLimited or CreationRateLimited with retry_after."""
+    def start(
+        self, new: NewSession, job: NewJob | None = None, *, never_paid: bool | None = None
+    ) -> Started:
+        """Create the session (and its queued job) and hold its price. `never_paid` as just read
+        for this start; None reads it. Raises DailyLimitReached, ConcurrencyLimited or
+        CreationRateLimited with retry_after."""
         window = self._today()
-        never_paid = self._profiles.never_paid(new.user_id)
+        if never_paid is None:
+            never_paid = self._profiles.never_paid(new.user_id)
         cap = self._limits.never_paid_daily_generations if never_paid else None
         limits = None if job is None else self._job_limits(never_paid)
         try:

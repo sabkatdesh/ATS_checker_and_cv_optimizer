@@ -48,6 +48,23 @@ class JobLimits:
 
 
 @dataclass(frozen=True)
+class StartContext:
+    """What a start is checked and priced with, read together."""
+
+    profile: JsonDict | None  # as MasterProfileRepo.get_default
+    never_paid: bool  # as ProfileRepo.never_paid
+    tiers: dict[str, str]  # tier by id of every active template
+
+
+@dataclass(frozen=True)
+class Started:
+    """A stored start: its hold, and the credits left to spend right after it."""
+
+    reservation_id: str
+    available: int
+
+
+@dataclass(frozen=True)
 class TierUpgrade:
     """The session's paid tier after an upgrade request, and what that request charged."""
 
@@ -105,6 +122,10 @@ class TierUpgradeRepo(Protocol):
 
 
 class GenerationStartRepo(Protocol):
+    def context(self, user_id: str) -> StartContext:
+        """One read; writes and locks nothing."""
+        ...
+
     def start(
         self,
         new: NewSession,
@@ -114,17 +135,17 @@ class GenerationStartRepo(Protocol):
         day_start_utc: datetime,
         job: NewJob | None = None,
         limits: JobLimits | None = None,
-    ) -> str:
-        """Insert the session and reserve `amount` in one transaction; returns the
-        reservation id. With a `daily_cap`, concurrent starts of one user are serialised
-        and count_today() must be below it. Raises DailyLimitReached (retry_after_s is 0:
-        the caller owns the clock and the time zone) or the errors of
-        CreditOpsRepo.reserve; either way nothing is stored.
+    ) -> Started:
+        """Insert the session and reserve `amount` in one transaction. With a `daily_cap`,
+        concurrent starts of one user are serialised and count_today() must be below it.
+        Raises DailyLimitReached (retry_after_s is 0: the caller owns the clock and the time
+        zone) or the errors of CreditOpsRepo.reserve; either way nothing is stored.
 
         With a `job` (and its `limits`) the user is always locked, the session starts
         `queued`, and the same transaction checks the concurrency cap (ConcurrencyLimited,
         retry_after_s 0) and the hourly creation limit (CreationRateLimited, retry_after_s =
-        oldest + 1h - job.now), then inserts the queued generate job holding the reservation."""
+        oldest + 1h - job.now), then inserts the queued generate job holding the reservation.
+        The job is stored as enqueued at job.now with FIRST_SEQ, the seq its delivery carries."""
         ...
 
     def count_today(self, user_id: str, day_start_utc: datetime) -> int:

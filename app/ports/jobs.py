@@ -31,11 +31,13 @@ TRANSITION_FIELDS: frozenset[str] = frozenset(
 #
 # The enqueue_seq protocol. A delivery is named `job:seq` and only claims a queued job that still
 # has that seq; the claimed seq is then the run's identity (`if_seq`, heartbeat).
-# - start, import, resume: the job is already queued; `mark_enqueued` adds 1 and the delivery
-#   carries the new seq.
+# - start, import: the job is inserted with FIRST_SEQ and its `enqueued_at`, and the delivery
+#   carries that seq. If the delivery is never made, or the reaper overtakes it, see `reenqueue`.
+# - resume: the job is already queued; `mark_enqueued` adds 1 and the delivery carries the new seq.
 # - requeue: a run may still be out there with the old seq, so the seq moves in the same UPDATE as
 #   the status, and the delivery carries the seq that UPDATE returned. No mark_enqueued after it.
 # - a delivery lost or never made: `reenqueue` adds 1, once, for the reaper that read the seq.
+FIRST_SEQ = 1
 SEQ_BUMPING_EVENTS: frozenset[JobEvent] = frozenset({"requeue"})
 JSON_FIELDS: frozenset[str] = frozenset({"result", "input"})
 # How far back session_mismatches looks at ended jobs; the reaper meets them within minutes.

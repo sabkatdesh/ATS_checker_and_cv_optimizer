@@ -8,10 +8,10 @@ import pytest
 from app.adapters.db.errors import DbUnavailable
 from app.adapters.db.idempotency_repo import PgIdempotencyStore
 from app.ports.idempotency import InProgress, Mismatch, New, Replay
-from tests.fakes.recording_pool import RecordingPool, assert_user_scoped
+from tests.fakes.recording_pool import RecordingConnection, RecordingPool, assert_user_scoped
 
 
-class ScriptedPool:
+class ScriptedPool(RecordingConnection):
     """One row (or None) per statement, in order."""
 
     def __init__(self, *rows) -> None:

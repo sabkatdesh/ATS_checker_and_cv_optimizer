@@ -76,8 +76,10 @@ async def _start_generation(
     available = 0
     with credit_problems(lambda: available):
         try:
-            new = await asyncio.to_thread(_priced_session, c, user_id, body)
-            started = await start_generation(c, user_id, new, new.price_credits, idem_key)
+            new, never_paid = await asyncio.to_thread(_priced_session, c, user_id, body)
+            started = await start_generation(
+                c, user_id, new, new.price_credits, idem_key, never_paid=never_paid
+            )
         except InsufficientCredits:  # the 402 shows the balance: read it off the event loop
             available = await asyncio.to_thread(credits.available, user_id)
             raise
@@ -91,13 +93,17 @@ async def _start_generation(
     }
 
 
-def _priced_session(c: Container, user_id: str, body: StartSessionRequest) -> NewSession:
-    """Validate the request and price it: the session a start inserts. Writes nothing."""
+def _priced_session(
+    c: Container, user_id: str, body: StartSessionRequest
+) -> tuple[NewSession, bool]:
+    """Validate the request and price it: the session a start inserts, and whether its user has
+    never paid. One read of the database; writes nothing."""
     jd_check = validate_jd(body.job_description)
     if not jd_check.is_valid:
         raise HTTPException(status_code=400, detail=jd_check.user_message)
 
-    profile = c.master_profiles.get_default(user_id)
+    context = c.credits_service.start_context(user_id)
+    profile = context.profile
     if not profile:
         raise HTTPException(
             status_code=400, detail="Please complete your profile first before generating a CV"
@@ -114,8 +120,8 @@ def _priced_session(c: Container, user_id: str, body: StartSessionRequest) -> Ne
             missing=missing,
         )
 
-    template_id, price = c.credits_service.priced_template(
-        user_id, body.template_id, body.cover_letter, deep_tailoring=False
+    template_id, price = c.credits_service.priced_in(
+        context, body.template_id, bool(body.cover_letter)
     )
     if body.quoted_price is not None and body.quoted_price != price.total:
         raise AppError(
@@ -125,7 +131,7 @@ def _priced_session(c: Container, user_id: str, body: StartSessionRequest) -> Ne
             "The price has changed. Confirm the new price to continue.",
             price=price.total,
         )
-    return NewSession(
+    new = NewSession(
         user_id=user_id,
         session_id=uuid7(),
         jd_text=body.job_description,
@@ -139,6 +145,7 @@ def _priced_session(c: Container, user_id: str, body: StartSessionRequest) -> Ne
         paid_tier=price.tier,
         price_credits=price.total,
     )
+    return new, context.never_paid
 
 
 @router.post("/sessions/{thread_id}/reply")

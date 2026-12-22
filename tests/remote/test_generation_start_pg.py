@@ -7,6 +7,7 @@ import pytest
 
 from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.domain.credits.errors import DailyLimitReached, InsufficientCredits
+from app.ports.credits import Started
 from tests.remote._credit_helpers import (
     app_container,
     insert_session_row,
@@ -30,7 +31,7 @@ def test_start_stores_the_session_and_holds_its_price(
     grant(backend_conn, uid, 20, new_key("m5-start"))
     new = new_session(uid, price=13)
 
-    rid = app_container(backend_pool, remote_env).credits_service.start(new)
+    started = app_container(backend_pool, remote_env).credits_service.start(new)
 
     row = session_row(backend_conn, new.session_id)
     assert row is not None
@@ -42,12 +43,19 @@ def test_start_stores_the_session_and_holds_its_price(
         new.options,
     )
     assert reservations(backend_conn, uid) == [
-        {"id": rid, "session_id": new.session_id, "amount": 13, "captured": 0, "status": "held"}
+        {
+            "id": started.reservation_id,
+            "session_id": new.session_id,
+            "amount": 13,
+            "captured": 0,
+            "status": "held",
+        }
     ]
     held = [r for r in ledger_rows(backend_conn, uid) if r["kind"] == "reserve"]
     assert [(r["delta_held"], r["idempotency_key"]) for r in held] == [
         (13, f"reserve:{new.session_id}")
     ]
+    assert started.available == 7
     assert assert_invariant(backend_conn, uid) == (20, 13)
 
 
@@ -92,7 +100,7 @@ def test_cap_holds_under_six_concurrent_starts(user_a, backend_conn: Conn, remot
 
     refused = [i for i, r in enumerate(results) if isinstance(r, DailyLimitReached)]
     assert len(refused) == 1, [type(r).__name__ for r in results]
-    assert sum(isinstance(r, str) for r in results) == 5
+    assert sum(isinstance(r, Started) for r in results) == 5
     assert session_count(backend_conn, uid) == 5
     assert session_row(backend_conn, news[refused[0]].session_id) is None
     assert len(reservations(backend_conn, uid)) == 5
