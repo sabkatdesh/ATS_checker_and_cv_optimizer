@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createActiveRunStore, isRunGone, pollOutcome, stoppedNotice } from '../src/lib/activeRun.js'
+import { createActiveRunStore, isRunGone, jobIdFrom, pollOutcome, stoppedNotice } from '../src/lib/activeRun.js'
 
 function memoryStorage() {
   const items = new Map()
@@ -62,6 +62,14 @@ test('a gone answer to an action is recognised', () => {
   assert.equal(isRunGone({ status: 409, data: { code: 'JOB_NOT_CANCELLABLE' } }), true)
   assert.equal(isRunGone({ status: 400, data: {} }), false)
   assert.equal(isRunGone({ status: 0, data: {} }), false)
+})
+
+test('a reloaded page takes the job id from the status poll', () => {
+  assert.equal(jobIdFrom(null, { status: 'running', job_id: 'job-1' }), 'job-1')
+  assert.equal(jobIdFrom('job-1', { status: 'running', job_id: 'job-1' }), 'job-1')
+  assert.equal(jobIdFrom('job-1', { status: 'running' }), 'job-1') // an answer without one
+  assert.equal(jobIdFrom(null, { status: 'running', job_id: null }), null) // a run without a job
+  assert.equal(jobIdFrom(null, undefined), null)
 })
 
 test('a stopped run says why', () => {

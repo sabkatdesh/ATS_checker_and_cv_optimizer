@@ -29,6 +29,10 @@ export function pollOutcome({ ok, status, data }) {
   return FINISHED.includes(data.status) ? 'finished' : 'active'
 }
 
+// The run's job id, for live progress and Stop: the one a start or reply gave, else the poll's
+// (a reloaded page has only the thread id).
+export const jobIdFrom = (known, data) => known ?? data?.job_id ?? null
+
 // An action on a run that no longer exists, or has already ended.
 export const isRunGone = ({ status, data }) =>
   status === 404 || data.code === 'JOB_NOT_CANCELLABLE'

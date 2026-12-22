@@ -18,6 +18,7 @@ Mapping from the v2 columns:
   cover_letter_text      <- cover_letter_text
   cover_letter_pdf_url   <- signed URL for the session's 'cover_letter' renders row
   created_at             <- created_at (ISO 8601)
+  job_id (/status only)  <- the session's generate job, null for a session without one
 """
 
 from typing import Any
@@ -54,9 +55,12 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
 
 
 def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
-    """The /status fields: the list fields plus the HITL and option fields."""
+    """The /status fields: the list fields plus the HITL and option fields, and the job, so a
+    reloaded page can follow and stop the run."""
+    job = c.jobs.for_session(user_id, row.id)
     extra: dict[str, Any] = {
         "user_id": row.user_id,
+        "job_id": job.id if job is not None else None,
         "gaps": list(_scores(row).get("gaps") or []),
         "cover_letter_tone": row.options.get("cover_letter_tone"),
         "cover_letter_length": row.options.get("cover_letter_length"),

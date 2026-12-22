@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Coins, Layers, Download, AlertCircle, CheckCircle, Loader2, HelpCircle, Mail, Sparkles } from 'lucide-react'
 import { api } from '../api.js'
-import { createActiveRunStore, isRunGone, pollOutcome, stoppedNotice } from '../lib/activeRun.js'
+import { createActiveRunStore, isRunGone, jobIdFrom, pollOutcome, stoppedNotice } from '../lib/activeRun.js'
 import { errorMessage } from '../lib/apiErrors.js'
 import { cancelNotice, cancelWarning, cancelledNotice, stopWarning } from '../lib/cancelText.js'
 import { stageLabel, stageStep, stopOutcome } from '../lib/runProgress.js'
@@ -69,7 +69,7 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
   const [threadId, setThreadId] = useState(() => activeRuns.load(userId))
   const [sessionData, setSessionData] = useState(() => (threadId ? { status: 'running' } : null))
   const [gapAnswers, setGapAnswers] = useState([])
-  const [jobId, setJobId] = useState(null) // known once a start or reply returns one
+  const [jobId, setJobId] = useState(null) // from a start or reply, or the poll after a reload
   const live = useJobProgress(jobId)
   const liveRef = useRef(live) // the poll below outlives a render
   liveRef.current = live
@@ -138,6 +138,7 @@ export default function HomeTab({ token, userId, setPolling, openCoverLetter }) 
         return
       }
       if (res.ok) setSessionData(res.data)
+      if (outcome === 'active') setJobId(known => jobIdFrom(known, res.data))
       if (outcome === 'finished') {
         activeRuns.clear(userId, threadId)
         setPolling(false)

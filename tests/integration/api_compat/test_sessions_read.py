@@ -7,6 +7,7 @@ from app.domain.jd.meta import JdMeta
 from app.pipeline.summary import SessionSummary
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import USER_A, USER_B
+from tests.fakes.job_worker import seed_job
 
 CREATED = datetime(2026, 11, 20, 9, 30, tzinfo=UTC)
 NOT_FOUND = (404, {"detail": "Session not found"})
@@ -56,6 +57,7 @@ def test_status_maps_the_row_to_the_legacy_shape(client, backend):
     assert r.json() == {
         "thread_id": sid,
         "user_id": USER_A,
+        "job_id": None,  # a session from before the job queue
         "status": "complete",
         "job_description": "jd",
         "ats_score": 80,
@@ -74,6 +76,13 @@ def test_status_maps_the_row_to_the_legacy_shape(client, backend):
         "created_at": CREATED.isoformat(),
         "pipeline": None,
     }
+
+
+def test_status_names_the_sessions_job(client, backend):
+    sid = backend.sessions.seed(USER_A, status="running")
+    job = seed_job(backend, USER_A, sid, "running")
+    seed_job(backend, USER_B, sid, "running")  # never another user's
+    assert _status(client, sid).json()["job_id"] == job.id
 
 
 @pytest.mark.parametrize(
