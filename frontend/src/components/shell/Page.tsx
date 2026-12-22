@@ -10,7 +10,7 @@ export function Page({ title, wide, children }: { title: string; wide?: boolean;
   }, []);
   return (
     <div className={cn('mx-auto flex w-full min-w-0 flex-col gap-4 px-4 py-5 md:px-8', wide ? 'max-w-5xl' : 'max-w-2xl')}>
-      <h1 ref={heading} tabIndex={-1} className="m-0 text-3xl font-semibold">{title}</h1>
+      <h1 ref={heading} tabIndex={-1} className="m-0 text-3xl font-semibold focus-visible:outline-none">{title}</h1>
       {children}
     </div>
   );

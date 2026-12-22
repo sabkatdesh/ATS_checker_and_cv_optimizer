@@ -58,3 +58,11 @@ test('a chosen dark theme holds on a light phone, from the first paint', async (
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+test('a page title takes focus after navigation without drawing a box', async ({ page }) => {
+  await signIn(page);
+  await go(page, '/history', 'History');
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveCSS('outline-style', 'none');
+});
