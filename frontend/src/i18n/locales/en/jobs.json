@@ -1,0 +1,30 @@
+{
+  "stage": {
+    "starting": "Starting",
+    "analysis": "Analysing your profile against the job",
+    "questions": "Checking for gaps",
+    "rewrite": "Rewriting and optimizing",
+    "verify": "Verifying every claim",
+    "cover_letter": "Writing the cover letter"
+  },
+  "stopped": {
+    "expired": "That generation expired before it finished. You can start a new one.",
+    "cancelled": "That generation was cancelled. You can start a new one."
+  },
+  "cancel": {
+    "prompt": "Cancel this CV? {{kept}}",
+    "keptLetter": "You will not get the CV or the cover letter. It is already rewritten, so only half the price, rounded up, is returned.",
+    "keptAnalysis": "The analysis is done, so an analysis fee of 2 credits is kept.",
+    "stopping": "Cancelling — unused credits come back when the run stops.",
+    "done": "Cancelled.",
+    "returned": "Cancelled. {{count}} credits returned.",
+    "none": "Cancelled. No credits were returned.",
+    "stopRunning": "Stop this CV? Credits for work not started are returned; work already done may be kept."
+  },
+  "import": {
+    "timedOut": "The import is taking too long. Please try again.",
+    "gone": "This import was already fetched or has expired. Please import the CV again.",
+    "failed": "CV parsing failed. Please try again.",
+    "startFailed": "CV parsing failed."
+  }
+}

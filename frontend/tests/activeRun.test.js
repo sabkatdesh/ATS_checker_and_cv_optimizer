@@ -1,6 +1,6 @@
-import test from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { createActiveRunStore, isRunGone, jobIdFrom, pollOutcome, stoppedNotice } from '../src/lib/activeRun.js'
+import { createActiveRunStore, isRunGone, jobIdFrom, pollOutcome, stoppedNotice } from '../src/jobs/activeRun.ts'
 
 function memoryStorage() {
   const items = new Map()

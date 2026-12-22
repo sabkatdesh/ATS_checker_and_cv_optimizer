@@ -1,6 +1,6 @@
-import test from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { openJobStream, createSseParser } from '../src/lib/jobStream.js'
+import { openJobStream, createSseParser } from '../src/jobs/jobStream.ts'
 
 const enc = new TextEncoder()
 

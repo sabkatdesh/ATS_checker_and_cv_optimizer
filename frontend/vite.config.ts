@@ -21,7 +21,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.js', 'build/**/*.test.ts'],
     env: {
       VITE_API_URL: 'http://api.test',
       VITE_SUPABASE_URL: 'http://supabase.test',

@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:legacy": "node --test tests/*.test.js"
+    "test:legacy": "node --test tests/*.test.js",
+    "mock": "node src/mocks/http.ts"
   },
   "dependencies": {
     "@fontsource-variable/anek-bangla": "5.3.1",
@@ -51,7 +52,6 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
     "jsdom": "31.3.0",
-    "msw": "3.0.10",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",

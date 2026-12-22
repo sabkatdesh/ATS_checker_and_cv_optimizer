@@ -1,6 +1,6 @@
-import test from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { runImport, trackImport } from '../src/lib/importFlow.js'
+import { runImport, trackImport } from '../src/jobs/importFlow.ts'
 
 const PROFILE = { full_name: 'A', skills: { hard_skills: ['x'] } }
 

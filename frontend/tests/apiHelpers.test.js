@@ -1,8 +1,8 @@
-import test from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { createIdempotentPoster } from '../src/lib/idempotency.js'
-import { errorMessage } from '../src/lib/apiErrors.js'
-import { cancelNotice, cancelWarning } from '../src/lib/cancelText.js'
+import { createIdempotentPoster } from '../src/api/idempotency.ts'
+import { errorMessage } from '../src/api/errors.ts'
+import { cancelNotice, cancelWarning } from '../src/jobs/cancelText.ts'
 
 const OK = { ok: true, status: 202, data: {} }
 const IN_PROGRESS = {
@@ -129,7 +129,7 @@ test('default keys work without randomUUID and match the server pattern', async 
   // Outside a secure context only getRandomValues exists.
   const insecure = { getRandomValues: (bytes) => real.getRandomValues(bytes) }
   Object.defineProperty(globalThis, 'crypto', { value: insecure, configurable: true })
-  t.after(() => Object.defineProperty(globalThis, 'crypto', { value: real, configurable: true }))
+  t.onTestFinished(() => Object.defineProperty(globalThis, 'crypto', { value: real, configurable: true }))
   const keys = []
   const post = createIdempotentPoster({
     send: async (path, token, body, headers) => {

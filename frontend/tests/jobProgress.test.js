@@ -1,8 +1,8 @@
-import test from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { initialProgress, reduceProgress, connectionOf } from '../src/lib/jobProgress.js'
-import { cancelledNotice, stopWarning } from '../src/lib/cancelText.js'
-import { stageLabel, stageStep, stopOutcome } from '../src/lib/runProgress.js'
+import { initialProgress, reduceProgress, connectionOf } from '../src/jobs/jobProgress.ts'
+import { cancelledNotice, stopWarning } from '../src/jobs/cancelText.ts'
+import { stageLabel, stageStep, stopOutcome } from '../src/jobs/runProgress.ts'
 
 const ev = (seq, type, data) => ({ seq, type, data })
 const fold = (events) => events.reduce(reduceProgress, initialProgress)
