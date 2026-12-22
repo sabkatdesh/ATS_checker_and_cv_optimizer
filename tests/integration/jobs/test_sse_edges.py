@@ -35,6 +35,21 @@ def test_sse_closes_when_job_ends_without_terminal_event():
     assert c.bus._subs[job.id] == []  # noqa: SLF001
 
 
+def test_sse_waits_for_a_finisher_that_takes_seconds():
+    """Between the status and the event lie the session write and the settlement."""
+    backend, c, job = world("succeeded")
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        if len(slept) == 4:
+            backend.job_events.append(job.id, "done", DONE)
+
+    frames = asyncio.run(asyncio.wait_for(collect(stream(c, job, sleep=sleep)), 2))
+    assert ids(frames) == [1] and "event: done" in frames[-1]
+    assert slept == [1.0] * 4  # and no longer once it has come
+
+
 def test_sse_grace_flushes_terminal_event_stored_after_status():
     backend, c, job = world("succeeded")
 

@@ -26,6 +26,7 @@ POLL_S = 2.0
 TERMINAL_EVENTS = frozenset({"done", "cancelled", "error"})
 PING = ": ping\n\n"
 GRACE_S = 1.0
+GRACE_TRIES = 10
 # Known limit: concurrent emitters can commit out of order, so a reader may see seq N+1 before
 # N is visible and skip N until it reconnects. Accepted: emitters of one job are sequential.
 
@@ -67,12 +68,15 @@ async def _is_terminal(c: Container, user_id: str, job_id: str) -> bool:
 async def _close_flush(
     c: Container, job_id: str, cur: _Cursor, sleep: Sleep
 ) -> AsyncGenerator[str]:
-    """Closing because the job ended. The status can flip before its terminal event is stored
-    (finish transitions, then emits), so wait one short grace and read once more."""
-    if not cur.ended:
+    """Closing because the job ended. The status flips before its terminal event is stored (the
+    session write and the settlement lie between), so read again every GRACE_S until it has
+    come. A finisher that died never stores one: give up after GRACE_TRIES."""
+    tries = 0
+    while not cur.ended and tries < GRACE_TRIES:
+        tries += 1
         await sleep(GRACE_S)
-    async for frame in _page(c, job_id, cur):
-        yield frame
+        async for frame in _page(c, job_id, cur):
+            yield frame
 
 
 async def event_stream(
