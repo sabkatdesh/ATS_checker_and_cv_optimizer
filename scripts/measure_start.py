@@ -103,6 +103,7 @@ def times(title: str, took: list[float]) -> None:
 async def measure(caller: Caller, args: argparse.Namespace) -> None:
     for _ in range(args.warm):  # the pool's connections, the signing keys, imports
         await asyncio.gather(*(caller.start() for _ in range(4)))
+    await asyncio.sleep(2)  # the pool grows in the background: not part of a request
     with traced() as trace:
         took = await caller.start()
     show("POST /sessions/start", trace)
