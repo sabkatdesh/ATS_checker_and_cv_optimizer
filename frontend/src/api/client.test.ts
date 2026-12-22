@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { createApiClient } from './client';
 import { ApiError, errorText } from './errors';
 

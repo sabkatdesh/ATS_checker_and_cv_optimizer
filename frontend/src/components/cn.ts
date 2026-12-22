@@ -1,4 +1,4 @@
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
 
-export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
+/** Joins class names. To override a component's own class, end the utility with "!". */
+export const cn = (...inputs: ClassValue[]) => clsx(inputs);

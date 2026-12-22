@@ -22,7 +22,7 @@ export function Component() {
           return (
             <>
               {current && (
-                <Card className="border-2 border-accent">
+                <Card className="border-2! border-accent!">
                   <p className="m-0 font-semibold">{current.status === 'running' ? t('home.running') : t('home.waiting')}</p>
                   <Link to={`/sessions/${current.thread_id}`} className="inline-flex min-h-11 items-center text-text">{t('home.open')}</Link>
                 </Card>

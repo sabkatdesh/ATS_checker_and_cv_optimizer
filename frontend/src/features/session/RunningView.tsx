@@ -20,7 +20,7 @@ export function RunningView({ progress, connection, onStop, stopping }: { progre
         <div className="h-full rounded-full bg-[#2b0f16] transition-[width] duration-500" style={{ width: `${progress.pct}%` }} />
       </div>
       {connection !== 'live' && <p className="m-0">{t('session.reconnecting')}</p>}
-      <Button variant="ghost" className="border-2 border-[#2b0f16] text-[#2b0f16] hover:bg-transparent" loading={stopping} onClick={onStop}>{t('session.stop')}</Button>
+      <Button variant="ghost" className="border-2 border-[#2b0f16] text-[#2b0f16]! hover:bg-transparent!" loading={stopping} onClick={onStop}>{t('session.stop')}</Button>
     </div>
   );
 }

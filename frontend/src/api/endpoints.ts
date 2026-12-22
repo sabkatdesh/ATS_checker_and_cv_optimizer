@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { ApiClient, RequestOptions } from './client.ts';
 import * as c from './contract.ts';
 import { ApiError, type ApiResult } from './errors.ts';

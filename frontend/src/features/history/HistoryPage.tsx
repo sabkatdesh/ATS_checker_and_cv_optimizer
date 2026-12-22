@@ -16,7 +16,7 @@ function Row({ session }: { session: Session }) {
   const [open, setOpen] = useState(false);
   const panel = `session-${session.thread_id}`;
   return (
-    <Card className="p-0 md:p-0">
+    <Card className="p-0! md:p-0!">
       <button type="button" className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-0 bg-transparent p-4 text-left text-text" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
         <span className="min-w-0">
           <UserText clamp={2} className="block font-semibold">{jobTitle(session.job_description, t('history.untitled'))}</UserText>

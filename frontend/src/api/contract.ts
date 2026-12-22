@@ -1,5 +1,5 @@
 // The API as read from the backend (app/api/routers, app/domain/jobs/events.py).
-import { z } from 'zod';
+import * as z from 'zod';
 
 const text = z.string().nullish().transform((v) => v ?? '');
 const list = <T extends z.ZodType>(item: T) => z.array(item).nullish().transform((v) => v ?? []);

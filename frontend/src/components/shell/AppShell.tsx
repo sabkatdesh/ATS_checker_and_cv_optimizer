@@ -1,27 +1,18 @@
 import { Ellipsis } from 'lucide-react';
-import { useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 import { FlagsContext } from '../../app/flags';
 import { useWide } from '../../app/useWide';
 import { useSignupBonus } from '../../auth/bonus';
 import { cn } from '../cn';
 import { CreditBadge } from '../CreditBadge';
 import { Logo } from '../Logo';
-import { Dialog } from '../ui/dialog';
-import { NAV, type NavItem } from './navItems';
+import { NavLinkItem } from './NavLinkItem';
+import { NAV, NAV_ITEM } from './navItems';
 
-const ITEM = 'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md text-sm text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-text md:min-h-11 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base md:aria-[current=page]:bg-surface-2';
-
-function Item({ item, onClick }: { item: NavItem; onClick?: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <NavLink to={item.to} end={item.to === '/'} className={ITEM} onClick={onClick}>
-      <item.icon size={20} aria-hidden />
-      <span>{t(`nav.${item.labelKey}`)}</span>
-    </NavLink>
-  );
-}
+// The sheet brings the dialog library, so it is fetched only when someone opens it.
+const MoreSheet = lazy(() => import('./MoreSheet').then((m) => ({ default: m.MoreSheet })));
 
 export function AppShell() {
   const { t } = useTranslation();
@@ -49,15 +40,15 @@ export function AppShell() {
         </Link>
         <ul className="m-0 grid list-none grid-cols-5 p-0 md:flex md:flex-col md:gap-1">
           {primary.map((item) => (
-            <li key={item.to}><Item item={item} /></li>
+            <li key={item.to}><NavLinkItem item={item} /></li>
           ))}
           {wide ? (
             rest.map((item) => (
-              <li key={item.to}><Item item={item} /></li>
+              <li key={item.to}><NavLinkItem item={item} /></li>
             ))
           ) : (
             <li>
-              <button type="button" className={cn(ITEM, 'w-full cursor-pointer border-0 bg-transparent')} onClick={() => setMore(true)}>
+              <button type="button" className={cn(NAV_ITEM, 'w-full cursor-pointer border-0 bg-transparent')} onClick={() => setMore(true)}>
                 <Ellipsis size={20} aria-hidden />
                 <span>{t('nav.more')}</span>
               </button>
@@ -77,13 +68,11 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
-      <Dialog sheet open={more} onOpenChange={setMore} title={t('nav.more')} closeLabel={t('close')}>
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {rest.map((item) => (
-            <li key={item.to}><Item item={item} onClick={() => setMore(false)} /></li>
-          ))}
-        </ul>
-      </Dialog>
+      {more && (
+        <Suspense fallback={null}>
+          <MoreSheet items={rest} onClose={() => setMore(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

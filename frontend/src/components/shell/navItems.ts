@@ -19,3 +19,5 @@ export const NAV: NavItem[] = [
   { to: '/settings', labelKey: 'settings', icon: Settings, slot: 'more' },
   { to: '/jobs', labelKey: 'jobs', icon: Briefcase, slot: 'more', flag: 'jobs_hub' },
 ];
+
+export const NAV_ITEM = 'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md text-sm text-muted no-underline aria-[current=page]:font-semibold aria-[current=page]:text-text md:min-h-11 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base md:aria-[current=page]:bg-surface-2';
