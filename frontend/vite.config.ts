@@ -33,6 +33,8 @@ const pwa = VitePWA({
     ],
   },
   workbox: {
+    // Switched-off features are not downloaded ahead of time.
+    globIgnores: ['**/JobsPage-*'],
     globPatterns: ['**/*.{js,css,html,svg,png}', '**/*-latin-wght-normal*.woff2'],
     navigateFallback: '/index.html',
     navigateFallbackDenylist: [/^\/api\//],

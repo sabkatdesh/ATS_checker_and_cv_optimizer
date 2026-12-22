@@ -33,3 +33,14 @@ export const templates = [
 
 export const sampleJd =
   'Senior Relationship Manager for SME and retail banking. Manage a loan portfolio, complete KYC and prepare credit files.';
+
+/** What POST /profile/import-cv hands back: the CV schema, not the profile's own shape. */
+export const importedCv = {
+  domain: 'general',
+  meta: { full_name: 'Imported Person', email: 'imported@example.test', phone: '+880 1700 000000', location: 'Dhaka', linkedin: null, optional_links: { GitHub: 'github.com/imported' } },
+  professional_summary: 'Ten years in retail banking.',
+  skills: { hard_skills: ['Credit analysis'], soft_skills: [], tools: [], frameworks: [], cloud_platforms: [] },
+  work_experience: [{ job_title: 'Officer', company_name: 'Padma Bank', start_date: '2019-01-01', end_date: null, responsibilities: ['Managed a loan book'], achievements: [] }],
+  education: [{ degree: 'BBA', institution: 'University of Dhaka', graduation_year: 2016 }],
+  languages: [{ language: 'Bangla', proficiency: 'Native' }],
+};

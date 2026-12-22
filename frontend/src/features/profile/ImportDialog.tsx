@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { profile as profileSchema, type Profile } from '../../api/contract';
+import type { Profile } from '../../api/contract';
 import { asResult } from '../../api/endpoints';
 import { useServices } from '../../app/context';
 import { Button } from '../../components/ui/button';
@@ -9,6 +9,7 @@ import { Field } from '../../components/ui/field';
 import { Textarea } from '../../components/ui/input';
 import { runImport, trackImport, type Tracked } from '../../jobs/importFlow';
 import { openJobStream } from '../../jobs/jobStream';
+import { fromImport } from './fromImport';
 
 export function ImportDialog({ onImported }: { onImported: (p: Profile) => void }) {
   const { t } = useTranslation(['profile', 'common']);
@@ -44,7 +45,7 @@ export function ImportDialog({ onImported }: { onImported: (p: Profile) => void 
     if (!outcome) return;
     setBusy(false);
     if (outcome.error !== undefined) return setError(outcome.error);
-    onImported(profileSchema.parse(outcome.profile));
+    onImported(fromImport(outcome.profile));
     setText('');
     setOpen(false);
   }

@@ -6,6 +6,7 @@ import { ApiError, errorText } from '../../api/errors';
 import { useServices } from '../../app/context';
 import { useAuth } from '../../auth/auth';
 import { Page } from '../../components/shell/Page';
+import { ErrorState } from '../../components/state/QueryState';
 import { Button } from '../../components/ui/button';
 import { Field } from '../../components/ui/field';
 import { Checkbox, Select, Textarea } from '../../components/ui/input';
@@ -24,7 +25,14 @@ export function Component() {
   const queries = useQueryClient();
   const navigate = useNavigate();
   const [jd, setJd] = useDraft();
-  const [template, setTemplate] = useState(loadTemplate);
+  const [picked, setPicked] = useState(() => loadTemplate(userId ?? ''));
+  const preferred = useQuery({
+    queryKey: ['preferred-template', userId],
+    queryFn: async () => (await api.getProfile())?.preferred_template ?? null,
+    enabled: !!userId,
+  });
+  // Until one is picked the server applies the profile's own choice, so none is sent.
+  const template = picked ?? preferred.data ?? 'classic';
   const [letter, setLetter] = useState(false);
   const [tone, setTone] = useState('formal');
   const [length, setLength] = useState('short');
@@ -34,8 +42,8 @@ export function Component() {
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const quote = useQuery({
-    queryKey: ['quote', userId, template, letter],
-    queryFn: () => api.getQuote({ templateId: template, coverLetter: letter }),
+    queryKey: ['quote', userId, picked ?? preferred.data ?? null, letter],
+    queryFn: () => api.getQuote({ templateId: picked ?? undefined, coverLetter: letter }),
     enabled: !!userId,
   });
 
@@ -45,6 +53,8 @@ export function Component() {
     const short = jd.trim().length < 50;
     setTooShort(short);
     if (short) return box.current?.focus();
+    // Never charge a price that was not on screen.
+    if (!quote.data) return;
     sending.current = true;
     setBusy(true);
     try {
@@ -52,8 +62,8 @@ export function Component() {
         job_description: jd,
         cover_letter: letter,
         ...(letter ? { cover_letter_tone: tone, cover_letter_length: length } : {}),
-        template_id: template,
-        ...(quote.data ? { quoted_price: quote.data.price } : {}),
+        ...(picked ? { template_id: picked } : {}),
+        quoted_price: quote.data.price,
       });
       if (userId) activeRun.save(userId, started.thread_id);
       setJd('');
@@ -77,7 +87,7 @@ export function Component() {
       <Field label={t('new.jd')} hint={t('new.jdHint', { count: jd.trim().length })} error={tooShort ? t('new.jdShort') : undefined}>
         {(p) => <Textarea {...p} ref={box} rows={9} value={jd} className={hasBengali(jd) ? 'font-bn' : undefined} onChange={(e) => setJd(e.target.value)} />}
       </Field>
-      <TemplatePicker value={template} onChange={(id) => { setTemplate(id); saveTemplate(id); }} />
+      <TemplatePicker value={template} onChange={(id) => { setPicked(id); saveTemplate(userId ?? '', id); }} />
       <Checkbox label={t('new.letter')} checked={letter} onChange={(e) => setLetter(e.target.checked)} />
       {letter && (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -105,9 +115,10 @@ export function Component() {
           {needsProfile && <Link to="/profile" className="inline-flex min-h-11 items-center text-text">{t('new.profile')}</Link>}
         </div>
       )}
-      <Button size="lg" loading={busy} onClick={() => void start()}>
+      <Button size="lg" loading={busy} disabled={!quote.data} onClick={() => void start()}>
         {quote.data ? t('new.makeFor', { price: quote.data.price }) : t('new.make')}
       </Button>
+      {quote.isError && <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />}
       {quote.data && <p className="m-0 text-muted">{t('new.balance', { count: quote.data.available })}</p>}
     </Page>
   );

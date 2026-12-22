@@ -18,6 +18,7 @@ async function start(as: string, options = {}) {
 it('needs 50 characters of job post before it starts', async () => {
   const t = await renderApp('/new', { as: 'happy' });
   await t.user.type(await jd(), 'Too short');
+  await waitFor(async () => expect(await generate()).toBeEnabled());
   await t.user.click(await generate());
   expect(screen.getByLabelText('Job post')).toHaveAccessibleDescription(/at least 50/);
   expect(t.requests).not.toContain('POST /sessions/start');

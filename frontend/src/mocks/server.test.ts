@@ -52,7 +52,9 @@ it('pauses for a question, resumes, and can be stopped with a refund', async () 
   await follow(started.job_id, t.getToken, 'question');
   await t.api.reply(started.thread_id, { skipped: true });
   const stopped = await t.api.cancelJob(started.job_id);
-  expect(stopped.data.refund).toEqual({ captured: 2, released: 6 });
+  // A running job stops later; the refund arrives with the last event.
+  expect(stopped.status).toBe(202);
+  expect(await follow(started.job_id, t.getToken, 'cancelled')).toContain('cancelled');
 });
 
 it('refuses a run without enough credits', async () => {
@@ -71,7 +73,7 @@ it('imports a CV through the job flow', async () => {
     sleep: () => new Promise((r) => setTimeout(r, 2)),
     open: (options) => openJobStream({ ...options, fetchImpl, baseUrl: 'http://api.test' }),
   });
-  expect(outcome?.profile?.full_name).toBe('Imported Person');
+  expect(outcome?.profile).toMatchObject({ meta: { full_name: 'Imported Person' } });
 });
 
 it('signs out a user whose session the API rejects', async () => {

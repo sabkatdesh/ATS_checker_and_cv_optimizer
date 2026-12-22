@@ -17,6 +17,8 @@ export function ResultView({ session }: { session: SessionState }) {
           {typeof before === 'number' && <p className="m-0 text-muted">{t('session.scoreBefore', { score: before })}</p>}
         </Card>
       )}
+      {session.eligibility_score != null && <p className="m-0 text-muted">{t('session.fit', { score: session.eligibility_score })}</p>}
+      {!session.pdf_url && <p role="alert" className="m-0 font-semibold text-danger">{t('session.noPdf')}</p>}
       <div className="flex flex-wrap gap-2">
         {session.pdf_url && <a href={session.pdf_url} className={buttonClass('primary', 'lg')} target="_blank" rel="noreferrer">{t('session.download')}</a>}
         {session.cover_letter_text != null && <Link to={`/cover-letters/${session.thread_id}`} className={buttonClass('secondary', 'lg')}>{t('session.editLetter')}</Link>}

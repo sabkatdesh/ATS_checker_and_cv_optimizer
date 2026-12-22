@@ -24,6 +24,8 @@ interface Options {
   stepMs?: number;
   url?: string;
   offlineApi?: (path: string) => boolean;
+  /** Holds a request back until the promise settles. */
+  delayApi?: (path: string) => Promise<void> | undefined;
 }
 
 export async function renderApp(path: string, o: Options = {}) {
@@ -35,6 +37,7 @@ export async function renderApp(path: string, o: Options = {}) {
     const url = new URL(request.url);
     requests.push(`${request.method} ${url.pathname}`);
     if (o.offlineApi?.(url.pathname)) throw new TypeError('offline');
+    await o.delayApi?.(url.pathname);
     return server.handle(request);
   }) as typeof fetch;
   const services = createServices({ fetchImpl, location: new URL(o.url ?? `http://localhost${path}`) });

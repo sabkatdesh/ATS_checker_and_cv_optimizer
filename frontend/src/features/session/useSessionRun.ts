@@ -31,8 +31,11 @@ export function useSessionRun(threadId: string, knownJobId: string | null) {
   const status = session.data?.status;
   const finished = !!status && DONE.includes(status);
   const jobId = jobIdFrom(knownJobId, session.data);
-  // A finished run needs no stream; a resumed one may get a new job id.
-  const progress = useJobProgress(finished ? null : jobId);
+  // A run that was already finished needs no stream. One watched live keeps it: the status
+  // flips before the last event, and that event carries the refund.
+  const [watched, setWatched] = useState<string | null>(null);
+  if (status && !finished && jobId !== watched) setWatched(jobId);
+  const progress = useJobProgress(finished ? watched : jobId);
 
   const events = progress.events.length;
   const last = progress.events.at(-1)?.type;

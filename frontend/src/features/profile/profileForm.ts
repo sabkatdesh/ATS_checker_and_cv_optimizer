@@ -16,6 +16,9 @@ export const SECTION_NAMES: SectionName[] = [
 export interface ProfileForm {
   basics: Record<(typeof BASICS)[number], string>;
   domain: string;
+  template: string;
+  accent: string;
+  bangla: boolean;
   skills: Record<(typeof SKILLS)[number], string>;
   entries: Record<SectionName, Entry[]>;
 }
@@ -28,6 +31,9 @@ export function toForm(p: Profile): ProfileForm {
   return {
     basics: Object.fromEntries(BASICS.map((k) => [k, p[k] ?? ''])) as ProfileForm['basics'],
     domain: p.domain ?? 'general',
+    template: p.preferred_template ?? 'classic',
+    accent: p.accent_color ?? '#4361ee',
+    bangla: p.bangla_mode ?? false,
     skills: Object.fromEntries(SKILLS.map((k) => [k, asList(skillsOf(p)[k]).join(', ')])) as ProfileForm['skills'],
     entries: Object.fromEntries(SECTION_NAMES.map((k) => [k, entriesOf(p, k)])) as ProfileForm['entries'],
   };
@@ -39,6 +45,9 @@ export function fromForm(form: ProfileForm, base: Profile): Profile {
   const out: Record<string, unknown> = { ...base };
   for (const key of BASICS) if (form.basics[key] !== before.basics[key]) out[key] = form.basics[key];
   if (form.domain !== before.domain) out.domain = form.domain;
+  if (form.template !== before.template) out.preferred_template = form.template;
+  if (form.accent !== before.accent) out.accent_color = form.accent;
+  if (form.bangla !== before.bangla) out.bangla_mode = form.bangla;
   const changed = SKILLS.filter((k) => form.skills[k] !== before.skills[k]);
   if (changed.length) {
     const skills = { ...skillsOf(base) };

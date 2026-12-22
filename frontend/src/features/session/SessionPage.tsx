@@ -66,7 +66,7 @@ function Run({ threadId }: { threadId: string }) {
     await session.refetch();
   }
 
-  const refundNote = progress.refund ? cancelledNotice(progress.refund) : notice;
+  const refundNote = progress.status === 'cancelled' ? cancelledNotice(progress.refund) : notice;
   const questions = progress.questions ?? data?.gaps.map((text, i) => ({ id: String(i), text })) ?? [];
 
   const body = () => {

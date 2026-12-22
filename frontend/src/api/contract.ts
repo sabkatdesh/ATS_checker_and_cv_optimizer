@@ -31,7 +31,7 @@ export type Profile = z.infer<typeof profile>;
 export const profileResponse = z.object({ profile: profile.nullable() });
 export const message = z.looseObject({ message: z.string().optional() });
 export const jobStarted = z.object({ job_id: z.string() });
-export const importResult = z.looseObject({ status: z.string().optional(), profile: profile.optional() });
+export const importResult = z.looseObject({ status: z.string().optional(), profile: z.looseObject({}).optional() });
 
 export const sessionStarted = z.object({
   thread_id: z.string(), job_id: z.string(), status: z.string(), price: z.number(), balance: z.number(),

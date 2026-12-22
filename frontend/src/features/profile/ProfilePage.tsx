@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBlocker } from 'react-router';
 import { profile as profileSchema, type Profile } from '../../api/contract';
@@ -13,6 +13,7 @@ import { Dialog } from '../../components/ui/dialog';
 import { Field } from '../../components/ui/field';
 import { Checkbox, Input, Select, Textarea } from '../../components/ui/input';
 import { Card } from '../../components/ui/misc';
+import { CvDefaults } from './CvDefaults';
 import { EntrySection } from './EntrySection';
 import { ImportDialog } from './ImportDialog';
 import { BASICS, fromForm, SECTION_NAMES, SKILLS, toForm, type ProfileForm } from './profileForm';
@@ -24,6 +25,7 @@ const DOMAINS = ['general', 'tech', 'medical', 'education', 'trades', 'finance',
 function merge(current: ProfileForm, imported: Profile): ProfileForm {
   const next = toForm(imported);
   return {
+    ...current,
     domain: imported.domain ?? current.domain,
     basics: Object.fromEntries(BASICS.map((k) => [k, next.basics[k] || current.basics[k]])) as ProfileForm['basics'],
     skills: Object.fromEntries(SKILLS.map((k) => [k, next.skills[k] || current.skills[k]])) as ProfileForm['skills'],
@@ -41,19 +43,24 @@ function Editor({ initial }: { initial: Profile }) {
   const [form, setForm] = useState(() => toForm(initial));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
+  const edits = useRef(0);
   const edit = (next: ProfileForm) => {
+    edits.current += 1;
     setForm(next);
     setDirty(true);
     setSaved(false);
   };
   const save = useMutation({
-    mutationFn: (value: Profile) => api.saveProfile(value),
-    onSuccess: (_, value) => {
+    mutationFn: ({ value }: { value: Profile; at: number }) => api.saveProfile(value),
+    onSuccess: (_, { value, at }) => {
       setBase(value);
+      queries.setQueryData(['profile', userId], value);
+      void queries.invalidateQueries({ queryKey: ['preferred-template'] });
+      // Typed while the save was on its way: keep it, and keep it marked unsaved.
+      if (at !== edits.current) return;
       setForm(toForm(value));
       setDirty(false);
       setSaved(true);
-      queries.setQueryData(['profile', userId], value);
     },
   });
   const blocker = useBlocker(dirty);
@@ -67,8 +74,15 @@ function Editor({ initial }: { initial: Profile }) {
 
   return (
     <>
-      <ImportDialog onImported={(p) => edit(merge(form, p))} />
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(fromForm(form, base)); }}>
+      <ImportDialog
+        onImported={(p) => {
+          // Sections the form does not show still have to reach the save.
+          const { languages, volunteering } = p as Record<string, unknown[] | undefined>;
+          setBase((b) => ({ ...b, ...(languages?.length ? { languages } : {}), ...(volunteering?.length ? { volunteering } : {}) }));
+          edit(merge(form, p));
+        }}
+      />
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate({ value: fromForm(form, base), at: edits.current }); }}>
         <Card className="flex flex-col gap-4">
           {BASICS.map((key) => (
             <Field key={key} label={t(`fields.${key}`)}>
@@ -91,10 +105,11 @@ function Editor({ initial }: { initial: Profile }) {
           </Field>
           <Checkbox
             label={t('bangla')}
-            checked={fromForm(form, base).bangla_mode ?? false}
-            onChange={(e) => { setBase({ ...base, bangla_mode: e.target.checked }); edit({ ...form }); }}
+            checked={form.bangla}
+            onChange={(e) => edit({ ...form, bangla: e.target.checked })}
           />
         </Card>
+        <CvDefaults form={form} onChange={edit} />
         <Card className="flex flex-col gap-4">
           <h2 className="m-0 text-lg font-semibold">{t('skills.title')}</h2>
           {SKILLS.map((key) => (

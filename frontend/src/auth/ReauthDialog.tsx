@@ -13,7 +13,7 @@ import { useTurnstile } from './useTurnstile';
 /** Covers the page instead of replacing it, so nothing typed is lost. */
 export function ReauthDialog() {
   const { t } = useTranslation('auth');
-  const { supabase } = useServices();
+  const { supabase, callbackUrl } = useServices();
   const { status, email, signOut } = useAuth();
   const { attach: captchaBox, ...captcha } = useTurnstile();
   const [password, setPassword] = useState('');
@@ -35,6 +35,13 @@ export function ReauthDialog() {
     }
   }
 
+  // A new tab: a redirect here would throw away what was typed.
+  async function google() {
+    const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callbackUrl, skipBrowserRedirect: true } });
+    if (error) return setFailure(authErrorText(error));
+    window.open(data.url, '_blank', 'noopener');
+  }
+
   return (
     <Dialog open blocking onOpenChange={() => {}} title={t('reauth.title')} description={t('reauth.body')}>
       <Form onSubmit={() => void submit()} busy={busy} error={failure} submit={t('signIn.submit')}>
@@ -44,6 +51,9 @@ export function ReauthDialog() {
         </Field>
         <div ref={captchaBox} />
       </Form>
+      {import.meta.env.VITE_AUTH_GOOGLE === '1' && (
+        <Button variant="secondary" onClick={() => void google()}>{t('google')}</Button>
+      )}
       <Button variant="ghost" onClick={() => void signOut()}>{t('reauth.other')}</Button>
     </Dialog>
   );

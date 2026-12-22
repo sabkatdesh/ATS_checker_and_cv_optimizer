@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { go, signIn, startCv } from './helpers';
 
-const ALLOWED = /^(cvo\.(auth|theme|device_id|active_run\..*|bonus_claimed\..*)|cv_template|cv_accent)$/;
+const ALLOWED = /^(cvo\.(auth|theme|device_id|active_run\..*|bonus_claimed\..*)|cv_template:.*)$/;
 
 test.use({ serviceWorkers: 'allow' });
 

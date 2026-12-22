@@ -114,10 +114,13 @@ export function createRuns(stepMs: number) {
       run.status = 'running';
       if (!run.hold) finish(run);
     },
-    cancel(run: Run, refund: { captured: number; released: number }) {
+    cancel(run: Run, refund: { captured: number; released: number }, after = 0) {
       clearTimeout(timers.get(run.jobId));
       run.status = 'cancelled';
-      emit(run.jobId, ['cancelled', { refund }]);
+      const announce = () => emit(run.jobId, ['cancelled', { refund }]);
+      // The real status flips before its last event is stored.
+      if (after) timers.set(run.jobId, setTimeout(announce, after));
+      else announce();
     },
     addImport(jobId: string) {
       logs.set(jobId, []);

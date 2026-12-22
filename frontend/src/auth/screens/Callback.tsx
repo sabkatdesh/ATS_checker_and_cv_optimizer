@@ -21,6 +21,8 @@ export function Component() {
   if (status === 'loading') return null;
   if (status === 'signed-out') return <Navigate to="/auth/sign-in" replace />;
   if (link?.kind === 'recovery') return <Navigate to="/auth/update-password" replace />;
+  // Only an email link has something to confirm; a Google sign-in comes back without a type.
+  if (link?.kind !== 'signup') return <Navigate to="/" replace />;
   return (
     <AuthLayout title={t('callback.confirmedTitle')}>
       <p className="m-0">{t('callback.confirmedBody')}</p>

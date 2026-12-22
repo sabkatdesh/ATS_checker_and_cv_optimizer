@@ -1,7 +1,7 @@
 // A small stand-in for the API and Supabase auth, used by tests, e2e runs and local demos.
 // The scenario comes from the sign-in email, so parallel users never share state.
 import * as c from '../api/contract.ts';
-import { bengaliProfile, sampleJd, sampleProfile, templates } from './fixtures.ts';
+import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates } from './fixtures.ts';
 import { createRuns, type Run } from './runs.ts';
 
 export interface MockOptions {
@@ -148,7 +148,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (Date.now() < job.readyAt) return reply(c.importResult, { status: 'running' }, 202);
       if (job.read) return problem(410, 'IMPORT_RESULT_GONE');
       job.read = true;
-      return reply(c.importResult, { profile: { ...sampleProfile, full_name: 'Imported Person' } });
+      return reply(c.importResult, { profile: importedCv });
     }
 
     if (path === '/billing/balance') {
@@ -212,8 +212,10 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (!run && !imports.has(jobId)) return problem(404, 'JOB_NOT_FOUND');
       if (parts[2] === 'events') return runs.stream(jobId, Number(request.headers.get('last-event-id') ?? 0), request.signal);
       if (parts[2] === 'cancel' && run) {
-        const released = stop(user, run);
+        const running = run.status === 'running';
+        const released = stop(user, run, running);
         if (released == null) return problem(409, 'JOB_NOT_CANCELLABLE');
+        if (running) return reply(c.jobCancel, { job_id: jobId, status: 'cancelling', refund: null }, 202);
         return reply(c.jobCancel, { job_id: jobId, status: 'cancelled', refund: { captured: run.price - released, released } });
       }
       return reply(c.jobState, runs.job(jobId, Number(url.searchParams.get('after_seq') ?? 0)));
@@ -221,10 +223,10 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     return json(404, { detail: 'Not found' });
   }
 
-  function stop(user: User, run: Run): number | null {
+  function stop(user: User, run: Run, later = false): number | null {
     if (['complete', 'error', 'cancelled'].includes(run.status)) return null;
     const released = Math.max(0, run.price - 2);
-    runs.cancel(run, { captured: run.price - released, released });
+    runs.cancel(run, { captured: run.price - released, released }, later ? stepMs * 3 : 0);
     user.balance += released;
     user.ledger.unshift({ id: newId('tx'), amount: released, type: 'refund', description: 'Refund for a stopped CV', created_at: new Date().toISOString() });
     return released;
