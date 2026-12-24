@@ -1,5 +1,6 @@
 """Old preview renders are removed; the current one, the newest and letters stay."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from app.config.settings import AppSettings
@@ -70,9 +71,9 @@ def test_a_failed_file_delete_keeps_the_row(monkeypatch):
     assert prune_renders(c, NOW) == 0 and len(backend.renders.rows) == 6
 
 
-async def test_the_reaper_prunes_on_the_hour_only():
+def test_the_reaper_prunes_on_the_hour_only():
     backend, c, sid, ids = _world()
     backend.clock.now = lambda: NOW.replace(minute=1)
-    assert not await reaper_rules.renders({"c": c})
+    assert not asyncio.run(reaper_rules.renders({"c": c}))
     backend.clock.now = lambda: NOW
-    assert await reaper_rules.renders({"c": c}) == {"renders_pruned": 3}
+    assert asyncio.run(reaper_rules.renders({"c": c})) == {"renders_pruned": 3}
