@@ -64,3 +64,11 @@ def test_extras_from_profile_is_tolerant() -> None:
     got = extras_from_profile({"render_extras": EXTRAS})
     assert got is not None and got.personal_details is not None
     assert got.personal_details.father == SECRET_FATHER
+
+
+def test_saving_the_extras_again_replaces_them_all(client) -> None:
+    client.post("/profile", headers=AUTH, json={"render_extras": EXTRAS})
+    client.post("/profile", headers=AUTH, json={"render_extras": {"headline": "Banker"}})
+    saved = client.get("/profile", headers=AUTH).json()["profile"]["render_extras"]
+    assert saved["headline"] == "Banker"
+    assert not saved.get("personal_details") and saved["grants"] == []

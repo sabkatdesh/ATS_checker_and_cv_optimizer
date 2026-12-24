@@ -15,6 +15,7 @@ import { Checkbox, Input, Select, Textarea } from '../../components/ui/input';
 import { Card } from '../../components/ui/misc';
 import { CvDefaults } from './CvDefaults';
 import { EntrySection } from './EntrySection';
+import { ExtrasSection } from './ExtrasSection';
 import { ImportDialog } from './ImportDialog';
 import { PhotoUploader } from './PhotoUploader';
 import { BASICS, fromForm, SECTION_NAMES, SKILLS, toForm, type ProfileForm } from './profileForm';
@@ -123,6 +124,7 @@ function Editor({ initial }: { initial: Profile }) {
         {visibleSections(form.domain, (s) => form.entries[s].length > 0).map((name) => (
           <EntrySection key={name} name={name} entries={form.entries[name]} onChange={(next) => edit({ ...form, entries: { ...form.entries, [name]: next } })} />
         ))}
+        <ExtrasSection value={form.extras} onChange={(extras) => edit({ ...form, extras })} />
         {save.isError && <p role="alert" className="m-0 font-semibold text-danger">{errorText(save.error)}</p>}
         <p role="status" className="m-0 font-semibold">{saved && t('saved')}</p>
         <Button type="submit" size="lg" loading={save.isPending}>{t('save')}</Button>

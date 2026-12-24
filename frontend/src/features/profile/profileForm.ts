@@ -1,4 +1,5 @@
 import type { Profile } from '../../api/contract';
+import { fromExtrasForm, toExtrasForm, type ExtrasForm } from './extrasForm';
 
 export const BASICS = ['full_name', 'email', 'phone', 'location', 'linkedin', 'github', 'portfolio', 'summary'] as const;
 export const SKILLS = ['hard_skills', 'tools', 'frameworks', 'cloud_platforms', 'soft_skills'] as const;
@@ -21,6 +22,7 @@ export interface ProfileForm {
   bangla: boolean;
   skills: Record<(typeof SKILLS)[number], string>;
   entries: Record<SectionName, Entry[]>;
+  extras: ExtrasForm;
 }
 
 const asList = (value: unknown) => (Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : []);
@@ -36,6 +38,7 @@ export function toForm(p: Profile): ProfileForm {
     bangla: p.bangla_mode ?? false,
     skills: Object.fromEntries(SKILLS.map((k) => [k, asList(skillsOf(p)[k]).join(', ')])) as ProfileForm['skills'],
     entries: Object.fromEntries(SECTION_NAMES.map((k) => [k, entriesOf(p, k)])) as ProfileForm['entries'],
+    extras: toExtrasForm((p as Record<string, unknown>).render_extras),
   };
 }
 
@@ -59,5 +62,6 @@ export function fromForm(form: ProfileForm, base: Profile): Profile {
     const untouched = original === form.entries[name] || (original == null && form.entries[name].length === 0);
     if (!untouched) out[name] = form.entries[name];
   }
+  if (JSON.stringify(form.extras) !== JSON.stringify(before.extras)) out.render_extras = fromExtrasForm(form.extras);
   return out as Profile;
 }

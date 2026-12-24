@@ -19,5 +19,6 @@
     "setting": "Ward or setting", "role": "Role", "qualification": "Qualification", "certifying_body": "Certifying body", "authors": "Authors", "journal_or_venue": "Journal or venue"
   },
   "import": { "open": "Import a CV", "title": "Import a CV", "lead": "Paste your CV text. Nothing is saved until you press Save profile.", "label": "CV text", "read": "Read my CV", "short": "Paste at least 100 characters." },
+  "extras": {"title": "Personal details", "note": "These appear only in photo and government templates, and are never sent to the AI.", "fields": {"name_bn": "Name in Bangla", "headline": "Headline", "dob": "Date of birth", "nationality": "Nationality", "father": "Father’s name", "mother": "Mother’s name", "marital": "Marital status", "address": "Permanent address", "title": "Grant title", "funder": "Funder", "amount": "Amount", "year": "Year", "course": "Course", "institution": "Institution", "term": "Term"}, "grants": "Grants", "teaching": "Teaching", "add": {"grants": "Add a grant", "teaching": "Add a course"}, "missing": {"grants": "A title is needed, or this grant is left out.", "teaching": "A course name is needed, or this entry is left out."}},
   "leave": { "title": "Leave without saving?", "body": "Your changes to the profile will be lost.", "stay": "Keep editing", "go": "Leave" }
 }
