@@ -11,6 +11,7 @@ from app.api.routers import (
     billing,
     cover_letters,
     health,
+    jd,
     job_events,
     jobs,
     payments,
@@ -63,6 +64,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(jd.router)
     app.include_router(profiles.router)
     app.include_router(photos.router)
     app.include_router(previews.router)

@@ -16,14 +16,19 @@ _TONES = ("formal", "conversational")
 _LENGTHS = ("short", "standard")
 
 
-def _options(c: Container, cover_letter: bool, tone: str | None, length: str | None) -> RunOptions:
+DEEP_PASSES = 3  # deep tailoring: one rewrite pass beyond the usual limit
+
+
+def _options(
+    c: Container, cover_letter: bool, tone: str | None, length: str | None, deep: bool
+) -> RunOptions:
     """Unknown tone/length values become None, so the run pauses to ask for them."""
     return RunOptions.model_validate(
         {
             "cover_letter": bool(cover_letter),
             "cover_letter_tone": tone if tone in _TONES else None,
             "cover_letter_length": length if length in _LENGTHS else None,
-            "max_passes": c.settings.pipeline.max_passes,
+            "max_passes": DEEP_PASSES if deep else c.settings.pipeline.max_passes,
         }
     )
 
@@ -54,4 +59,5 @@ def run_options(c: Container, options: JsonDict) -> RunOptions:
         bool(options.get("cover_letter")),
         options.get("cover_letter_tone"),
         options.get("cover_letter_length"),
+        bool(options.get("deep_tailoring")),
     )

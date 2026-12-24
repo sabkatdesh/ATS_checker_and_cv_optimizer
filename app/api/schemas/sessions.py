@@ -13,6 +13,9 @@ class StartSessionRequest(BaseModel):
     cover_letter_length: str | None = None  # "short" | "standard"
     template_id: str | None = None  # default: the profile's preferred template
     quoted_price: int | None = None  # the price the client showed; refused if it differs
+    deep_tailoring: bool = False  # one more rewrite pass; returned when it is not run
+    accent: str | None = Field(default=None, max_length=20)  # default: the profile's
+    locale: str | None = Field(default=None, pattern="^(en|bn)$")
 
 
 class HITLReplyRequest(BaseModel):

@@ -1,6 +1,7 @@
 """Container mixin: profile photos and the preview/switch render service."""
 
 import threading
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Any
 
@@ -78,6 +79,12 @@ class RenderWiring:
                     workers=workers,
                 )
             return self._render_service
+
+    def run_isolated(self, fn: Callable[[bytes], bytes], data: bytes) -> bytes:
+        """Run an untrusted-input parser in the render child; inline where there is no pool."""
+        _ = self.render_service  # builds the pool
+        pool = self._render_pool or self._api_pool
+        return fn(data) if pool is None else pool.render(fn, data)
 
     def warm_render_pool(self) -> None:
         """Start the render child now so the first preview does not pay for the imports.

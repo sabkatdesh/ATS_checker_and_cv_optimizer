@@ -14,6 +14,7 @@ from app.ports.pipeline import JsonDict
 from app.ports.repositories import COVER_LETTER_RENDER
 from app.services.evidence import evidence_from, jd_fields, source_profile
 from app.services.finalize_cv import CvRender, render_cv
+from app.services.generation import DEEP_PASSES
 
 logger = logging.getLogger(__name__)
 PDF = "application/pdf"
@@ -95,8 +96,10 @@ def prepare_finish(
         else structured_cv
     )
     snapshot = source_profile(session, live)  # the look and the letter are as at Start
-    accent = session.accent or snapshot.get("accent_color")
-    locale = session.locale or ("bn" if snapshot.get("bangla_mode") else "en")
+    chosen = session.options  # picked in the wizard, before the profile's own preference
+    accent = session.accent or chosen.get("accent") or snapshot.get("accent_color")
+    wants_bn = "bn" if snapshot.get("bangla_mode") else "en"
+    locale = session.locale or chosen.get("locale") or wants_bn
     cv = (
         render_cv(c, user_id, thread_id, session, tailored, live, accent, locale)
         if tailored
@@ -144,6 +147,9 @@ def prepare_finish(
     undelivered = 0
     if session.options.get("cover_letter") and not letter_delivered:
         undelivered += c.pricing.options.cover_letter
+    third_pass_ran = int(result.get("passes") or 0) >= DEEP_PASSES
+    if session.options.get("deep_tailoring") and not third_pass_ran:
+        undelivered += c.pricing.options.deep_tailoring
     if cv.fallback:
         paid = c.pricing.tiers[session.paid_tier or DEFAULT_TIER]
         undelivered += paid - c.pricing.tiers[DEFAULT_TIER]

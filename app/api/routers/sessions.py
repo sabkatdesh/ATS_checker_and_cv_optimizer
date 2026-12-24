@@ -93,6 +93,16 @@ async def _start_generation(
     }
 
 
+def _chosen(body: StartSessionRequest) -> dict[str, Any]:
+    """The wizard's optional choices; a plain start stores none of them."""
+    chosen = {
+        "deep_tailoring": body.deep_tailoring,
+        "accent": body.accent,
+        "locale": body.locale,
+    }
+    return {name: value for name, value in chosen.items() if value}
+
+
 def _priced_session(
     c: Container, user_id: str, body: StartSessionRequest
 ) -> tuple[NewSession, bool]:
@@ -100,13 +110,22 @@ def _priced_session(
     never paid. One read of the database; writes nothing."""
     jd_check = validate_jd(body.job_description)
     if not jd_check.is_valid:
-        raise HTTPException(status_code=400, detail=jd_check.user_message)
+        raise AppError(
+            "JD_INVALID",
+            400,
+            "Job description not usable",
+            jd_check.user_message,
+            reason=jd_check.error_code,
+        )
 
     context = c.credits_service.start_context(user_id)
     profile = context.profile
     if not profile:
-        raise HTTPException(
-            status_code=400, detail="Please complete your profile first before generating a CV"
+        raise AppError(
+            "PROFILE_MISSING",
+            400,
+            "No profile yet",
+            "Please complete your profile first before generating a CV",
         )
 
     # The profile must meet the generation minimums (spec 08 H1)
@@ -121,7 +140,7 @@ def _priced_session(
         )
 
     template_id, price = c.credits_service.priced_in(
-        context, body.template_id, bool(body.cover_letter)
+        context, body.template_id, bool(body.cover_letter), body.deep_tailoring
     )
     if body.quoted_price is not None and body.quoted_price != price.total:
         raise AppError(
@@ -140,6 +159,7 @@ def _priced_session(
             "cover_letter": bool(body.cover_letter),
             "cover_letter_tone": body.cover_letter_tone,
             "cover_letter_length": body.cover_letter_length,
+            **_chosen(body),
         },
         template_id=template_id,
         paid_tier=price.tier,

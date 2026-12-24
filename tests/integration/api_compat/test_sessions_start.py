@@ -45,14 +45,14 @@ def test_invalid_jd_400_before_profile_check(client):
     r = client.post(
         "/sessions/start", json={"job_description": "too short"}, headers=start_headers()
     )
-    assert r.status_code == 400
-    assert r.json() == {"detail": validate_jd("too short").user_message}
+    assert (r.status_code, r.json()["code"]) == (400, "JD_INVALID")
+    assert r.json()["detail"] == validate_jd("too short").user_message
 
 
 def test_no_profile_400(client):
     r = _start(client)
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Please complete your profile first before generating a CV"}
+    assert (r.status_code, r.json()["code"]) == (400, "PROFILE_MISSING")
+    assert r.json()["detail"] == "Please complete your profile first before generating a CV"
 
 
 def test_start_response_shape(client, backend):

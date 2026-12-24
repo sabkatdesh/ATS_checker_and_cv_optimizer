@@ -96,11 +96,15 @@ class CreditsService:
         return self._generation_start.context(user_id)
 
     def priced_in(
-        self, context: StartContext, template_id: str | None, cover_letter: bool
+        self,
+        context: StartContext,
+        template_id: str | None,
+        cover_letter: bool,
+        deep_tailoring: bool = False,
     ) -> tuple[str, PriceQuote]:
         """priced_template() for a start, from what was already read."""
         chosen, tier = choose_template(template_id, context.profile, context.tiers.get)
-        return chosen, self._quote(tier, cover_letter, deep_tailoring=False)
+        return chosen, self._quote(tier, cover_letter, deep_tailoring)
 
     def _quote(self, tier: str, cover_letter: bool, deep_tailoring: bool) -> PriceQuote:
         return quote(self._pricing, tier, cover_letter=cover_letter, deep_tailoring=deep_tailoring)
