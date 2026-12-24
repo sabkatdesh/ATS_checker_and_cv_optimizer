@@ -110,30 +110,32 @@ def _settle(c: Container, job: JobRow) -> str | None:
         return None
     outcome, progress, undelivered = _ending(c, job)
     captured = settle_session(
-        c, job.user_id, job.session_id, outcome, progress, cover_letter_undelivered=undelivered
+        c, job.user_id, job.session_id, outcome, progress, undelivered=undelivered
     )
     return None if captured is None else "settled"
 
 
-def _ending(c: Container, job: JobRow) -> tuple[Outcome, Progress, bool]:
-    """(outcome, progress, letter undelivered). A success is charged only as far as the
+def _ending(c: Container, job: JobRow) -> tuple[Outcome, Progress, int]:
+    """(outcome, progress, credits for undelivered parts). A success is charged only as far as the
     session shows the user got it."""
     progress = persisted_progress(job)
     if job.error_code == SESSION_ENDED:  # closed by finish_session_ended, not by the user
-        return "failed", progress, False
+        return "failed", progress, 0
     if job.status == "cancelled":
-        return "cancelled", progress, False
+        return "cancelled", progress, 0
     if job.status == "expired":
-        return "expired", progress, False
+        return "expired", progress, 0
     if job.status == "succeeded":
         session = c.sessions.get(job.user_id, str(job.session_id))
         if session is not None and session.status == "succeeded":
             letter = session.cover_letter_text or session.cover_letter_pdf_path
             paid = bool(session.options.get("cover_letter"))
-            return "succeeded", "rewrite_started", paid and not letter
+            # A session finished before the column existed records only the missing letter.
+            missing = c.pricing.options.cover_letter if paid and not letter else 0
+            return "succeeded", "rewrite_started", max(session.undelivered_credits, missing)
         if session is not None and session.status == "ineligible":
-            return "ineligible", "analysed", False
-    return "failed", progress, False
+            return "ineligible", "analysed", 0
+    return "failed", progress, 0
 
 
 async def stray_holds(ctx: dict[str, Any]) -> Counter[str]:

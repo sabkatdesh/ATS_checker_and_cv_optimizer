@@ -13,7 +13,6 @@ from app.ports.jobs import JobRow
 from app.ports.llm_errors import LLMOutputInvalid
 from tests.fakes.backend import FakeBackend
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.integration.jobs.runner_world import PRICE, events, run, script, start, world
 
 
@@ -34,7 +33,7 @@ def test_runner_happy_path_events_in_order():
     assert (row.status, row.attempt, row.refund_progress) == ("succeeded", 1, "rewrite_started")
     assert backend.sessions.raw(job.session_id)["status"] == "succeeded"
     assert backend.credits.balance(USER_A) == (100 - PRICE, 0)  # full capture
-    assert len(FakePdfRenderer.calls) == 1
+    assert len(backend.render_service.calls) == 1
     assert got[-1].payload == {"session_id": job.session_id, "job_id": job.id}
 
 
@@ -178,7 +177,6 @@ def test_pipeline_step_failed_refunds_all():
 def test_unexpected_error_fails_internal_without_text():
     backend, c = world(script())
     job = start(c)
-    FakePdfRenderer.raise_on_render = None
 
     async def boom(*args, **kwargs):
         raise RuntimeError("secret jd text")

@@ -21,6 +21,7 @@
   "SESSION_NOT_FINISHED": "Wait until this CV is finished.",
   "RERENDER_UNAVAILABLE": "This CV can no longer change template.",
   "RENDER_FAILED": "We could not draw the CV. You were not charged.",
+  "CV_TOO_LONG": "This CV is too long to fit any template. You were not charged. Shorten it and try again.",
   "EMAIL_NOT_VERIFIED": "Confirm your email address first.",
   "BONUS_UNAVAILABLE": "The welcome credits are not available right now.",
   "IMPORT_RESULT_GONE": "This import was already fetched or has expired. Please import the CV again.",

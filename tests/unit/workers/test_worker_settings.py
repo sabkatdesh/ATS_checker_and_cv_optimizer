@@ -14,6 +14,8 @@ from app.rendering.process_pool import RenderFailed
 from app.workers import worker as mod
 from app.workers.reaper import reap
 from app.workers.run_gate import BUSY_DEFER_S, RunGate
+from tests.fakes.fake_blob_storage import FakeBlobStorage
+from tests.fakes.memory_session_repos import MemoryRenderRepo
 
 
 def _settings(**queue) -> AppSettings:
@@ -120,3 +122,20 @@ def test_selector_loop_on_windows():
         assert isinstance(asyncio.get_event_loop_policy(), asyncio.WindowsSelectorEventLoopPolicy)
     finally:
         asyncio.set_event_loop_policy(old)
+
+
+def test_worker_builds_one_render_pool():
+    """Previews of a finished run and the finish itself use the worker's own warmed pool."""
+    from app.rendering.render_job import warm_child
+
+    settings = AppSettings(_env_file=None, env="test", queue=QueueSettings(max_jobs=3))
+    ctx = {"settings": settings}
+    asyncio.run(mod.on_startup(ctx))
+    try:
+        c = ctx["c"]
+        c._storage, c._renders = FakeBlobStorage(), MemoryRenderRepo()  # noqa: SLF001
+        service = c.render_service
+        assert service._pool is ctx["render_pool"]
+        assert ctx["render_pool"]._initializer is warm_child
+    finally:
+        ctx["render_pool"].close()

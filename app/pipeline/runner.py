@@ -153,7 +153,7 @@ class JobRunner:
         if finish is None:  # the session ended while the run finished
             await finish_failed(c, job, "SESSION_ENDED", if_seq=job.enqueue_seq)
         elif finish.status == "failed":
-            await finish_failed(c, job, "RENDER_FAILED", finish, if_seq=job.enqueue_seq)
+            await finish_failed(c, job, finish.error_code, finish, if_seq=job.enqueue_seq)
         else:  # succeeded, or ineligible (the job did its work; the analysis fee is kept)
             await finish_succeeded(c, job, finish, if_seq=job.enqueue_seq)
 

@@ -7,7 +7,6 @@ import pytest
 from app.adapters.db.errors import DbUnavailable
 from tests.fakes.backend import auth_header, start_headers
 from tests.fakes.fake_auth import TOKEN_B, USER_A, USER_B
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.fakes.job_worker import seed_job
 from tests.integration.api_compat.cancel.world import (
     FINISHED,
@@ -163,7 +162,7 @@ def test_cancel_before_the_run_starts_stops_the_run(client, ready):
     assert job_of(ready, sid).status == "cancelled"
     client.drain()
     assert [n for n, _, _ in ready.pipeline.calls if n == "run"] == []
-    assert FakePdfRenderer.calls == []
+    assert ready.render_service.calls == []
     assert ready.sessions.raw(sid)["status"] == "cancelled"
     assert ledger(ready, sid) == refunded(8)
 

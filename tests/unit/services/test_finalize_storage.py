@@ -28,6 +28,11 @@ def _container(backend: FakeBackend | None = None) -> tuple[Container, FakeBacke
     return c, backend
 
 
+def _is_cv_path(path: str | None, user_id: str, session_id: str) -> bool:
+    prefix = f"{user_id}/{session_id}/"
+    return path is not None and path.startswith(prefix) and path.endswith("/cv.pdf")
+
+
 def _result(**extra):
     return {
         "eligible": True,
@@ -57,8 +62,10 @@ def test_finalize_stores_path_not_public_url():
     _finish(c, backend, TID, _result(cover_letter={"body": "x"}))
     row = c.sessions.get(USER_A, TID)
     assert row is not None
-    assert (row.pdf_path, row.cover_letter_pdf_path) == (CV_PATH, CL_PATH)
-    assert backend.storage.objects[("renders", CV_PATH)] == (b"%PDF-fake-cv", "application/pdf")
+    assert row.cover_letter_pdf_path == CL_PATH
+    assert _is_cv_path(row.pdf_path, USER_A, TID)
+    stored = backend.storage.objects[("renders", row.pdf_path)]
+    assert stored == (b"%PDF-fake-cv", "application/pdf")
     assert ("renders", CL_PATH) in backend.storage.objects
     assert all("://" not in r["pdf_path"] for r in backend.renders.rows.values())
 
@@ -147,7 +154,7 @@ def test_identical_pdfs_in_two_sessions_get_their_own_renders():
     for sid in (TID, TID2):
         row = c.sessions.get(USER_A, sid)
         assert row is not None
-        assert row.pdf_path == f"{USER_A}/{sid}/cv.pdf"
+        assert _is_cv_path(row.pdf_path, USER_A, sid)
         assert row.cover_letter_pdf_path == f"{USER_A}/{sid}/cover_letter.pdf"
         assert backend.renders.rows[row.current_render_id]["session_id"] == sid
 
@@ -159,6 +166,6 @@ def test_identical_pdfs_across_users_do_not_conflict_or_link():
     _finish(c, backend, TID2, _result(), user="user-b")
     a, b = c.sessions.get(USER_A, TID), c.sessions.get("user-b", TID2)
     assert a is not None and b is not None
-    assert a.pdf_path == f"{USER_A}/{TID}/cv.pdf"
-    assert b.pdf_path == f"user-b/{TID2}/cv.pdf"
+    assert _is_cv_path(a.pdf_path, USER_A, TID)
+    assert _is_cv_path(b.pdf_path, "user-b", TID2)
     assert a.current_render_id != b.current_render_id

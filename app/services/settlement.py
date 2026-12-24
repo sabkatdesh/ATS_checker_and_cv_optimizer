@@ -22,7 +22,7 @@ def settle_session(
     outcome: Outcome,
     progress: Progress,
     *,
-    cover_letter_undelivered: bool = False,
+    undelivered: int = 0,
 ) -> int | None:
     """The captured credits; None when nothing was settled now. Never raises: a run that has
     ended has nobody to report to, and the first settlement wins."""
@@ -38,7 +38,7 @@ def settle_session(
             outcome,
             progress,
             c.pricing.refunds,
-            undelivered=c.pricing.options.cover_letter if cover_letter_undelivered else 0,
+            undelivered=undelivered,
         )
         c.credit_ops.settle(reservation.id, capture, f"settle:{reservation.id}")
         return capture

@@ -68,9 +68,16 @@ class RenderPool:
         self._gen = 0
 
     @classmethod
-    def from_settings(cls, queue: Any, max_workers: int = 2) -> "RenderPool":
+    def from_settings(
+        cls,
+        queue: Any,
+        max_workers: int = 2,
+        initializer: Callable[[], None] | None = None,
+    ) -> "RenderPool":
         """Build from QueueSettings (render_timeout_s)."""
-        return cls(max_workers=max_workers, timeout_s=queue.render_timeout_s)
+        return cls(
+            max_workers=max_workers, timeout_s=queue.render_timeout_s, initializer=initializer
+        )
 
     def _get(self) -> tuple[ProcessPoolExecutor, int]:
         with self._lock:

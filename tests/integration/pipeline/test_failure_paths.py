@@ -25,7 +25,6 @@ TID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01"
 
 
 def _container(script: dict[str, list[Outcome]]) -> Container:
-    FakePdfRenderer.calls.clear()
     _, deps = deps_for(script)
     backend = backend_with_session(USER_A, TID, f"job description {SECRET}")
     return Container(
@@ -55,7 +54,7 @@ def test_rewrite_failure_never_renders_empty_cv():
     job = c.jobs.for_session(USER_A, TID)
     assert job is not None and (job.status, job.error_code) == ("failed", "LLM_OUTPUT_INVALID")
     assert legacy_status_of(c.sessions, USER_A, TID) == "error"
-    assert FakePdfRenderer.calls == []
+    assert c.render_service.calls == []
     summary = c.pipeline.summary(TID)
     assert summary is not None and summary.error_code == "LLM_OUTPUT_INVALID"
     assert c.credits.ledger(USER_A) == []
@@ -72,7 +71,7 @@ def test_failure_after_answers_is_also_an_error_session():
     job = answer(c, USER_A, TID, "my private answer")
     assert (job.status, job.error_code) == ("failed", "CONTENT_REFUSED")
     assert legacy_status_of(c.sessions, USER_A, TID) == "error"
-    assert FakePdfRenderer.calls == []
+    assert c.render_service.calls == []
     summary = c.pipeline.summary(TID)
     assert summary is not None and summary.error_code == "CONTENT_REFUSED"
     assert c.credits.ledger(USER_A) == []

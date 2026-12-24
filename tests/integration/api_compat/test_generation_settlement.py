@@ -10,7 +10,7 @@ from app.pipeline.errors import PipelineCancelled, PipelineStepFailed
 from app.pipeline.state import RunOptions
 from tests.fakes.backend import auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 
 JD = (
     "About the role: we are hiring a senior Python engineer to join our team. "
@@ -125,7 +125,7 @@ def test_cancel_with_unreadable_state_still_settles(client, ready):
 
 
 def test_render_failure_fails_the_session_and_refunds(client, ready):
-    FakePdfRenderer.raise_on_render = RuntimeError("render failed")
+    ready.render_service.error = RuntimeError("render failed")
     ready.pipeline.result = _eligible(cover_letter={"body": "x"})
     tid = _start(client, cover_letter=True)
     row = ready.sessions.raw(tid)
@@ -148,7 +148,7 @@ def test_renders_the_template_that_was_priced(client, ready):
     ready.master_profiles.default[USER_A]["preferred_template"] = "classic"
     ready.pipeline.result = _eligible()
     tid = _start(client, template_id="sleek")
-    assert FakePdfRenderer.calls[0][2]["template_id"] == "sleek"
+    assert ready.render_service.calls[0][2].template_id == "sleek"
     assert ready.sessions.raw(tid)["template_id"] == "sleek"
     assert _captured(ready, tid) == 10
 
@@ -209,14 +209,11 @@ def _break_storage(backend):
 
 
 def _break_renders(backend, kind, error):
-    real_add = backend.renders.add
+    def fail(*args, **kwargs):
+        raise error
 
-    def add(user_id, session_id, **kwargs):
-        if (kwargs["template_id"] == "cover_letter") is (kind == "cover_letter"):
-            raise error
-        return real_add(user_id, session_id, **kwargs)
-
-    backend.renders.add = add
+    # The render service writes the CV row; only the letter still uses add().
+    setattr(backend.renders, "add_render" if kind == "cv" else "add", fail)
 
 
 @pytest.mark.parametrize(

@@ -217,7 +217,6 @@ def test_hook_failure_never_breaks_a_run():
 
 
 def _container(script: dict[str, list[Outcome]]) -> Container:
-    FakePdfRenderer.calls.clear()
     _, deps = deps_for(script)
     backend = backend_with_session(USER_A, TID, "job description")
     return Container(
@@ -250,5 +249,5 @@ def test_generation_marks_cancelled():
     summary = c.pipeline.summary(TID)
     assert summary is not None and summary.cancelled_stage == "rewrite"
     assert summary.error_code is None
-    assert FakePdfRenderer.calls == []
+    assert c.render_service.calls == []
     assert c.credits.ledger(USER_A) == []

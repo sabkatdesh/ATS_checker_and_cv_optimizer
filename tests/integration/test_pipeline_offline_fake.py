@@ -50,8 +50,6 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def container() -> Container:
-    FakePdfRenderer.calls.clear()
-    FakePdfRenderer.raise_on_render = None
     FakeCoverLetterRenderer.calls.clear()
     FakeCoverLetterRenderer.raise_on_render = None
     backend = FakeBackend()
@@ -134,7 +132,7 @@ def test_api_start_and_reply_offline(container):
     row = container.sessions.get(USER_A, tid)
     assert row is not None and row.pipeline_summary["jd"]["title"] == "Backend Engineer"
     assert container.pipeline.get_state(tid)["values"] == {}
-    assert FakePdfRenderer.calls
+    assert container.render_service.calls
     job = container.jobs.for_session(USER_A, tid)
     # One job across the pause: it asked its question, was resumed and succeeded; the resume
     # starts a fresh attempts budget, so this is the first claim since the reply.

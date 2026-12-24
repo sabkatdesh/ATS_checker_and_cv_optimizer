@@ -39,6 +39,8 @@ class RenderWiring:
         @property
         def renders(self) -> RenderRepo: ...
 
+        _render_pool: RenderPool | None  # the worker's own, from the jobs wiring
+
     def _init_render(
         self, photo_repo: PhotoRepo | None, render_service: RenderService | None
     ) -> None:
@@ -58,18 +60,22 @@ class RenderWiring:
         with self._lock:
             if self._render_service is None:
                 cfg = self.settings.render
-                if cfg.api_pool_size > 0:
-                    self._api_pool = RenderPool(
-                        max_workers=cfg.api_pool_size,
-                        timeout_s=cfg.timeout_s,
-                        initializer=warm_child,
-                    )
+                pool = self._render_pool
+                workers = self.settings.queue.max_jobs
+                if pool is None:
+                    workers = max(cfg.api_pool_size, 1)
+                    if cfg.api_pool_size > 0:
+                        pool = self._api_pool = RenderPool(
+                            max_workers=cfg.api_pool_size,
+                            timeout_s=cfg.timeout_s,
+                            initializer=warm_child,
+                        )
                 self._render_service = RenderService(
                     self.storage,
                     self.renders,
-                    self._api_pool,
+                    pool,
                     max_waiting=cfg.max_waiting,
-                    workers=max(cfg.api_pool_size, 1),
+                    workers=workers,
                 )
             return self._render_service
 

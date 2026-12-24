@@ -2,7 +2,6 @@ import logging
 
 from tests.fakes.backend import fund, start_headers
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.integration.api_compat.conftest import backend, client  # noqa: F401
 
 JD = (
@@ -17,7 +16,7 @@ def test_pdf_failure_logs_traceback_and_fails_the_session(client, backend, caplo
 
     from app.domain.ats.schemas import AtsMatch
 
-    FakePdfRenderer.raise_on_render = RuntimeError("render failed")
+    backend.render_service.error = RuntimeError("render failed")
     backend.master_profiles.default[USER_A] = {
         "full_name": "Test Person",
         "email": "test@example.com",

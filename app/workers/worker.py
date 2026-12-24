@@ -29,6 +29,7 @@ from app.container_jobs import JobPorts
 from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
 from app.rendering.process_pool import RenderPool
+from app.rendering.render_job import warm_child
 from app.workers.reaper import reap
 from app.workers.restart import keep_running, run_worker
 from app.workers.run_gate import MAX_TRIES, RunGate
@@ -53,7 +54,7 @@ def use_selector_loop() -> None:
 async def on_startup(ctx: dict[str, Any]) -> None:
     settings: AppSettings = ctx["settings"]
     q = settings.queue
-    ctx["render_pool"] = RenderPool.from_settings(q, max_workers=q.max_jobs)
+    ctx["render_pool"] = RenderPool.from_settings(q, max_workers=q.max_jobs, initializer=warm_child)
     ctx["c"] = Container(settings, job_ports=JobPorts(render_pool=ctx["render_pool"]))
     ctx["gate"] = RunGate(q.max_jobs)
     ctx["reaper_seen"] = set()  # orphan holds this worker's reaper has already met

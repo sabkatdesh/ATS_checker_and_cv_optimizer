@@ -8,7 +8,6 @@ from app.ports.credits import NewSession
 from app.services.evidence import Evidence
 from app.services.job_start import start_generation
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.integration.jobs.runner_world import PRICE, run, script, world
 from tests.integration.jobs.test_runner import _answer
 from tests.pipeline.helpers import persona_jd_text, persona_profile, tech_jd
@@ -54,7 +53,8 @@ def test_run_uses_profile_as_it_was_at_start(monkeypatch):
     monkeypatch.setattr(c.pipeline, "arun", spy)
     run(c, job)
     assert [p["full_name"] for p in seen] == ["Rafi Example"]
-    assert FakePdfRenderer.calls[0][2]["accent_color"] == THEN  # the PDF too, not only the model
+    # The page's look comes from the profile as it is now, so it matches the preview.
+    assert backend.render_service.calls[0][2].accent == NOW
 
 
 def test_finish_saves_title_company_scores_and_evidence():
@@ -96,9 +96,8 @@ def test_title_is_saved_when_the_run_pauses_for_questions():
 def test_failed_render_still_saves_the_title():
     backend, c = world(script())
     job = _start(c, persona_profile())
-    FakePdfRenderer.raise_on_render = RuntimeError("boom")
+    backend.render_service.error = RuntimeError("boom")
     run(c, job)
     row = backend.sessions.raw(job.session_id)
     assert row["status"] == "failed" and row["jd_title"] == _expected_jd().job_title
     assert "evidence" not in row
-    FakePdfRenderer.raise_on_render = None

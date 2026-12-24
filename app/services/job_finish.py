@@ -63,13 +63,13 @@ def persisted_progress(row: JobRow) -> Progress:
 
 
 def _settle(
-    c: Container, row: JobRow, outcome: Outcome, progress: Progress, undelivered: bool
+    c: Container, row: JobRow, outcome: Outcome, progress: Progress, undelivered: int
 ) -> RefundData | None:
     if row.session_id is None:
         return None
     reservation = c.credit_ops.open_reservation(row.user_id, row.session_id)
     captured = settle_session(
-        c, row.user_id, row.session_id, outcome, progress, cover_letter_undelivered=undelivered
+        c, row.user_id, row.session_id, outcome, progress, undelivered=undelivered
     )
     if captured is None or reservation is None:
         return None
@@ -83,7 +83,7 @@ def _mirror_and_settle(
     fields: dict[str, Any],
     outcome: Outcome,
     progress: Progress,
-    undelivered: bool = False,
+    undelivered: int = 0,
 ) -> tuple[RefundData | None, bool]:
     """(refund, delivered). Session status first, settlement second (a crash between leaves a
     hold, never a charge).
@@ -167,7 +167,7 @@ async def finish_succeeded(
         f.fields,
         f.outcome,
         f.progress,
-        f.cover_letter_undelivered,
+        f.undelivered,
     )
     if delivered:
         await _emit(c, job.id, "done", DoneData(session_id=row.session_id, job_id=row.id))
@@ -251,7 +251,7 @@ async def finish_session_ended(c: Container, job: JobRow) -> bool:
     row = await _transition(c, job, "cancel", error_code=SESSION_ENDED)
     if row is None or row.status != "cancelled":
         return False
-    refund = await asyncio.to_thread(_settle, c, row, "failed", persisted_progress(row), False)
+    refund = await asyncio.to_thread(_settle, c, row, "failed", persisted_progress(row), 0)
     await _emit(c, job.id, "error", _error(SESSION_ENDED, refund))
     return True
 

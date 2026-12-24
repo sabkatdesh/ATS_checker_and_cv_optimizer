@@ -1,6 +1,7 @@
 """The claim verifier and the one revise through the real graph on a scripted gateway."""
 
 import asyncio
+import json
 from pathlib import Path
 
 from app.config.settings import AppSettings
@@ -101,8 +102,6 @@ def test_fail_revise_pass():
 
 
 def _pdf_container(svc: PipelineService) -> tuple[Container, JobRow]:
-    FakePdfRenderer.calls.clear()
-    FakePdfRenderer.raise_on_render = None
     backend = backend_with_session(USER_A, T1)
     c = Container(
         AppSettings(_env_file=None, env="test"),
@@ -132,9 +131,9 @@ def test_fail_twice_warns_and_keeps_claims():
     assert asyncio.run(finish_succeeded(container, job, finish)) is True
     assert legacy_status_of(container.sessions, USER_A, T1) == "complete"
     row = container.sessions.get(USER_A, T1)
-    assert row is not None and row.pdf_path == f"{USER_A}/{T1}/cv.pdf"
-    rendered = FakePdfRenderer.calls[0][1][0]
-    assert "MBA" in rendered.model_dump_json()
+    assert row is not None and row.pdf_path is not None
+    assert row.pdf_path.startswith(f"{USER_A}/{T1}/") and row.pdf_path.endswith("/cv.pdf")
+    assert "MBA" in json.dumps(container.render_service.calls[0][2].cv)
 
 
 def test_judge_invalid_keeps_deterministic():

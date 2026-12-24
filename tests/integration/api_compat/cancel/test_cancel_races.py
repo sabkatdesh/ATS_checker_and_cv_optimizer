@@ -9,7 +9,6 @@ from app.services.job_cancel import request_cancel
 from app.services.settlement import settle_session
 from tests.fakes.backend import auth_header
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.integration.api_compat.cancel.world import (
     RESUMES,
     cancel,
@@ -59,7 +58,7 @@ def test_a_run_that_lost_its_session_does_not_overwrite_it(client, ready, contai
     sid = start(client)
     assert ready.sessions.raw(sid)["status"] == "failed"
     assert ready.sessions.raw(sid).get("awaiting_kind") is None
-    assert FakePdfRenderer.calls == []
+    assert ready.render_service.calls == []
     assert ledger(ready, sid) == refunded(8)
     assert outcome(ready, sid) == LOST_SESSION[ending]  # never `done` for an undelivered run
 

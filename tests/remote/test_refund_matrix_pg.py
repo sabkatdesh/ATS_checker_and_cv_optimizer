@@ -103,9 +103,7 @@ def test_undelivered_cover_letter_is_not_charged(
 ) -> None:
     start, _ = balance(backend_conn, funded)
     sid, rid = _held(backend_conn, funded, 13)
-    captured = settle_session(
-        container, funded, sid, "succeeded", "rewrite_started", cover_letter_undelivered=True
-    )
+    captured = settle_session(container, funded, sid, "succeeded", "rewrite_started", undelivered=5)
     assert captured == 8
     _assert_settled(backend_conn, funded, rid, 13, 8)
     assert balance(backend_conn, funded)[0] == start - 8

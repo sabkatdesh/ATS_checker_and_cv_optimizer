@@ -6,12 +6,14 @@ from pydantic import BaseModel
 
 from app.adapters.db.errors import DbConflict
 from app.container import Container
+from app.domain.credits.pricing import DEFAULT_TIER
 from app.domain.credits.refund_policy import Outcome, Progress
 from app.pipeline.summary import ats_score_of
 from app.ports.blob_storage import RENDERS_BUCKET, render_path
 from app.ports.pipeline import JsonDict
 from app.ports.repositories import COVER_LETTER_RENDER
 from app.services.evidence import evidence_from, jd_fields, source_profile
+from app.services.finalize_cv import CvRender, render_cv
 
 logger = logging.getLogger(__name__)
 PDF = "application/pdf"
@@ -38,7 +40,8 @@ class SessionFinish:
     outcome: Outcome
     progress: Progress
     fields: JsonDict = field(default_factory=dict)
-    cover_letter_undelivered: bool = False
+    undelivered: int = 0  # credits for paid parts that were not handed over
+    error_code: str = "RENDER_FAILED"  # the job's, when status is failed
 
 
 def prepare_finish(
@@ -51,10 +54,11 @@ def prepare_finish(
     """Render and store the PDFs and say how a finished run's session ends, with the caller's
     user_id (never read from the row); None when it is not running.
 
-    1. Generates the CV PDF and, if the run wrote one, the cover letter PDF.
-    2. Uploads both to the private renders bucket and records renders rows.
+    1. Renders the CV exactly as a preview would (Classic if the chosen template cannot), and
+       the cover letter PDF if the run wrote one.
+    2. Uploads them to the private renders bucket and records renders rows.
     3. Returns the row to write (current_render_id points at the CV render, with the tailored CV)
-       and how to settle; a paid cover letter that was not delivered is not charged. An
+       and how to settle; a paid part that was not delivered is not charged. An
        ineligible run renders nothing, and one that leaves no stored CV PDF has failed.
 
     Writes no session status and settles nothing: `job_finish` commits the result, and only for
@@ -76,11 +80,7 @@ def prepare_finish(
         fields = {**post, "jd_domain": domain, "score_breakdown": scores}
         return SessionFinish("ineligible", "ineligible", "analysed", fields)
 
-    profile = source_profile(session, profile or {})  # as it was at Start
-    # The template priced at start, not the profile's current preference.
-    template_id = session.template_id or "classic"
-    render_id = None
-    cv_delivered = False
+    live = profile or {}
     structured_cv = result.get("tailored_cv")
     if not structured_cv:
         logger.info(
@@ -94,41 +94,28 @@ def prepare_finish(
         if isinstance(structured_cv, BaseModel)
         else structured_cv
     )
-    if structured_cv:
-        try:
-            logger.info(
-                "[PDF] Generating for %s, template=%s, domain=%s", thread_id, template_id, domain
-            )
-            pdf_bytes = c.make_pdf_renderer().render(
-                cv_data=structured_cv,
-                template_id=template_id,
-                accent_color=profile.get("accent_color", "#4361ee"),
-                bangla=bool(profile.get("bangla_mode", False)),
-                domain=domain,
-            )
-            render_id = store_pdf(c, user_id, thread_id, "cv", pdf_bytes, template_id)
-            cv_delivered = True
-            logger.info("[PDF] Uploaded successfully for %s", thread_id)
-        except DbConflict:
-            cv_delivered = True
-            logger.warning("[PDF] Render row conflict for %s; no PDF link recorded", thread_id)
-        except Exception:
-            logger.exception("[PDF] Generation failed for %s", thread_id)
-
-    if not cv_delivered:  # no CV to hand over: the run failed and costs nothing
+    cv = (
+        render_cv(c, user_id, thread_id, session, tailored, live)
+        if tailored
+        else CvRender(False, session.template_id or "classic")
+    )
+    if not cv.delivered:  # no CV to hand over: the run failed and costs nothing
         fields = {
             **post,
             "jd_domain": domain,
             "score_breakdown": scores,
             "tailored_cv": tailored,
         }
-        return SessionFinish("failed", "failed", "rewrite_started", fields)
+        return SessionFinish(
+            "failed", "failed", "rewrite_started", fields, error_code=cv.error_code
+        )
 
     # ── Cover letter PDF (optional) ─────────────────────────────────────────────
     cover_letter_text = None
     letter_delivered = False
     cl_result = result.get("cover_letter")
     if cl_result:
+        profile = source_profile(session, live)  # the letter's words are as at Start
         try:
             candidate_name = profile.get("full_name", "")
             options = result.get("options")
@@ -151,25 +138,35 @@ def prepare_finish(
         except Exception:
             logger.exception("Cover letter PDF generation failed for %s", thread_id)
 
-    letter_paid = bool(session.options.get("cover_letter"))
+    # Paid parts that were not handed over go back to the user.
+    undelivered = 0
+    if session.options.get("cover_letter") and not letter_delivered:
+        undelivered += c.pricing.options.cover_letter
+    if cv.fallback:
+        paid = c.pricing.tiers[session.paid_tier or DEFAULT_TIER]
+        undelivered += paid - c.pricing.tiers[DEFAULT_TIER]
     evidence = evidence_from(result)
     fields = {
         **post,
         "jd_domain": domain,
-        "template_id": template_id,
+        "template_id": cv.template_id,
         "score_after": ats_score,
         "score_breakdown": scores,
-        "current_render_id": render_id,
+        "current_render_id": cv.render_id,
+        "undelivered_credits": undelivered,
         "cover_letter_text": cover_letter_text,
         "tailored_cv": tailored,
         "ai_cv": tailored,  # kept as written; review decisions never change it
         "score_before": ats_score_of(result.get("ats_before")),
         "evidence": evidence.model_dump(mode="json") if evidence else None,
     }
+    if cv.fallback:
+        fields["paid_tier"] = DEFAULT_TIER
+        fields["extra_warnings"] = ["CLASSIC_FALLBACK"]
     return SessionFinish(
         "succeeded",
         "succeeded",
         "rewrite_started",
         fields,
-        cover_letter_undelivered=letter_paid and not letter_delivered,
+        undelivered=undelivered,
     )

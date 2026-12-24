@@ -20,7 +20,6 @@ from app.ports.llm_errors import LLMRefused, LLMUnavailable
 from app.ports.progress import BusUnavailable
 from app.ports.queue import QueueUnavailable
 from tests.fakes.fake_auth import TOKEN_B
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.fakes.sentry_capture import PII_DEPRECATION
 from tests.integration.jobs.cancel_world import claim
 from tests.integration.jobs.privacy_world import (
@@ -71,10 +70,10 @@ def _failed(leaks: Leaks) -> None:
     for code, error in errors.items():
         s = leaks.scene(f"failed {code}", seeded_steps(rewrite=[error]) if error else None)
         s.c.bus.publish = araising(BusUnavailable(FAILURE))  # type: ignore[method-assign]
-        FakePdfRenderer.raise_on_render = None if error else RuntimeError(FAILURE)
+        s.backend.render_service.error = None if error else RuntimeError(FAILURE)
         job = s.start_job()
         s.tc.drain()
-        FakePdfRenderer.raise_on_render = None
+        s.backend.render_service.error = None
         assert (s.job(job.id).status, s.job(job.id).error_code) == ("failed", code)
         assert "event: error" in s.replay(job)
 
