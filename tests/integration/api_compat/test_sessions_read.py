@@ -65,6 +65,7 @@ def test_status_maps_the_row_to_the_legacy_shape(client, backend):
         "improvement_score": None,
         "eligibility_score": 70,
         "gaps": [],
+        "paid_tier": None,
         "pdf_url": None,
         "template_id": "classic",
         "domain": "tech",

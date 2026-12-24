@@ -19,6 +19,7 @@ Mapping from the v2 columns:
   cover_letter_pdf_url   <- signed URL for the session's 'cover_letter' renders row
   created_at             <- created_at (ISO 8601)
   job_id (/status only)  <- the session's generate job, null for a session without one
+  paid_tier (/status)    <- paid_tier (standard | designed | premium)
 """
 
 from typing import Any
@@ -62,6 +63,7 @@ def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "user_id": row.user_id,
         "job_id": job.id if job is not None else None,
         "gaps": list(_scores(row).get("gaps") or []),
+        "paid_tier": row.paid_tier,  # what the user has paid for: a switch up to it is free
         "cover_letter_tone": row.options.get("cover_letter_tone"),
         "cover_letter_length": row.options.get("cover_letter_length"),
     }
