@@ -21,8 +21,9 @@ def _body(name: str) -> str:
     return _flat().split(f"function public.{name}(", 1)[1].split("$$;", 1)[0]
 
 
-def test_file_is_last_migration() -> None:
-    assert [n for n, _ in sqlscan.load_migrations()][-1] == NAME
+def test_file_is_not_older_than_the_last_migration() -> None:
+    names = [n for n, _ in sqlscan.load_migrations()]
+    assert NAME in names and names[-1] >= NAME  # later migrations (templates catalogue) follow it
 
 
 def test_only_replaceable_functions_and_their_grants() -> None:
