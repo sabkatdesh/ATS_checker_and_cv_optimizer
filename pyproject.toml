@@ -49,6 +49,8 @@ addopts = "-q -p no:cacheprovider"
 pythonpath = ["."]
 markers = [
     "remote: hits the dev Supabase project; skipped unless M4_REMOTE=1 (tests/remote)",
+    "visual: pixel baselines of the CV templates; Linux only (tests/visual)",
+    "bench: render timing budget; Linux only (tests/perf)",
 ]
 
 [tool.ruff]

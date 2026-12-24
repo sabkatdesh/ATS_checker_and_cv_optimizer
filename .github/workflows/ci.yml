@@ -35,9 +35,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.3.3
-      - run: sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b
+      - run: sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig
       - run: uv sync --locked
-      - run: uv run pytest -q
+      - run: uv run pytest -q -m "not visual and not bench"
+
+  # Pixel baselines are rendered on Linux; see docs/visual-baselines.md.
+  visual:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig
+      - run: uv sync --locked
+      - run: uv run python scripts/build_thumbnails.py --check
+      - run: dpkg -l | grep -E "libpango-1|libharfbuzz0b|libfreetype6" | awk '{print $2, $3}'
+      - run: uv run pytest tests/visual -q -o addopts=""
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: visual-new
+          path: tests/visual/baselines/_out
+          retention-days: 7
 
   # Frontend checks use made-up public values only; no job here holds a secret.
   frontend:
