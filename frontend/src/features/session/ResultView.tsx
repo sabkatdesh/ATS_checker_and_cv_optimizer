@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import type { SessionState } from '../../api/contract';
 import { buttonClass } from '../../components/ui/button';
 import { Card } from '../../components/ui/misc';
+import { ResultPreview } from '../templates/ResultPreview';
 
 export function ResultView({ session }: { session: SessionState }) {
   const { t } = useTranslation('work');
@@ -18,6 +19,7 @@ export function ResultView({ session }: { session: SessionState }) {
         </Card>
       )}
       {session.eligibility_score != null && <p className="m-0 text-muted">{t('session.fit', { score: session.eligibility_score })}</p>}
+      <ResultPreview session={session} />
       {!session.pdf_url && <p role="alert" className="m-0 font-semibold text-danger">{t('session.noPdf')}</p>}
       <div className="flex flex-wrap gap-2">
         {session.pdf_url && <a href={session.pdf_url} className={buttonClass('primary', 'lg')} target="_blank" rel="noreferrer">{t('session.download')}</a>}

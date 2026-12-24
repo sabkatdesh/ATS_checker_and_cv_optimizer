@@ -13,7 +13,7 @@ export interface ApiDeps {
 }
 
 export interface RequestOptions<T> {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'DELETE';
   path: string;
   schema: z.ZodType<T>;
   body?: unknown;
@@ -47,12 +47,13 @@ export function createApiClient(deps: ApiDeps) {
       const res = await fetchImpl(`${deps.baseUrl}${o.path}`, {
         method: o.method,
         headers: {
-          ...(o.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          // A FormData body sets its own multipart boundary.
+          ...(o.body === undefined || o.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...o.headers,
           ...headers,
         },
-        body: o.body === undefined ? undefined : JSON.stringify(o.body),
+        body: o.body === undefined ? undefined : o.body instanceof FormData ? o.body : JSON.stringify(o.body),
         signal: abort.signal,
       });
       const data: unknown = await res.json().catch(() => ({}));
@@ -111,6 +112,7 @@ export function createApiClient(deps: ApiDeps) {
   }
 
   return {
+    baseUrl: deps.baseUrl,
     async request<T>(o: RequestOptions<T>): Promise<{ data: T; status: number }> {
       let token = o.anonymous ? null : await deps.getToken();
       let reply = await sendOnce(o, token);

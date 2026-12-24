@@ -90,15 +90,18 @@ it('keeps what was typed while a profile save was on its way', async () => {
   expect(name).toHaveValue('First Second');
 });
 
+// The preview is covered in features/templates; here only the result text matters.
+vi.mock('./templates/ResultPreview', () => ({ ResultPreview: () => null }));
+
 it('uses the profile’s template until one is picked, and keeps picks to their owner', async () => {
   const t = await renderApp('/profile', { as: 'happy' });
-  await screen.findByRole('option', { name: 'Modern' });
-  await t.user.selectOptions(screen.getByLabelText('Default template'), 'modern');
+  await screen.findByRole('option', { name: 'Modern Minimal' });
+  await t.user.selectOptions(screen.getByLabelText('Default template'), 'modern-minimal');
   await t.user.click(screen.getByRole('button', { name: 'Save profile' }));
   await screen.findByText('Profile saved');
   await t.router.navigate('/new');
-  expect(await screen.findByRole('button', { name: /Template: Modern/ })).toBeInTheDocument();
-  saveTemplate('a', 'modern');
+  expect(await screen.findByRole('button', { name: /Template: Modern Minimal/ })).toBeInTheDocument();
+  saveTemplate('a', 'modern-minimal');
   expect(loadTemplate('b')).toBeNull();
 });
 

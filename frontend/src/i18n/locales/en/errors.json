@@ -31,5 +31,12 @@
   "AUTH_UNAVAILABLE": "Sign-in checks are unavailable for a moment. Please try again.",
   "IDEMPOTENCY_MISMATCH": "That request changed while it was being sent. Please try again.",
   "PAYLOAD_TOO_LARGE": "That is too much text. Shorten it and try again.",
-  "INTERNAL_ERROR": "Something failed on our side. Please try again."
+  "INTERNAL_ERROR": "Something failed on our side. Please try again.",
+  "PHOTO_TYPE": "Use a JPEG, PNG or WebP photo.",
+  "PHOTO_TOO_LARGE": "This photo is too large. Use one under 5 MB.",
+  "PHOTO_TOO_SMALL": "This photo is too small. Use one at least 300 by 300 pixels.",
+  "PHOTO_CORRUPT": "This photo could not be read. Try another one.",
+  "PHOTO_CROP": "The crop is outside the photo. Adjust it and try again.",
+  "RENDER_BUSY": "Previews are busy. Please try again in a moment.",
+  "RENDER_TOO_LONG": "This CV is too long to fit any template. Shorten it and try again."
 }

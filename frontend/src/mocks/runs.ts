@@ -13,6 +13,7 @@ export interface Run {
   jd: string;
   price: number;
   templateId: string;
+  paidTier: string;
   coverLetter: boolean;
   letter: string | null;
   status: SessionStatus;
@@ -92,6 +93,7 @@ export function createRuns(stepMs: number) {
     eligibility_score: 72,
     pdf_url: run.status === 'complete' ? '/sample-cv.pdf' : null,
     template_id: run.templateId,
+    paid_tier: run.paidTier,
     domain: 'finance',
     cover_letter_requested: run.coverLetter,
     cover_letter_text: run.letter,

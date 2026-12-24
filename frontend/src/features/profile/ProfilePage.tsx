@@ -16,6 +16,7 @@ import { Card } from '../../components/ui/misc';
 import { CvDefaults } from './CvDefaults';
 import { EntrySection } from './EntrySection';
 import { ImportDialog } from './ImportDialog';
+import { PhotoUploader } from './PhotoUploader';
 import { BASICS, fromForm, SECTION_NAMES, SKILLS, toForm, type ProfileForm } from './profileForm';
 import { visibleSections } from './sections';
 
@@ -110,6 +111,7 @@ function Editor({ initial }: { initial: Profile }) {
           />
         </Card>
         <CvDefaults form={form} onChange={edit} />
+        <PhotoUploader />
         <Card className="flex flex-col gap-4">
           <h2 className="m-0 text-lg font-semibold">{t('skills.title')}</h2>
           {SKILLS.map((key) => (

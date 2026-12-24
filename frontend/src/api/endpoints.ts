@@ -12,6 +12,8 @@ export function createApi(client: ApiClient) {
   const once = { idempotent: true };
 
   return {
+    /** A path the API serves (a template thumbnail) as a URL the page can load. */
+    assetUrl: (path: string) => (/^https?:|^data:/.test(path) ? path : `${client.baseUrl}${path}`),
     getProfile: () => get('/profile', c.profileResponse).then((r) => r.profile),
     saveProfile: (body: unknown) => data(post('/profile', c.message, body)),
     importCv: (cv_text: string) => post('/profile/import-cv', c.jobStarted, { cv_text }, once),
@@ -30,6 +32,26 @@ export function createApi(client: ApiClient) {
     cancelJob: (jobId: string) => post(`/jobs/${encodeURIComponent(jobId)}/cancel`, c.jobCancel, undefined, once),
     cancelSession: (threadId: string) =>
       post(`/sessions/${encodeURIComponent(threadId)}/cancel`, c.sessionCancel, undefined, once),
+
+    previewSession: (threadId: string, body: { template_id: string; accent?: string; locale?: string }, signal?: AbortSignal) =>
+      data(post(`/sessions/${encodeURIComponent(threadId)}/preview`, c.preview, body, { signal })),
+    switchTemplate: (threadId: string, templateId: string) =>
+      data(post(`/sessions/${encodeURIComponent(threadId)}/template`, c.switchResult, { template_id: templateId }, once)),
+
+    getPhoto: () =>
+      client.request({ method: 'GET', path: '/profile/photo', schema: c.photoInfo })
+        .then((r) => r.data)
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        }),
+    uploadPhoto: (file: File, crop?: { x: number; y: number; w: number; h: number }) => {
+      const form = new FormData();
+      form.append('file', file);
+      if (crop) for (const [key, value] of Object.entries(crop)) form.append(`crop_${key}`, String(value));
+      return data(post('/profile/photo', c.photoInfo, form));
+    },
+    deletePhoto: () => client.request({ method: 'DELETE', path: '/profile/photo', schema: z.looseObject({}) }).then(() => undefined),
 
     getTemplates: () => get('/templates', c.templateList, { anonymous: true }).then((r) => r.templates),
     getBalance: () => get('/billing/balance', c.balance),

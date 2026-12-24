@@ -59,6 +59,7 @@ export const sessionList = z.object({ sessions: z.array(session) });
 export const sessionState = z.object({
   ...sessionFields,
   job_id: z.string().nullish(),
+  paid_tier: z.string().nullish(),
   gaps: list(z.string()),
   cover_letter_tone: z.string().nullish(),
   cover_letter_length: z.string().nullish(),
@@ -78,12 +79,36 @@ export const refund = z.object({ captured: z.number(), released: z.number() });
 export const jobCancel = z.object({ job_id: z.string(), status: z.string(), refund: refund.nullish() });
 export const sessionCancel = z.looseObject({ status: z.string(), credits_returned: z.number().nullish() });
 
+export const tier = z.enum(['standard', 'designed', 'premium']);
+export type Tier = z.infer<typeof tier>;
+export const photoMode = z.enum(['none', 'optional', 'required']);
+
 export const template = z.looseObject({
-  id: z.string(), name: z.string(), description: text, tier: z.string().nullish(),
+  id: z.string(), name: z.string(), name_bn: text, description: text,
+  tier: z.string().nullish(), price: z.number().nullish(),
   ats_safe: z.boolean().nullish(), columns: z.number().nullish(), photo: z.boolean().nullish(),
+  photo_mode: photoMode.nullish(), max_pages: z.number().nullish(),
+  recommended_domains: list(z.string()),
+  accent: z.object({ default: z.string(), palette: z.array(z.string()) }).nullish(),
+  version: z.number().nullish(), thumbnail_url: z.string().nullish(),
 });
 export type Template = z.infer<typeof template>;
 export const templateList = z.object({ templates: z.array(template) });
+
+export const preview = z.object({
+  render_id: z.string(), template_id: z.string(), page_count: z.number(),
+  pages: z.array(z.string()), thumbnail_url: z.string(), pdf_url: z.string().nullable(),
+  watermarked: z.boolean(), warnings: list(z.string()), cached: z.boolean(), render_ms: z.number(),
+});
+export type Preview = z.infer<typeof preview>;
+
+export const switchResult = z.object({
+  template_id: z.string(), paid_tier: z.string(), charged: z.number(), balance: z.number(),
+});
+export type SwitchResult = z.infer<typeof switchResult>;
+
+export const photoInfo = z.object({ photo_id: z.string(), width: z.number(), height: z.number(), url: z.string() });
+export type PhotoInfo = z.infer<typeof photoInfo>;
 
 export const quote = z.object({
   price: z.number(),

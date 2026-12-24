@@ -1,16 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useServices } from '../../app/context';
 import { Field } from '../../components/ui/field';
-import { Input, Select } from '../../components/ui/input';
+import { Select } from '../../components/ui/input';
 import { Card } from '../../components/ui/misc';
+import { AccentPalette } from '../templates/AccentPalette';
+import { useTemplates } from '../templates/hooks/useTemplates';
 import type { ProfileForm } from './profileForm';
 
 /** What a new CV starts with when nothing else is picked. */
 export function CvDefaults({ form, onChange }: { form: ProfileForm; onChange: (next: ProfileForm) => void }) {
   const { t } = useTranslation('profile');
-  const { api } = useServices();
-  const templates = useQuery({ queryKey: ['templates'], queryFn: api.getTemplates, staleTime: 5 * 60_000 });
+  const templates = useTemplates();
+  const palette = templates.data?.find((x) => x.id === form.template)?.accent;
   return (
     <Card className="flex flex-col gap-4">
       <h2 className="m-0 text-lg font-semibold">{t('defaults.title')}</h2>
@@ -21,9 +21,7 @@ export function CvDefaults({ form, onChange }: { form: ProfileForm; onChange: (n
           </Select>
         )}
       </Field>
-      <Field label={t('defaults.accent')}>
-        {(p) => <Input {...p} type="color" className="w-24! p-1!" value={form.accent} onChange={(e) => onChange({ ...form, accent: e.target.value })} />}
-      </Field>
+      {palette && <AccentPalette palette={palette.palette} defaultColour={palette.default} value={form.accent} onChange={(hex) => onChange({ ...form, accent: hex })} />}
     </Card>
   );
 }

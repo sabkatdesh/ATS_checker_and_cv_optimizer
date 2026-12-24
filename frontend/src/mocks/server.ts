@@ -1,7 +1,8 @@
 // A small stand-in for the API and Supabase auth, used by tests, e2e runs and local demos.
 // The scenario comes from the sign-in email, so parallel users never share state.
 import * as c from '../api/contract.ts';
-import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates } from './fixtures.ts';
+import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PRICE } from './fixtures.ts';
+import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
 import { createRuns, type Run } from './runs.ts';
 
 export interface MockOptions {
@@ -16,6 +17,7 @@ interface User {
   ledger: Record<string, unknown>[];
   sessions: Run[];
   claimed: boolean;
+  photo?: PhotoRecord | null;
 }
 
 const b64 = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -102,7 +104,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
   }
 
   const price = (templateId: string | null, coverLetter: boolean) => {
-    const tier = templates.find((t) => t.id === templateId)?.tier === 'premium' ? 10 : 8;
+    const tier = TIER_PRICE[templates.find((t) => t.id === templateId)?.tier ?? 'standard'] ?? 8;
     return { total: tier + (coverLetter ? 2 : 0), tier, cover: coverLetter ? 2 : 0 };
   };
 
@@ -116,6 +118,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     const path = url.pathname;
     if (path.startsWith('/auth/v1/')) return auth(path.slice('/auth/v1'.length), request, url);
     if (path === '/templates') return reply(c.templateList, { templates });
+    const thumb = /^\/templates\/([^/]+)\/thumbnail\.webp$/.exec(path);
+    if (thumb) return thumbnail(thumb[1]!) ?? json(404, { detail: 'Template not found' });
 
     const email = emailFrom(request);
     if (!email) return json(401, { detail: 'Invalid or expired token' });
@@ -123,7 +127,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     if (scenario === 'expired') return json(401, { detail: 'Invalid or expired token' });
     const user = userFor(email);
     const method = request.method;
-    const body = method === 'POST' ? await request.json().catch(() => ({})) : {};
+    const isUpload = path === '/profile/photo' && method === 'POST';
+    const body = method === 'POST' && !isUpload ? await request.json().catch(() => ({})) : {};
     const parts = path.split('/').filter(Boolean);
     const owned = (id: string) => user.sessions.find((s) => s.id === id);
     const byJob = (id: string) => user.sessions.find((s) => s.jobId === id);
@@ -136,6 +141,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       user.profile = { ...user.profile, ...body };
       return reply(c.message, { message: 'Profile saved successfully' });
     }
+    if (path === '/profile/photo') return photoRoute({ json, problem, reply }, user, method, request);
     if (path === '/profile/import-cv') {
       const jobId = newId('import');
       imports.set(jobId, { read: false, userId: user.id, readyAt: Date.now() + stepMs });
@@ -161,7 +167,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     }
     if (path === '/billing/price-quote') {
       const p = price(url.searchParams.get('template_id'), url.searchParams.get('cover_letter') === 'true');
-      return reply(c.quote, { price: p.total, breakdown: { tier: p.tier, cover_letter: p.cover, deep_tailoring: 0 }, tier: p.tier > 8 ? 'premium' : 'free', available: user.balance, sufficient: user.balance >= p.total, daily_remaining: 5 });
+      return reply(c.quote, { price: p.total, breakdown: { tier: p.tier, cover_letter: p.cover, deep_tailoring: 0 }, tier: p.tier > 10 ? 'premium' : p.tier > 8 ? 'designed' : 'standard', available: user.balance, sufficient: user.balance >= p.total, daily_remaining: 5 });
     }
     if (path === '/billing/claim-signup-bonus') {
       const status = user.claimed ? 'already_granted' : 'granted';
@@ -180,6 +186,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       const run = runs.start({
         id: newId('session'), jobId: newId('job'), jd: body.job_description || sampleJd, price: p.total,
         templateId: body.template_id ?? 'classic', coverLetter: !!body.cover_letter,
+        paidTier: templates.find((t) => t.id === body.template_id)?.tier ?? 'standard',
         asks: scenario === 'questions' || scenario === 'stop', hold: scenario === 'stop',
         fails: scenario === 'fails', slow: scenario === 'slow' ? 8 : 1,
       });
@@ -192,6 +199,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (!run) return json(404, { detail: 'Session not found' });
       const action = parts[2];
       if (action === 'status') return reply(c.sessionState, runs.state(run));
+      if (action === 'preview' && method === 'POST') return previewRoute({ json, problem, reply }, run, body);
+      if (action === 'template' && method === 'POST') return switchRoute({ json, problem, reply }, user, run, body, newId);
       if (action === 'reply' || action === 'cover-letter-options') {
         if (run.status !== 'awaiting_hitl' && run.status !== 'awaiting_cover_letter_options') return problem(409, 'SESSION_NOT_AWAITING_INPUT');
         runs.resume(run);

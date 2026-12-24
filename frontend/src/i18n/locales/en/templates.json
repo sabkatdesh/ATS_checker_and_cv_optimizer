@@ -1,0 +1,69 @@
+{
+  "gallery": {
+    "legend": "Choose a template",
+    "credits_one": "{{count}} credit",
+    "credits_other": "{{count}} credits",
+    "tier": { "standard": "Standard", "designed": "Designed", "premium": "Premium" },
+    "ats": "ATS-safe",
+    "photo": "Photo",
+    "columns_one": "1 column",
+    "columns_other": "{{count}} columns",
+    "pages": "Up to {{count}} pages",
+    "fits": "Suits your field",
+    "thumbAlt": "{{name}} template, first page"
+  },
+  "accent": {
+    "legend": "Accent colour",
+    "swatch": "Colour {{hex}}",
+    "default": "Template default"
+  },
+  "preview": {
+    "page": "Page {{page}} of {{count}}",
+    "alt": "CV preview page {{page}} of {{count}}",
+    "updating": "Updating the preview…",
+    "failed": "The preview could not be updated. Showing the last version.",
+    "failedFirst": "The preview could not be made. Please try again.",
+    "busy": "Previews are busy. Retrying shortly.",
+    "download": "Download PDF",
+    "watermarked": "Preview only. Switch to this template to get the PDF.",
+    "warning": "This CV runs past the template's page target."
+  },
+  "switch": {
+    "open": "Change template",
+    "title": "Use {{name}}?",
+    "free": "You have already paid for this tier, so switching is free.",
+    "charge_one": "This adds {{count}} credit to your CV. You pay once for a tier.",
+    "charge_other": "This adds {{count}} credits to your CV. You pay once for a tier.",
+    "confirm": "Use this template",
+    "confirmPaid": "Use this template (+{{count}} credits)",
+    "cancel": "Cancel",
+    "done": "Switched to {{name}}.",
+    "short": "You need {{missing}} more credits. A cheaper template may fit.",
+    "failed": "The new PDF could not be made. You have not been charged again; try once more.",
+    "balance": "Balance: {{count}}"
+  },
+  "photo": {
+    "title": "Profile photo",
+    "help": "Used by the photo templates. JPEG, PNG or WebP, up to 5 MB, at least 300 by 300 pixels.",
+    "choose": "Choose a photo",
+    "replace": "Replace photo",
+    "remove": "Remove photo",
+    "save": "Save photo",
+    "zoom": "Zoom",
+    "left": "Move left or right",
+    "top": "Move up or down",
+    "alt": "Your profile photo",
+    "cropAlt": "Photo being cropped",
+    "saved": "Photo saved.",
+    "errors": {
+      "tooBig": "This photo is larger than 5 MB. Pick a smaller one.",
+      "type": "Use a JPEG, PNG or WebP photo.",
+      "PHOTO_TYPE": "Use a JPEG, PNG or WebP photo.",
+      "PHOTO_TOO_LARGE": "This photo is too large. Use one under 5 MB.",
+      "PHOTO_TOO_SMALL": "This photo is too small. Use one at least 300 by 300 pixels.",
+      "PHOTO_CORRUPT": "This photo could not be read. Try another one.",
+      "PHOTO_CROP": "The crop is outside the photo. Adjust it and try again.",
+      "other": "The photo could not be saved. Please try again."
+    }
+  }
+}

@@ -22,14 +22,7 @@ export const bengaliProfile = {
   summary: 'গ্রাহকদের সেবা ও এসএমই ঋণ পরিচালনা করেছি। Senior Officer, Relationship Management.',
 };
 
-export const templates = [
-  ['classic', 'Classic', 'One column, safe for every screening system', 'free'],
-  ['modern', 'Modern', 'Accent header with clear sections', 'free'],
-  ['minimal', 'Minimal', 'Quiet type and plenty of space', 'free'],
-  ['executive', 'Executive', 'For senior and management roles', 'premium'],
-  ['creative', 'Creative', 'A side column for design and media', 'premium'],
-  ['academic', 'Academic', 'Room for publications and teaching', 'premium'],
-].map(([id, name, description, tier]) => ({ id: id!, name: name!, description: description!, tier: tier!, ats_safe: true, columns: 1, photo: false, recommended_domains: [] }));
+export { templates, TIER_PRICE } from './templateCatalog.ts';
 
 export const sampleJd =
   'Senior Relationship Manager for SME and retail banking. Manage a loan portfolio, complete KYC and prepare credit files.';
