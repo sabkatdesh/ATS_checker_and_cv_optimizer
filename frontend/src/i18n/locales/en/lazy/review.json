@@ -1,0 +1,40 @@
+{
+  "status": { "saved": "All changes saved", "saving": "Saving", "unsaved": "Not saved yet" },
+  "everyLine": "Show every line",
+  "changedOnly": "Show changes only",
+  "none": "Nothing was changed.",
+  "conflict": "This CV was changed in another tab. Your choice is kept here.",
+  "retry": "Try again",
+  "keepAll": "Keep all here",
+  "originalAll": "Use all originals",
+  "side": { "before": "Before", "after": "After", "added": "Added", "removed": "Removed" },
+  "keep": { "changed": "Keep change", "added": "Keep", "removed": "Keep it removed" },
+  "reject": { "changed": "Use original", "added": "Leave it out", "removed": "Put it back" },
+  "why": "Why: {{reason}}",
+  "fromYou": "From you",
+  "edit": {
+    "open": "Edit",
+    "label": "Your wording",
+    "hint": "Enter saves, Escape cancels",
+    "empty": "Write something, or leave the line out.",
+    "count": "{{count}} of {{max}}",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "leave": { "title": "Leave without saving?", "text": "What you typed here is not saved yet.", "go": "Leave", "stay": "Keep editing" },
+  "section": {
+    "professional_summary": "Summary",
+    "summary": "Summary",
+    "work_experience": "Experience",
+    "experience": "Experience",
+    "education": "Education",
+    "skills": "Skills",
+    "projects": "Projects",
+    "certifications": "Certifications",
+    "languages": "Languages",
+    "awards": "Awards",
+    "publications": "Publications",
+    "licenses": "Licences",
+    "volunteering": "Volunteering"
+  }
+}

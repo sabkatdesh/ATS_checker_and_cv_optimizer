@@ -9,6 +9,8 @@ import { buttonClass } from '../../../components/ui/button';
 import { Card } from '../../../components/ui/misc';
 import { Tabs } from '../../../components/ui/tabs';
 import { ResultPreview } from '../../templates/ResultPreview';
+import { ReviewTab } from '../review/ReviewTab';
+import { useReview } from '../review/useReview';
 import { DownloadButton } from './DownloadButton';
 import { ScoreDelta } from './ScoreDelta';
 import { TrustPanel } from './TrustPanel';
@@ -40,6 +42,9 @@ export function ResultPage({ session }: { session: SessionState }) {
   const { query, save } = useResult(id);
   const [tab, setTab] = useState('preview');
   const [previewing, setPreviewing] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  // Held above the tabs, so switching tabs loses nothing.
+  const review = useReview(save);
 
   const check = (result: Result) => {
     const first = result.trust.claims.find((c) => c.state === 'open' && c.severity === 'hard');
@@ -73,7 +78,7 @@ export function ResultPage({ session }: { session: SessionState }) {
                         <ResultPreview session={session} rev={result.rev} onPreviewing={setPreviewing} />
                       </div>
                       <div className="flex min-w-0 flex-col gap-4">
-                        <TrustPanel trust={result.trust} busy={save.isPending} onChoose={(claim, choice) => save.mutate({ claims: { [claim]: choice } })} />
+                        <TrustPanel trust={result.trust} busy={save.isPending} onChoose={(claim, choice) => save.mutate({ claims: { [claim]: choice } })} onEdit={(line) => { setEditing(line); setTab('changes'); }} />
                         {save.error && <p role="alert" className="m-0 font-semibold text-danger">{errorText(save.error)}</p>}
                         <ScoreDelta score={result.score} fit={session.eligibility_score} />
                         <div className="flex flex-wrap gap-2">
@@ -88,6 +93,11 @@ export function ResultPage({ session }: { session: SessionState }) {
                       )}
                     </div>
                   ),
+                },
+                {
+                  id: 'changes',
+                  label: <>{t('tabs.changes')} <span className="tabular-nums">{changes}</span></>,
+                  content: <ReviewTab result={result} review={review} editing={editing} onEdit={setEditing} />,
                 },
               ]}
             />
