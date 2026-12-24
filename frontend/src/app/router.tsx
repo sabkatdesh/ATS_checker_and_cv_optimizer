@@ -31,7 +31,7 @@ export const routes: RouteObject[] = [
         errorElement: <RouteError />,
         children: [
           { index: true, lazy: () => import('../features/home/HomePage') },
-          { path: 'new', lazy: withStrings(() => import('../features/generate/NewCvPage'), 'templates') },
+          { path: 'new', lazy: withStrings(() => import('../features/wizard/WizardPage'), 'wizard', 'templates') },
           { path: 'sessions/:id', lazy: withStrings(() => import('../features/session/SessionPage'), 'templates') },
           { path: 'history', lazy: () => import('../features/history/HistoryPage') },
           { path: 'cover-letters/:id?', lazy: () => import('../features/letters/CoverLetterPage') },

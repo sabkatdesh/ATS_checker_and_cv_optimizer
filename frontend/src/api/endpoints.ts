@@ -39,7 +39,8 @@ export function createApi(client: ApiClient) {
     generateLetter: (threadId: string, body: { tone: string; length: string; quoted_price: number }) =>
       data(post(at(threadId, '/cover-letter/generate'), r.letterOrder, body, once)),
     getJob: (jobId: string) => get(`/jobs/${encodeURIComponent(jobId)}`, c.jobState),
-    startSession: (body: Record<string, unknown>) => data(post('/sessions/start', c.sessionStarted, body, once)),
+    startSession: (body: Record<string, unknown>, key?: string) =>
+      data(post('/sessions/start', c.sessionStarted, body, { ...once, ...(key ? { headers: { 'Idempotency-Key': key } } : {}) })),
     getStatus: (threadId: string) => get(`/sessions/${encodeURIComponent(threadId)}/status`, c.sessionState),
     reply: (threadId: string, body: { answers: Record<string, string> } | { skipped: true } | { user_qna: string }) =>
       data(post(`/sessions/${encodeURIComponent(threadId)}/reply`, c.resumed, body, once)),

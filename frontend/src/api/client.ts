@@ -50,8 +50,9 @@ export function createApiClient(deps: ApiDeps) {
           // A FormData body sets its own multipart boundary.
           ...(o.body === undefined || o.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...o.headers,
           ...headers,
+          // A caller's own key wins over the one the client would make.
+          ...o.headers,
         },
         body: o.body === undefined ? undefined : o.body instanceof FormData ? o.body : JSON.stringify(o.body),
         signal: abort.signal,

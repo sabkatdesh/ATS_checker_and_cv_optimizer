@@ -4,6 +4,7 @@ import * as c from '../api/contract.ts';
 import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PRICE } from './fixtures.ts';
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
 import { createRuns, type Run } from './runs.ts';
+import { jdRoute } from './jdRoutes.ts';
 
 export interface MockOptions {
   stepMs?: number;
@@ -103,9 +104,10 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     }
   }
 
-  const price = (templateId: string | null, coverLetter: boolean) => {
+  const price = (templateId: string | null, coverLetter: boolean, deep = false) => {
     const tier = TIER_PRICE[templates.find((t) => t.id === templateId)?.tier ?? 'standard'] ?? 8;
-    return { total: tier + (coverLetter ? 2 : 0), tier, cover: coverLetter ? 2 : 0 };
+    const cover = coverLetter ? 2 : 0;
+    return { total: tier + cover + (deep ? 3 : 0), tier, cover, deep: deep ? 3 : 0 };
   };
 
   const charge = (user: User, run: Run, amount: number, description: string) => {
@@ -127,6 +129,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     if (scenario === 'expired') return json(401, { detail: 'Invalid or expired token' });
     const user = userFor(email);
     const method = request.method;
+    if (path.startsWith('/jd/')) return jdRoute({ problem, reply }, path, request);
     const isUpload = path === '/profile/photo' && method === 'POST';
     const body = method === 'POST' && !isUpload ? await request.json().catch(() => ({})) : {};
     const parts = path.split('/').filter(Boolean);
@@ -166,8 +169,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       return reply(c.ledger, { items: page, next_cursor: from + 10 < user.ledger.length ? String(from + 10) : null });
     }
     if (path === '/billing/price-quote') {
-      const p = price(url.searchParams.get('template_id'), url.searchParams.get('cover_letter') === 'true');
-      return reply(c.quote, { price: p.total, breakdown: { tier: p.tier, cover_letter: p.cover, deep_tailoring: 0 }, tier: p.tier > 10 ? 'premium' : p.tier > 8 ? 'designed' : 'standard', available: user.balance, sufficient: user.balance >= p.total, daily_remaining: 5 });
+      const p = price(url.searchParams.get('template_id'), url.searchParams.get('cover_letter') === 'true', url.searchParams.get('deep_tailoring') === 'true');
+      return reply(c.quote, { price: p.total, breakdown: { tier: p.tier, cover_letter: p.cover, deep_tailoring: p.deep }, tier: p.tier > 10 ? 'premium' : p.tier > 8 ? 'designed' : 'standard', available: user.balance, sufficient: user.balance >= p.total, daily_remaining: 5 });
     }
     if (path === '/billing/claim-signup-bonus') {
       const status = user.claimed ? 'already_granted' : 'granted';
@@ -180,7 +183,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     }
     if (path === '/sessions/start') {
       if (!user.profile) return problem(422, 'PROFILE_INCOMPLETE', { missing: ['experience'] });
-      const p = price(body.template_id ?? null, !!body.cover_letter);
+      const p = price(body.template_id ?? null, !!body.cover_letter, !!body.deep_tailoring);
       if (user.balance < p.total) return problem(402, 'INSUFFICIENT_CREDITS', { credits_required: p.total, credits_available: user.balance });
       if (body.quoted_price != null && body.quoted_price !== p.total) return problem(409, 'PRICE_CHANGED', { price: p.total });
       const run = runs.start({

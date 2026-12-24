@@ -7,8 +7,8 @@ import { ServicesContext } from '../../app/context';
 import { loadNamespace } from '../../i18n/lazy';
 import { template } from '../../api/contract';
 import { templates } from '../../mocks/fixtures';
-import { sampleJd } from '../../mocks/fixtures';
 import { renderApp } from '../../test/renderApp';
+import { startButton, walkTo } from '../wizard/steps';
 import { checkPhotoFile, cropFor, MAX_PHOTO_BYTES } from '../profile/photoCrop';
 import { AccentPalette } from './AccentPalette';
 import { usePreview } from './hooks/usePreview';
@@ -125,11 +125,8 @@ describe('photo rules', () => {
 describe('in the app', () => {
   it('previews a finished CV, then switches up a tier for the difference', async () => {
     const t = await renderApp('/new', { as: 'happy' });
-    await t.user.click(await screen.findByLabelText('Job post'));
-    await t.user.paste(sampleJd);
-    const make = await screen.findByRole('button', { name: /^Make my CV/ });
-    await waitFor(() => expect(make).toHaveTextContent('credits'));
-    await t.user.click(make);
+    await walkTo(t.user, 'price');
+    await t.user.click(await startButton());
     await screen.findByRole('link', { name: 'Download CV' }, { timeout: 4000 });
     expect(await screen.findByAltText('CV preview page 1 of 2')).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Download PDF' })).toBeInTheDocument();

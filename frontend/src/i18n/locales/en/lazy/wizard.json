@@ -1,0 +1,59 @@
+{
+  "title": "New CV",
+  "progress": "Step {{step}} of {{total}}",
+  "next": "Next",
+  "back": "Back",
+  "short": { "job": "Job", "source": "Your CV", "look": "Look", "price": "Price" },
+  "heading": { "job": "The job", "source": "Your CV", "look": "Look", "price": "Price" },
+  "job": {
+    "label": "Job post",
+    "hint": "Paste the whole post, duties and requirements included. {{count}} of 15,000 characters.",
+    "upload": "Upload a file",
+    "types": "PDF, DOCX or TXT, up to 2 MB",
+    "short": "Paste at least {{count}} characters of the job post.",
+    "reason": {
+      "EMPTY": "Paste the job post first.",
+      "TOO_LONG": "This is too long. Keep the post under 15,000 characters.",
+      "GIBBERISH": "This does not look like a job post. Paste the full posting.",
+      "TOO_SHORT": "This is too short to tailor to. Paste the whole post.",
+      "NOT_A_JD": "This does not look like a job post. Paste the full posting."
+    }
+  },
+  "source": {
+    "experience_one": "{{count}} job",
+    "experience_other": "{{count}} jobs",
+    "education_one": "{{count}} qualification",
+    "education_other": "{{count}} qualifications",
+    "skills_one": "{{count}} skill",
+    "skills_other": "{{count}} skills",
+    "missing": "Not filled in yet: {{items}}",
+    "item": { "experience": "work experience", "education": "education", "skills": "skills" },
+    "change": "Change your profile or import a CV",
+    "none": "Your CV is made from your profile, and you have none yet.",
+    "add": "Add your profile"
+  },
+  "look": { "language": "CV language", "asProfile": "As in your profile", "en": "English", "bn": "বাংলা" },
+  "price": {
+    "letter": "Cover letter",
+    "tone": "Tone",
+    "formal": "Formal",
+    "conversational": "Conversational",
+    "length": "Length",
+    "short": "Short",
+    "standard": "Standard",
+    "deep": "Deep tailoring",
+    "deepNote": "A third pass over the wording. You get its credits back if it is not needed.",
+    "row": { "template": "Template", "letter": "Cover letter", "deep": "Deep tailoring", "total": "Total credits" },
+    "balance_one": "You have {{count}} credit.",
+    "balance_other": "You have {{count}} credits.",
+    "shortfall_one": "You need {{count}} more credit",
+    "shortfall_other": "You need {{count}} more credits",
+    "fits": "Classic without a cover letter costs {{price}} credits and fits your balance.",
+    "useThat": "Use that instead",
+    "buy": "Buy credits (coming soon)",
+    "make": "Make my CV",
+    "makeFor": "Make my CV for {{price}} credits",
+    "profile": "Go to your profile",
+    "running": "Open the CV being made"
+  }
+}

@@ -3,13 +3,12 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { sessionState } from '../api/contract';
 import { safeNext } from '../auth/safeNext';
-import { sampleJd } from '../mocks/fixtures';
 import { renderApp } from '../test/renderApp';
 import { loadTemplate, saveTemplate } from './generate/templatePreference';
+import { startButton, walkTo } from './wizard/steps';
 import { ResultView } from './session/ResultView';
 
 const jd = () => screen.findByLabelText('Job post');
-const make = () => screen.findByRole('button', { name: /^Make my CV/ });
 const gate = () => {
   let open = () => {};
   const wait = new Promise<void>((done) => (open = done));
@@ -35,10 +34,8 @@ it('fills name, summary and work history from an imported CV, and keeps its lang
 
 it('shows what came back after a running CV is stopped', async () => {
   const t = await renderApp('/new', { as: 'happy', stepMs: 400 });
-  await t.user.click(await jd());
-  await t.user.paste(sampleJd);
-  await waitFor(async () => expect(await make()).toHaveTextContent('credits'));
-  await t.user.click(await make());
+  await walkTo(t.user, 'price');
+  await t.user.click(await startButton());
   await t.user.click(await screen.findByRole('button', { name: 'Stop' }, { timeout: 4000 }));
   await t.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop this CV' }));
   expect(await screen.findByText(/6 credits returned/, {}, { timeout: 6000 })).toBeInTheDocument();
@@ -47,11 +44,11 @@ it('shows what came back after a running CV is stopped', async () => {
 
 it('shows the saved letter again after leaving and coming back', async () => {
   const t = await renderApp('/new', { as: 'happy' });
-  await t.user.click(await jd());
-  await t.user.paste(sampleJd);
-  await t.user.click(screen.getByLabelText('Add a cover letter'));
-  await waitFor(async () => expect(await make()).toHaveTextContent('10 credits'));
-  await t.user.click(await make());
+  await walkTo(t.user, 'price');
+  await t.user.click(screen.getByLabelText('Cover letter'));
+  const button = await startButton();
+  await waitFor(() => expect(button).toHaveTextContent('10 credits'));
+  await t.user.click(button);
   await t.user.click(await screen.findByRole('link', { name: 'Edit cover letter' }, { timeout: 4000 }));
   await t.user.type(await screen.findByLabelText('Cover letter'), ' Kind regards.');
   await t.user.click(screen.getByRole('button', { name: 'Save letter' }));
@@ -66,12 +63,12 @@ it('shows the saved letter again after leaving and coming back', async () => {
 it('does not start a CV before its price is on screen', async () => {
   const price = gate();
   const t = await renderApp('/new', { as: 'happy', delayApi: (p) => (p.endsWith('/price-quote') ? price.wait : undefined) });
-  await t.user.click(await jd());
-  await t.user.paste(sampleJd);
-  await t.user.click(await make());
+  await walkTo(t.user, 'price');
+  const button = screen.getByRole('button', { name: /^Make my CV/ });
+  await t.user.click(button);
   expect(t.requests).not.toContain('POST /sessions/start');
   price.open();
-  await waitFor(async () => expect(await make()).toBeEnabled());
+  await waitFor(() => expect(button).toBeEnabled());
 });
 
 it('keeps what was typed while a profile save was on its way', async () => {
@@ -100,7 +97,8 @@ it('uses the profile’s template until one is picked, and keeps picks to their 
   await t.user.click(screen.getByRole('button', { name: 'Save profile' }));
   await screen.findByText('Profile saved');
   await t.router.navigate('/new');
-  expect(await screen.findByRole('button', { name: /Template: Modern Minimal/ })).toBeInTheDocument();
+  await walkTo(t.user, 'look');
+  expect(await screen.findByRole('radio', { name: /Modern Minimal/ })).toBeChecked();
   saveTemplate('a', 'modern-minimal');
   expect(loadTemplate('b')).toBeNull();
 });

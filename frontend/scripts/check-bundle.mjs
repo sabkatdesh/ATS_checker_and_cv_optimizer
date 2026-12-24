@@ -12,8 +12,13 @@ const VISITS = {
   'signed in': ['src/components/shell/AppShell.tsx', 'src/features/home/HomePage.tsx'],
 };
 
-let failed = false;
-for (const [visit, lazy] of Object.entries(VISITS)) {
+// What a screen adds on top of the signed-in first load.
+const SCREENS = {
+  '/new': ['src/features/wizard/WizardPage.tsx', 40],
+  '/sessions/:id': ['src/features/session/SessionPage.tsx', 60],
+};
+
+function filesOf(keys) {
   const files = new Set();
   const add = (key) => {
     const chunk = manifest[key];
@@ -22,11 +27,26 @@ for (const [visit, lazy] of Object.entries(VISITS)) {
     files.add(chunk.file);
     (chunk.imports ?? []).forEach(add);
   };
-  [entry, ...lazy].forEach(add);
+  keys.forEach(add);
+  return files;
+}
+
+async function kbOf(files) {
   let bytes = 0;
   for (const file of files) bytes += gzipSync(await readFile(new URL(file, dist))).length;
-  const kb = bytes / 1000;
+  return bytes / 1000;
+}
+
+let failed = false;
+for (const [visit, lazy] of Object.entries(VISITS)) {
+  const kb = await kbOf(filesOf([entry, ...lazy]));
   process.stdout.write(`${visit}: ${kb.toFixed(1)} KB of JavaScript, gzipped (limit ${LIMIT_KB})\n`);
   failed ||= kb > LIMIT_KB;
+}
+const shared = filesOf([entry, ...VISITS['signed in']]);
+for (const [screen, [page, limit]] of Object.entries(SCREENS)) {
+  const kb = await kbOf([...filesOf([page])].filter((file) => !shared.has(file)));
+  process.stdout.write(`${screen}: ${kb.toFixed(1)} KB more (limit ${limit})\n`);
+  failed ||= kb > limit;
 }
 process.exit(failed ? 1 : 0);
