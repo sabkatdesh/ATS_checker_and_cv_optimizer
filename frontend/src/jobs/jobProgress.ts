@@ -1,4 +1,5 @@
 // What the UI knows about a job, folded from its events (see app/domain/jobs/events.py).
+import * as z from 'zod';
 import type { Refund } from './cancelText.ts';
 import type { JobEventRaw, StreamState } from './jobStream.ts';
 
@@ -17,7 +18,17 @@ export interface JobProgress {
   refund: Refund | null;
   errorCode: string | null;
   warnings: string[];
+  expiresAt: string | null;
 }
+
+const eventData = z.looseObject({
+  stage: z.string().optional(),
+  pct: z.number().optional(),
+  questions: z.array(z.object({ id: z.string(), text: z.string(), hint: z.string().nullish() })).optional(),
+  expires_at: z.string().nullish(),
+  code: z.string().optional(),
+  refund: z.object({ captured: z.number(), released: z.number() }).nullish(),
+});
 
 export const initialProgress: JobProgress = {
   status: 'running',
@@ -28,17 +39,14 @@ export const initialProgress: JobProgress = {
   refund: null,
   errorCode: null,
   warnings: [],
+  expiresAt: null,
 };
 
 export function reduceProgress(state: JobProgress, event: JobEventRaw): JobProgress {
+  const parsed = eventData.safeParse(event.data ?? {});
+  if (!parsed.success) return state;
+  const d = parsed.data;
   const next = { ...state, events: [...state.events, event] };
-  const d = (event.data || {}) as {
-    stage?: string;
-    pct?: number;
-    questions?: Question[];
-    code?: string;
-    refund?: Refund | null;
-  };
   switch (event.type) {
     case 'stage':
       return { ...next, stage: d.stage ?? state.stage, status: 'running' };
@@ -47,7 +55,7 @@ export function reduceProgress(state: JobProgress, event: JobEventRaw): JobProgr
     case 'question':
       // The cover-letter pause sends an empty list; the session status handles it.
       if (!Array.isArray(d.questions) || d.questions.length === 0) return next;
-      return { ...next, questions: d.questions, status: 'awaiting_input' };
+      return { ...next, questions: d.questions, expiresAt: d.expires_at ?? null, status: 'awaiting_input' };
     case 'warning':
       return { ...next, warnings: [...state.warnings, String(d.code)] };
     case 'cancelling':

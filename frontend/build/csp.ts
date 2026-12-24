@@ -12,7 +12,7 @@ export function contentSecurityPolicy(env: Env) {
     "script-src 'self' https://challenges.cloudflare.com",
     'frame-src https://challenges.cloudflare.com',
     `connect-src ${connect}`,
-    ['img-src', "'self'", 'data:', 'blob:', supabase].filter(Boolean).join(' '),
+    ['img-src', "'self'", 'data:', 'blob:', origin(env.VITE_API_URL), supabase].filter(Boolean).join(' '),
     "font-src 'self'",
     // The dialog library sets style attributes.
     "style-src 'self' 'unsafe-inline'",

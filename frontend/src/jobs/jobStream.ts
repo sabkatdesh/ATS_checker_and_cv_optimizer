@@ -8,6 +8,9 @@ export { createSseParser };
 const BACKOFF_MS = [1000, 2000, 4000, 8000];
 const POLL_MS = 4000;
 const POLL_AFTER_FAILURES = 3;
+// The status flips before the last event is stored: ask again this often before giving up on it.
+const GRACE_POLLS = 10;
+const GRACE_MS = 1000;
 export const TERMINAL_EVENTS = ['done', 'cancelled', 'error'];
 const TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled', 'expired'];
 
@@ -26,6 +29,8 @@ export interface JobStreamOptions {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<unknown>;
   baseUrl?: string;
+  /** The last event already seen, when a stream is opened again for the same job. */
+  after?: number;
 }
 
 export function openJobStream({
@@ -36,9 +41,10 @@ export function openJobStream({
   fetchImpl = (...a) => fetch(...a),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   baseUrl = import.meta.env?.VITE_API_URL || 'http://localhost:8000',
+  after = 0,
 }: JobStreamOptions) {
   let closed = false;
-  let lastSeq = 0;
+  let lastSeq = after;
   let failures = 0;
   let live = false;
   let refreshed = false;
@@ -134,17 +140,18 @@ export function openJobStream({
   }
 
   async function poll() {
-    const res = await authed(`/jobs/${jobId}?after_seq=${lastSeq}`);
-    if (!res) return;
-    if (res.status === 404) {
-      finish('notfound');
-      return;
+    for (let tries = 0; !isClosed(); tries += 1) {
+      const res = await authed(`/jobs/${jobId}?after_seq=${lastSeq}`);
+      if (!res) return;
+      if (res.status === 404) return finish('notfound');
+      if (!res.ok) return;
+      const body = (await res.json().catch(() => null)) as { status?: string; events?: JobEventRaw[] } | null;
+      if (!body) return;
+      for (const event of body.events ?? []) emit(event);
+      if (isClosed() || !TERMINAL_STATUSES.includes(body.status ?? '')) return;
+      if (tries >= GRACE_POLLS) return finish();
+      await sleep(GRACE_MS);
     }
-    if (!res.ok) return;
-    const body = (await res.json().catch(() => null)) as { status?: string; events?: JobEventRaw[] } | null;
-    if (!body) return;
-    for (const event of body.events ?? []) emit(event);
-    if (!isClosed() && TERMINAL_STATUSES.includes(body.status ?? '') && !body.events?.length) finish();
   }
 
   async function streamLoop() {

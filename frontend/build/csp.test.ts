@@ -20,3 +20,7 @@ it('writes the headers for static hosting', () => {
   expect(headersFile(env)).toMatch(/^\/\*\n {2}Content-Security-Policy: default-src/);
   expect(headersFile(env)).toContain('X-Content-Type-Options: nosniff');
 });
+
+it('lets thumbnails load from the API origin', () => {
+  expect(contentSecurityPolicy(env).match(/img-src[^;]*/)![0]).toContain('https://api.example.test');
+});
