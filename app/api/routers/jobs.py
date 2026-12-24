@@ -11,8 +11,10 @@ from app.api.deps import get_container, require_user_id
 from app.api.idempotency import run_idempotent_async
 from app.container import Container
 from app.domain.jobs.errors import JobNotFound
+from app.domain.jobs.events import RefundData
 from app.ports.jobs import JobEventRow, JobRow
 from app.services.job_cancel import CancelReply, request_cancel
+from app.services.refunds import refund_now
 
 router = APIRouter()
 MAX_EVENTS = 500
@@ -32,10 +34,15 @@ async def get_job(
         raise JobNotFound
     history = await asyncio.to_thread(c.job_events.after, job.id, 0, MAX_EVENTS)
     body = job_view(job, history)
+    body["refund_now"] = _dump(await asyncio.to_thread(refund_now, c, job))
     if after_seq is not None:
         newer = await asyncio.to_thread(c.job_events.after, job.id, after_seq, MAX_EVENTS)
         body["events"] = [_event(e) for e in newer]
     return body
+
+
+def _dump(refund: RefundData | None) -> dict[str, int] | None:
+    return refund.model_dump() if refund is not None else None
 
 
 def job_view(job: JobRow, history: list[JobEventRow]) -> dict[str, Any]:

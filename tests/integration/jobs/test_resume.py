@@ -186,6 +186,7 @@ def test_get_job_polling_view_and_events():
         "refund_progress": "analysed",
         "error_code": None,
         "session_id": job.session_id,
+        "refund_now": {"captured": 2, "released": 6},
     }
     assert 0 < body["pct"] < 100 and "events" not in body
     page = tc.get(f"/jobs/{job.id}?after_seq=2", headers=auth_header()).json()

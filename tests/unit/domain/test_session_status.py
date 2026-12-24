@@ -8,7 +8,7 @@ TABLE = [
     ("running", None, "running"),
     ("awaiting_input", "questions", "awaiting_hitl"),
     ("awaiting_input", "cover_letter_options", "awaiting_cover_letter_options"),
-    ("awaiting_input", None, "awaiting_input"),
+    ("awaiting_input", None, "running"),
     ("succeeded", None, "complete"),
     ("failed", None, "error"),
     ("cancelled", None, "cancelled"),

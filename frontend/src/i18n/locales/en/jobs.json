@@ -5,7 +5,8 @@
     "questions": "Checking for gaps",
     "rewrite": "Rewriting and optimizing",
     "verify": "Verifying every claim",
-    "cover_letter": "Writing the cover letter"
+    "cover_letter": "Writing the cover letter",
+    "render": "Making the PDF"
   },
   "stopped": {
     "expired": "That generation expired before it finished. You can start a new one.",

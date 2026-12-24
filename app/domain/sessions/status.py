@@ -34,7 +34,8 @@ _PLAIN = {
 
 
 def legacy_status(status: V2Status | str, awaiting_kind: str | None) -> str:
-    """Unknown awaiting kinds and other statuses pass through unchanged."""
+    """Statuses the old API had no word for pass through; an unknown status or awaiting kind
+    reads as running, so a client never meets a raw value and keeps polling."""
     if status == "awaiting_input":
-        return _AWAITING.get(awaiting_kind or "", status)
-    return _PLAIN.get(status, status)
+        return _AWAITING.get(awaiting_kind or "", "running")
+    return _PLAIN.get(status, status if status in V2_STATUSES else "running")

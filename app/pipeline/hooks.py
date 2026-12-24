@@ -4,7 +4,7 @@ import threading
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-Stage = Literal["analysis", "questions", "rewrite", "verify", "cover_letter"]
+Stage = Literal["analysis", "questions", "rewrite", "verify", "cover_letter", "render"]
 Phase = Literal["started", "finished"]
 
 NODE_STAGES: dict[str, tuple[Stage, int]] = {
@@ -18,8 +18,9 @@ NODE_STAGES: dict[str, tuple[Stage, int]] = {
     "verify_claims": ("verify", 85),
     "revise_flagged": ("verify", 90),
     "cover_letter_options": ("cover_letter", 92),
-    "cover_letter": ("cover_letter", 100),
+    "cover_letter": ("cover_letter", 93),
 }
+RENDER_PCT = 95  # the PDF is made after the graph; 100 is the finished job
 
 
 @dataclass(frozen=True)

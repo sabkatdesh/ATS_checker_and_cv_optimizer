@@ -26,8 +26,12 @@ from typing import Any
 
 from app.container import Container
 from app.domain.sessions.status import legacy_status
+from app.ports.jobs import JobRow
 from app.ports.repositories import JsonDict, SessionRow
 from app.services.pdf_links import signed_pdf_url
+from app.services.refunds import settled_refund
+
+_MAX_EVENTS = 500
 
 
 def _scores(row: SessionRow) -> JsonDict:
@@ -55,6 +59,27 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
     }
 
 
+def _reloaded(c: Container, row: SessionRow, job: JobRow | None) -> JsonDict:
+    """What a reloaded page cannot get from the live stream it missed."""
+    refund = settled_refund(c, job) if job is not None else None
+    asked: JsonDict = {}
+    expires_at = None
+    if job is not None and row.status == "awaiting_input":
+        expires_at = job.expires_at.isoformat() if job.expires_at else None
+        if row.awaiting_kind == "questions":
+            events = c.job_events.after(job.id, 0, _MAX_EVENTS)
+            asked = next((e.payload for e in reversed(events) if e.type == "question"), {})
+    return {
+        "questions": list(asked.get("questions") or []),
+        "expires_at": asked.get("expires_at") or expires_at,
+        "title": row.jd_title,
+        "company": row.jd_company,
+        "refund": refund.model_dump() if refund is not None else None,
+        "warnings": list((row.pipeline_summary or {}).get("warnings") or []),
+        "open_claims": row.open_claims,
+    }
+
+
 def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
     """The /status fields: the list fields plus the HITL and option fields, and the job, so a
     reloaded page can follow and stop the run."""
@@ -66,5 +91,6 @@ def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "paid_tier": row.paid_tier,  # what the user has paid for: a switch up to it is free
         "cover_letter_tone": row.options.get("cover_letter_tone"),
         "cover_letter_length": row.options.get("cover_letter_length"),
+        **_reloaded(c, row, job),
     }
     return {**list_view(c, user_id, row), **extra}

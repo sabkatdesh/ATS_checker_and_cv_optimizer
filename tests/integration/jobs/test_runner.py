@@ -26,7 +26,7 @@ def test_runner_happy_path_events_in_order():
     assert types[0] == "stage" and types[-1] == "done" and types.count("done") == 1
     assert set(types) == {"stage", "progress", "done"}
     stages = [e.payload["stage"] for e in got if e.type == "stage"]
-    assert stages == ["analysis", "questions", "rewrite", "verify", "cover_letter"]
+    assert stages == ["analysis", "questions", "rewrite", "verify", "render"]
     pcts = [e.payload["pct"] for e in got if e.type == "progress"]
     assert pcts == sorted(set(pcts)) and pcts[-1] >= 92
     row = backend.jobs.rows[job.id]

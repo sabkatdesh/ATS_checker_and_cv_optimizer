@@ -291,3 +291,22 @@ def test_sse_stream_carries_no_exception_text():
 
     frames = asyncio.run(collect(stream(c, job, sleep=sleep)))
     assert all(f.startswith(("id: ", ": ping")) for f in frames)
+
+
+def test_reconnect_after_terminal_closes_without_waiting():
+    _, c, job = world("succeeded")
+    asyncio.run(put(c, job, 3, done_last=True))
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    frames = asyncio.run(collect(stream(c, job, last=3, sleep=sleep)))
+    assert frames == [] and waited == []
+
+
+def test_retry_after_is_readable_by_the_browser():
+    _, c, _ = world()
+    origin = c.settings.api.cors_origins[0]
+    r = get(c, "/health", headers={"Origin": origin})
+    assert "Retry-After" in r.headers["access-control-expose-headers"]

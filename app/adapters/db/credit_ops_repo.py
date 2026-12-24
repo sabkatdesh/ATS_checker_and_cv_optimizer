@@ -21,6 +21,10 @@ _OPEN_RESERVATION = (
     "where user_id = %(user_id)s and session_id = %(session_id)s "
     "order by created_at desc, id desc limit 1"
 )
+_RESERVATION = (
+    "select id::text as id, amount, captured, status from public.credit_reservations "
+    "where user_id = %(user_id)s and id = %(reservation_id)s"
+)
 _PAGE = (
     "select id, kind, delta_balance, delta_held, reason, session_id::text as session_id, "
     "created_at from public.credit_ledger where user_id = %(user_id)s "
@@ -63,9 +67,16 @@ class PgCreditOpsRepo:
     def open_reservation(self, user_id: str, session_id: str) -> ReservationRow | None:
         if not (is_uuid(user_id) and is_uuid(session_id)):
             return None
-        params = {"user_id": user_id, "session_id": session_id}
+        return self._one(_OPEN_RESERVATION, {"user_id": user_id, "session_id": session_id})
+
+    def reservation(self, user_id: str, reservation_id: str) -> ReservationRow | None:
+        if not (is_uuid(user_id) and is_uuid(reservation_id)):
+            return None
+        return self._one(_RESERVATION, {"user_id": user_id, "reservation_id": reservation_id})
+
+    def _one(self, sql: str, params: dict[str, str]) -> ReservationRow | None:
         with map_db_errors(), self._pool.connection() as conn:
-            row = conn.execute(_OPEN_RESERVATION, params).fetchone()
+            row = conn.execute(sql, params).fetchone()
         if row is None:
             return None
         return ReservationRow(row["id"], int(row["amount"]), int(row["captured"]), row["status"])

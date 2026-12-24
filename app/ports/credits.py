@@ -175,6 +175,10 @@ class CreditOpsRepo(Protocol):
         """The newest reservation of this user's session, whatever its status."""
         ...
 
+    def reservation(self, user_id: str, reservation_id: str) -> ReservationRow | None:
+        """This user's reservation by id, whatever its status."""
+        ...
+
     def ledger_page(
         self, user_id: str, before: tuple[datetime, int] | None, limit: int
     ) -> list[JsonDict]:

@@ -58,7 +58,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         allow_origins=container.settings.api.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)

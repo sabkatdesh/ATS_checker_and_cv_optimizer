@@ -76,6 +76,13 @@ def test_status_maps_the_row_to_the_legacy_shape(client, backend):
         "cover_letter_pdf_url": None,
         "created_at": CREATED.isoformat(),
         "pipeline": None,
+        "questions": [],
+        "expires_at": None,
+        "title": None,
+        "company": None,
+        "refund": None,
+        "warnings": [],
+        "open_claims": 0,
     }
 
 

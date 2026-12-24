@@ -65,6 +65,14 @@ async def _is_terminal(c: Container, user_id: str, job_id: str) -> bool:
     return job is None or job.status in TERMINAL
 
 
+async def _seen_the_end(c: Container, job_id: str, last: int) -> bool:
+    """True when the event the client already has (Last-Event-ID) was the terminal one."""
+    if last <= 0:
+        return False
+    rows = await asyncio.to_thread(c.job_events.after, job_id, last - 1, 1)
+    return bool(rows) and rows[0].seq == last and rows[0].type in TERMINAL_EVENTS
+
+
 async def _close_flush(
     c: Container, job_id: str, cur: _Cursor, sleep: Sleep
 ) -> AsyncGenerator[str]:
@@ -72,6 +80,7 @@ async def _close_flush(
     session write and the settlement lie between), so read again every GRACE_S until it has
     come. A finisher that died never stores one: give up after GRACE_TRIES."""
     tries = 0
+    cur.ended = cur.ended or await _seen_the_end(c, job_id, cur.last)
     while not cur.ended and tries < GRACE_TRIES:
         tries += 1
         await sleep(GRACE_S)

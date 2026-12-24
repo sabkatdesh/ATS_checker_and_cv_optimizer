@@ -11,12 +11,13 @@ import asyncio
 from app.container import Container
 from app.domain.credits.refund_policy import When, cancel_progress
 from app.domain.jobs.events import ProgressData, StageData
-from app.pipeline.hooks import ProgressEvent, ProgressMark, Stage
+from app.pipeline.hooks import RENDER_PCT, ProgressEvent, ProgressMark, Stage
 from app.services.job_events import emit
 
 
 class EventHooks:
-    def __init__(self, c: Container, job_id: str) -> None:
+    def __init__(self, c: Container, job_id: str, *, letter: bool = True) -> None:
+        self._letter = letter  # False: no letter was ordered, so that step is never announced
         self._c = c
         self._job_id = job_id
         self._stage: Stage | None = None
@@ -38,15 +39,25 @@ class EventHooks:
         await asyncio.to_thread(
             c.jobs.set_progress, job_id, event.stage, progress, c.job_clock.now()
         )
-        if event.stage != self._stage:
-            self._stage = event.stage
-            await emit(c, job_id, "stage", StageData(stage=event.stage, label_key=_key(event)))
-        pct = self._mark.advance(event.progress)
+        if event.stage == "cover_letter" and not self._letter:
+            return
+        await self._announce(event.stage, event.progress, event.node)
+
+    async def render(self) -> None:
+        """The PDF step, which runs after the graph."""
+        c = self._c
+        await asyncio.to_thread(
+            c.jobs.set_progress, self._job_id, "render", "rewrite_started", c.job_clock.now()
+        )
+        await self._announce("render", RENDER_PCT, "render")
+
+    async def _announce(self, stage: Stage, progress: int, node: str) -> None:
+        c, job_id = self._c, self._job_id
+        if stage != self._stage:
+            self._stage = stage
+            await emit(c, job_id, "stage", StageData(stage=stage, label_key=f"stage.{stage}"))
+        pct = self._mark.advance(progress)
         if pct > self._shown:
             self._shown = pct
-            data = ProgressData(stage=event.stage, pct=pct, message_key=f"progress.{event.node}")
+            data = ProgressData(stage=stage, pct=pct, message_key=f"progress.{node}")
             await emit(c, job_id, "progress", data)
-
-
-def _key(event: ProgressEvent) -> str:
-    return f"stage.{event.stage}"

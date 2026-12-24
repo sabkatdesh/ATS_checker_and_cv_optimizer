@@ -1,6 +1,6 @@
 from app.pipeline.checkpoint_types import new_checkpointer
 from app.pipeline.graph import build_graph
-from app.pipeline.hooks import NODE_STAGES, NoopHooks, ProgressEvent
+from app.pipeline.hooks import NODE_STAGES, RENDER_PCT, NoopHooks, ProgressEvent
 from tests.pipeline.helpers import deps_for, run
 
 HAPPY_PATH = [
@@ -32,7 +32,7 @@ def test_snapshot_node_stage():
 def test_progress_never_decreases_along_the_happy_path():
     progress = [NODE_STAGES[name][1] for name in HAPPY_PATH]
     assert progress == sorted(progress)
-    assert progress[-1] == 100
+    assert progress[-1] < RENDER_PCT < 100  # the PDF step and the finished job come after
 
 
 def test_noop_hooks_accept_events():

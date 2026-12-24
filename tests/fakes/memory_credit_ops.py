@@ -146,6 +146,10 @@ class MemoryCreditOps:
                 return found.row
         return None
 
+    def reservation(self, user_id: str, reservation_id: str) -> ReservationRow | None:
+        found = self.reservations.get(reservation_id)
+        return found.row if found is not None and found.user_id == user_id else None
+
     def ledger_page(
         self, user_id: str, before: tuple[datetime, int] | None, limit: int
     ) -> list[JsonDict]:

@@ -200,7 +200,8 @@ def test_progress_events_in_order():
     assert {e.session_id for e in hooks.events} == {TID}
     assert all(e.stage == NODE_STAGES[e.node][0] for e in hooks.events)
     progress = [e.progress for e in hooks.events]
-    assert progress == sorted(progress) and progress[-1] == 100
+    # 100 belongs to the finished job: the PDF is still to be made when the graph ends
+    assert progress == sorted(progress) and progress[-1] == NODE_STAGES["cover_letter"][1]
 
 
 def test_hook_failure_never_breaks_a_run():

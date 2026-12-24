@@ -26,6 +26,7 @@ from app.pipeline.job_hooks import EventHooks
 from app.ports.jobs import JobRow
 from app.ports.llm import CancelToken
 from app.ports.queue import TaskName
+from app.ports.repositories import SessionRow
 from app.services.evidence import source_profile
 from app.services.finalize import prepare_finish
 from app.services.generation import AWAIT_ANSWERS, AWAIT_COVER_LETTER, pause_of, run_options
@@ -53,13 +54,15 @@ class JobRunner:
         job = await claim(c, job_id, enqueue_seq, self._on_claim)
         if job is None:
             return
-        if job.session_id is None or not await self._session_running(job):
+        session = await self._session_running(job) if job.session_id is not None else None
+        if session is None:
             await finish_failed(c, job, "SESSION_ENDED", if_seq=job.enqueue_seq)
             return
-        work = partial(self._execute, job, task)
+        hooks = EventHooks(c, job.id, letter=bool(session.options.get("cover_letter")))
+        work = partial(self._execute, job, task, hooks)
         await supervised(c, job, work, cooperative=self._cooperative)
 
-    async def _session_running(self, job: JobRow) -> bool:
+    async def _session_running(self, job: JobRow) -> SessionRow | None:
         """Mirror queued -> running; a re-claimed job's session is already running.
 
         A resumed job (it carries a reply) may find its session still awaiting_input: the
@@ -72,13 +75,15 @@ class JobRunner:
             )
         await asyncio.to_thread(c.sessions.transition, uid, sid, "queued", None, "running")
         session = await asyncio.to_thread(c.sessions.get, uid, sid)
-        return session is not None and session.status == "running"
+        return session if session is not None and session.status == "running" else None
 
-    async def _execute(self, job: JobRow, task: TaskName, scope: RunScope) -> None:
+    async def _execute(
+        self, job: JobRow, task: TaskName, hooks: EventHooks, scope: RunScope
+    ) -> None:
         c = self._c
         try:
-            result = await scope.owned(self._invoke(job, task, scope.token))
-            await self._conclude(job, result)
+            result = await scope.owned(self._invoke(job, task, hooks, scope.token))
+            await self._conclude(job, result, hooks)
         except RunLost:  # logged by `supervised`; whoever has the job now ends it
             raise
         except PipelineCancelled as stopped:
@@ -101,10 +106,11 @@ class JobRunner:
             _log.error("job.failed", job_id=job.id, error_type=type(exc).__name__)
             await finish_failed(c, job, "INTERNAL", if_seq=job.enqueue_seq)
 
-    async def _invoke(self, job: JobRow, task: TaskName, token: CancelToken) -> JsonDict | None:
+    async def _invoke(
+        self, job: JobRow, task: TaskName, hooks: EventHooks, token: CancelToken
+    ) -> JsonDict | None:
         """Run the graph; None when the thread is already paused and has nothing to resume."""
         c, p, sid = self._c, self._c.pipeline, str(job.session_id)
-        hooks = EventHooks(c, job.id)
         reply = job.input or {}
         if await asyncio.to_thread(p.has_checkpoint, sid):
             waiting = (await asyncio.to_thread(p.get_state, sid)).get("next", [])
@@ -135,7 +141,7 @@ class JobRunner:
             cancel=token,
         )
 
-    async def _conclude(self, job: JobRow, result: JsonDict | None) -> None:
+    async def _conclude(self, job: JobRow, result: JsonDict | None, hooks: EventHooks) -> None:
         c, sid = self._c, str(job.session_id)
         state = await asyncio.to_thread(c.pipeline.get_state, sid)
         paused = pause_of(state)
@@ -148,6 +154,8 @@ class JobRunner:
                     await finish_cancelled(c, current, if_seq=job.enqueue_seq)
             return
         values = result if result is not None else state.get("values", {})
+        if values.get("tailored_cv"):
+            await self._announce_render(job, hooks)
         profile = await self._profile(job.user_id)
         finish = await asyncio.to_thread(prepare_finish, c, sid, values, job.user_id, profile)
         if finish is None:  # the session ended while the run finished
@@ -156,6 +164,12 @@ class JobRunner:
             await finish_failed(c, job, finish.error_code, finish, if_seq=job.enqueue_seq)
         else:  # succeeded, or ineligible (the job did its work; the analysis fee is kept)
             await finish_succeeded(c, job, finish, if_seq=job.enqueue_seq)
+
+    async def _announce_render(self, job: JobRow, hooks: EventHooks) -> None:
+        try:  # progress is for show: it never stops a finished run
+            await hooks.render()
+        except Exception as exc:
+            _log.warning("job.event_failed", job_id=job.id, error_type=type(exc).__name__)
 
     async def _profile(self, user_id: str) -> JsonDict:
         profile = await asyncio.to_thread(self._c.master_profiles.get_default, user_id)
