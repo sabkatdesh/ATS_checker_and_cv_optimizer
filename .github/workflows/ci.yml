@@ -38,6 +38,8 @@ jobs:
       - run: sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig
       - run: uv sync --locked
       - run: uv run pytest -q -m "not visual and not bench"
+      # Providers no deployment selects stay working: their contract tests run here, not by default.
+      - run: RUN_INACTIVE_PROVIDERS=1 uv run pytest tests/contract/llm -q
 
   # Pixel baselines are rendered on Linux; see docs/visual-baselines.md.
   visual:

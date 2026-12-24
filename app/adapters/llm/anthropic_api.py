@@ -6,6 +6,7 @@ import httpx
 from pydantic import SecretStr
 
 from app.adapters.llm._base import RawCompletion, Stop, WireRequest
+from app.adapters.llm._env import AdapterEnv, env_config
 from app.adapters.llm._http import post_json
 from app.adapters.llm._openai_wire import secret_value
 from app.config.settings import AppSettings
@@ -78,6 +79,15 @@ class AnthropicTransport:
         return parse_messages(data)
 
 
-def build_anthropic_transport(settings: AppSettings) -> AnthropicTransport:
+class AnthropicSettings(AdapterEnv):
+    """LLM__ANTHROPIC__API_KEY."""
+
+    model_config = env_config("LLM__ANTHROPIC__")
+    api_key: SecretStr | None = None
+
+
+def build_anthropic_transport(
+    settings: AppSettings, env: AnthropicSettings | None = None
+) -> AnthropicTransport:
     """Cheap: no network or credential check; a missing key fails on the first send."""
-    return AnthropicTransport(settings.llm.anthropic_api_key)
+    return AnthropicTransport((env or AnthropicSettings()).api_key)

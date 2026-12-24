@@ -7,6 +7,7 @@ import httpx
 from pydantic import SecretStr
 
 from app.adapters.llm._base import RawCompletion, Stop, WireRequest
+from app.adapters.llm._env import AdapterEnv, env_config
 from app.adapters.llm._http import post_json
 from app.adapters.llm._openai_wire import secret_value
 from app.config.settings import AppSettings
@@ -85,6 +86,15 @@ class GeminiTransport:
         return parse_generate(data)
 
 
-def build_gemini_transport(settings: AppSettings) -> GeminiTransport:
+class GeminiSettings(AdapterEnv):
+    """LLM__GEMINI__API_KEY."""
+
+    model_config = env_config("LLM__GEMINI__")
+    api_key: SecretStr | None = None
+
+
+def build_gemini_transport(
+    settings: AppSettings, env: GeminiSettings | None = None
+) -> GeminiTransport:
     """Cheap: no network or credential check; a missing key fails on the first send."""
-    return GeminiTransport(settings.llm.gemini_api_key)
+    return GeminiTransport((env or GeminiSettings()).api_key)

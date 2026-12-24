@@ -1,6 +1,7 @@
 """Behaviour every LLMProvider must show. Append new harnesses to HARNESSES."""
 
 import asyncio
+import os
 import threading
 import time
 from decimal import Decimal
@@ -30,15 +31,17 @@ from tests.contract.llm.harnesses.gemini import GeminiHarness
 from tests.contract.llm.harnesses.ollama import OllamaHarness
 from tests.contract.llm.harnesses.openai import OpenAIHarness
 
-HARNESSES: list[type] = [
-    FakeHarness,
-    BedrockHarness,
+ACTIVE_HARNESSES: list[type] = [FakeHarness, BedrockHarness]
+# Kept working but not selected by any deployment; run with RUN_INACTIVE_PROVIDERS=1.
+INACTIVE_HARNESSES: list[type] = [
     OpenAIHarness,
     AzureOpenAIHarness,
     AnthropicHarness,
     GeminiHarness,
     OllamaHarness,
-]  # adapter tasks append here
+]
+_RUN_INACTIVE = os.environ.get("RUN_INACTIVE_PROVIDERS") == "1"
+HARNESSES: list[type] = ACTIVE_HARNESSES + INACTIVE_HARNESSES  # adapter tasks append here
 
 SENTINEL = "SENTINEL-CV-7f3a"
 MODEL = "contract-model"
@@ -54,6 +57,8 @@ VALID = '{"answer": "yes", "score": 7}'
 
 @pytest.fixture(params=HARNESSES, ids=lambda c: c.__name__)
 def harness(request: pytest.FixtureRequest) -> h.ContractHarness:
+    if request.param in INACTIVE_HARNESSES and not _RUN_INACTIVE:
+        pytest.skip("inactive provider: set RUN_INACTIVE_PROVIDERS=1 to run")
     return request.param()
 
 

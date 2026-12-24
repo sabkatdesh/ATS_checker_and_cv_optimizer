@@ -56,24 +56,36 @@ def test_leak_check_can_fail():
 
 
 def test_settings_repr_hides_provider_keys(monkeypatch):
+    from app.adapters.llm.anthropic_api import AnthropicSettings
+    from app.adapters.llm.azure_openai import AzureSettings
+    from app.adapters.llm.gemini import GeminiSettings
+    from app.adapters.llm.openai_api import OpenAISettings
+
     values = {
-        "LLM__OPENAI_API_KEY": "sk-test-SECRET-openai",
-        "LLM__ANTHROPIC_API_KEY": "sk-ant-SECRET-anthropic",
-        "LLM__GEMINI_API_KEY": "gem-SECRET-gemini",
-        "AZURE_OPENAI_KEY": "az-SECRET-azure",
+        "LLM__OPENAI__API_KEY": "sk-test-SECRET-openai",
+        "LLM__ANTHROPIC__API_KEY": "sk-ant-SECRET-anthropic",
+        "LLM__GEMINI__API_KEY": "gem-SECRET-gemini",
+        "LLM__AZURE__API_KEY": "az-SECRET-azure",
     }
     for k, v in values.items():
         monkeypatch.setenv(k, v)
     settings = AppSettings(_env_file=None)
-    assert settings.llm.openai_api_key == SecretStr("sk-test-SECRET-openai")  # really loaded
+    adapters = [
+        OpenAISettings(_env_file=None),
+        AnthropicSettings(_env_file=None),
+        GeminiSettings(_env_file=None),
+        AzureSettings(_env_file=None),
+    ]
+    assert adapters[0].api_key == SecretStr("sk-test-SECRET-openai")  # really loaded
     blobs = [repr(settings), str(settings), settings.model_dump_json(), repr(settings.llm)]
+    blobs += [repr(a) for a in adapters] + [a.model_dump_json() for a in adapters]
     monkeypatch.setenv("API__CORS_ORIGINS", "[not-json")
     monkeypatch.setenv("ENV", "bogus")
     with pytest.raises(ConfigError) as err:
         load_settings(_env_file=None)
     blobs += [str(err.value), repr(err.value)]
     for blob in blobs:
-        assert "SECRET" not in blob
+        assert "SECRET" not in blob.replace("**********", "")
 
 
 def test_sentry_before_send_drops_llm_exception_vars():

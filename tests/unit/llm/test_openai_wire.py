@@ -8,8 +8,8 @@ from pydantic import SecretStr
 from app.adapters.llm._base import WireRequest
 from app.adapters.llm._http import post_json
 from app.adapters.llm._openai_wire import chat_body, parse_chat
-from app.adapters.llm.azure_openai import AzureOpenAITransport, build_azure_transport
-from app.adapters.llm.openai_api import OpenAITransport, build_openai_transport
+from app.adapters.llm.azure_openai import AzureOpenAITransport, AzureSettings, build_azure_transport
+from app.adapters.llm.openai_api import OpenAISettings, OpenAITransport, build_openai_transport
 from app.adapters.llm.registry import DEFAULT_FACTORIES
 from app.config.llm_settings import LlmSettings
 from app.config.settings import AppSettings
@@ -139,15 +139,15 @@ def test_missing_key_raises_auth_on_send():
     assert {"openai", "azure_openai"} <= set(DEFAULT_FACTORIES)
     transports = [
         OpenAITransport(None, "https://x.test/v1", transport=_mock()),
-        build_openai_transport(AppSettings(_env_file=None, llm=LlmSettings())),
+        build_openai_transport(
+            AppSettings(_env_file=None, llm=LlmSettings()), OpenAISettings(_env_file=None)
+        ),
         AzureOpenAITransport("https://r.openai.azure.com", None, "dep", "v", False),
         build_azure_transport(
-            AppSettings(
-                _env_file=None,
-                azure_openai_endpoint="https://r.test",
-                azure_openai_deployment="dep",
-                azure_openai_key=None,
-            )
+            AppSettings(_env_file=None),
+            AzureSettings(
+                _env_file=None, endpoint="https://r.test", deployment="dep", api_key=None
+            ),
         ),
     ]
     for transport in transports:

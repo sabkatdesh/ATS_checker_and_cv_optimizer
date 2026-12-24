@@ -11,6 +11,7 @@ import httpx
 from pydantic import SecretStr
 
 from app.adapters.llm._base import RawCompletion, WireRequest
+from app.adapters.llm._env import AdapterEnv, env_config
 from app.adapters.llm._http import post_json
 from app.adapters.llm._openai_wire import chat_body, parse_chat, secret_value
 from app.config.settings import AppSettings
@@ -69,12 +70,26 @@ class AzureOpenAITransport:
         return parse_chat(data, provider=PROVIDER)
 
 
-def build_azure_transport(settings: AppSettings) -> AzureOpenAITransport:
+class AzureSettings(AdapterEnv):
+    """LLM__AZURE__ENDPOINT, API_KEY, DEPLOYMENT, API_VERSION, FOUNDRY."""
+
+    model_config = env_config("LLM__AZURE__")
+    endpoint: str = ""
+    api_key: SecretStr | None = None
+    deployment: str = ""
+    api_version: str = "2025-01-01-preview"
+    foundry: bool = False
+
+
+def build_azure_transport(
+    settings: AppSettings, env: AzureSettings | None = None
+) -> AzureOpenAITransport:
     """Cheap: no network or credential check; missing settings fail on the first send."""
+    env = env or AzureSettings()
     return AzureOpenAITransport(
-        endpoint=settings.azure_openai_endpoint or "",
-        api_key=settings.azure_openai_key,
-        deployment=settings.azure_openai_deployment or "",
-        api_version=settings.azure_openai_api_version,
-        foundry=settings.azure_foundry,
+        endpoint=env.endpoint,
+        api_key=env.api_key,
+        deployment=env.deployment,
+        api_version=env.api_version,
+        foundry=env.foundry,
     )

@@ -5,6 +5,7 @@ from typing import Any
 import httpx
 
 from app.adapters.llm._base import RawCompletion, Stop, WireRequest
+from app.adapters.llm._env import AdapterEnv, env_config
 from app.adapters.llm._http import post_json
 from app.config.settings import AppSettings
 from app.ports.llm import CancelToken, Usage
@@ -63,6 +64,15 @@ class OllamaTransport:
         return parse_chat(data)
 
 
-def build_ollama_transport(settings: AppSettings) -> OllamaTransport:
+class OllamaSettings(AdapterEnv):
+    """LLM__OLLAMA__BASE_URL."""
+
+    model_config = env_config("LLM__OLLAMA__")
+    base_url: str = "http://localhost:11434"
+
+
+def build_ollama_transport(
+    settings: AppSettings, env: OllamaSettings | None = None
+) -> OllamaTransport:
     """Cheap: no network check; an unreachable server fails on the first send."""
-    return OllamaTransport(settings.llm.ollama_base_url)
+    return OllamaTransport((env or OllamaSettings()).base_url)

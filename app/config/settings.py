@@ -115,11 +115,6 @@ class AppSettings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_KEY"),
     )
-    azure_openai_endpoint: str | None = None
-    azure_openai_key: SecretStr | None = None
-    azure_openai_deployment: str | None = None
-    azure_openai_api_version: str = "2025-01-01-preview"
-    azure_foundry: bool = False
 
     @model_validator(mode="after")
     def _no_localhost_in_deployed_envs(self) -> "AppSettings":

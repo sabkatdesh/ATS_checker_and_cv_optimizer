@@ -4,6 +4,7 @@ import httpx
 from pydantic import SecretStr
 
 from app.adapters.llm._base import RawCompletion, WireRequest
+from app.adapters.llm._env import AdapterEnv, env_config
 from app.adapters.llm._http import post_json
 from app.adapters.llm._openai_wire import chat_body, parse_chat, secret_value
 from app.config.settings import AppSettings
@@ -40,6 +41,17 @@ class OpenAITransport:
         return parse_chat(data, provider=PROVIDER)
 
 
-def build_openai_transport(settings: AppSettings) -> OpenAITransport:
+class OpenAISettings(AdapterEnv):
+    """LLM__OPENAI__API_KEY, LLM__OPENAI__BASE_URL (any OpenAI-compatible server, e.g. vLLM)."""
+
+    model_config = env_config("LLM__OPENAI__")
+    api_key: SecretStr | None = None
+    base_url: str = "https://api.openai.com/v1"
+
+
+def build_openai_transport(
+    settings: AppSettings, env: OpenAISettings | None = None
+) -> OpenAITransport:
     """Cheap: no network or credential check; a missing key fails on the first send."""
-    return OpenAITransport(settings.llm.openai_api_key, settings.llm.openai_base_url)
+    env = env or OpenAISettings()
+    return OpenAITransport(env.api_key, env.base_url)
