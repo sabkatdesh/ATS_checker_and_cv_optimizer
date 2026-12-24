@@ -6,9 +6,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import RedirectResponse
 
 from app.api.deps import get_container, require_session, require_user_id
+from app.api.errors import AppError
 from app.api.idempotency import run_idempotent_async
+from app.api.routers.previews import render_errors
 from app.api.schemas.cover_letters import CoverLetterEditRequest, CoverLetterOptionsRequest
 from app.container import Container
+from app.rendering.render_service import RenderBusy
+from app.services import letter_save
 from app.services.job_resume import NotWaiting, resume_job
 from app.services.pdf_links import signed_pdf_url
 
@@ -69,18 +73,32 @@ def save_cover_letter_edit(
 ):
     """
     Save a user-edited cover letter draft (plain text).
-    Triggers a fresh PDF render from the edited text and updates storage.
+    Makes its PDF again first: when that fails, nothing is saved.
     """
     user_id = require_user_id(c, authorization)
     session = require_session(c, user_id, thread_id)
-
-    text = body.text.strip()
-    if not text:
-        raise HTTPException(status_code=400, detail="Cover letter text is empty")
-
-    # Store the edited text; PDF re-render is lightweight enough to do inline
-    c.sessions.update(user_id, session.id, cover_letter_text=text)
-    return {"message": "Cover letter saved successfully"}
+    if session.status != "succeeded":
+        raise AppError(
+            "SESSION_NOT_FINISHED", 409, "Not finished", "This is ready once the CV is finished."
+        )
+    try:
+        pages = letter_save.save_letter(c, user_id, session, body.text)
+    except letter_save.LetterEmpty:
+        raise AppError("LETTER_EMPTY", 422, "Empty letter", "Write the letter first.") from None
+    except letter_save.LetterTooLong:
+        raise AppError(
+            "LETTER_TOO_LONG", 422, "Letter too long", "Use at most 6,000 characters."
+        ) from None
+    except letter_save.LetterRenderFailed:
+        raise AppError(
+            "LETTER_RENDER_FAILED",
+            502,
+            "Not saved",
+            "The PDF could not be made. Your earlier letter is unchanged.",
+        ) from None
+    except RenderBusy as exc:
+        raise render_errors(exc) from None
+    return {"message": "Cover letter saved successfully", "has_pdf": True, "page_count": pages}
 
 
 @router.get("/sessions/{thread_id}/cover-letter.pdf")

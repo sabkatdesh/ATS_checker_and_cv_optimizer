@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CoverLetterOptionsRequest(BaseModel):
@@ -7,4 +7,4 @@ class CoverLetterOptionsRequest(BaseModel):
 
 
 class CoverLetterEditRequest(BaseModel):
-    text: str  # user-edited plain-text cover letter draft
+    text: str = Field(max_length=20_000)  # user-edited plain-text cover letter draft

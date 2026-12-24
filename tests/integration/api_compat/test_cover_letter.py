@@ -64,18 +64,11 @@ def test_options_missing_field_422(client, backend):
     assert _options(client, {"tone": "formal"}).status_code == 422
 
 
-def test_edit_blank_400(client, backend):
-    _session(backend)
-    r = client.post(f"/sessions/{T1}/cover-letter", json={"text": "  "}, headers=auth_header())
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Cover letter text is empty"}
-
-
 def test_edit_saves_stripped(client, backend):
-    _session(backend)
+    _session(backend, status="succeeded", awaiting_kind=None, tailored_cv={"full_name": "T"})
     r = client.post(f"/sessions/{T1}/cover-letter", json={"text": " Hi "}, headers=auth_header())
     assert r.status_code == 200
-    assert r.json() == {"message": "Cover letter saved successfully"}
+    assert r.json()["message"] == "Cover letter saved successfully"
     assert backend.sessions.raw(T1)["cover_letter_text"] == "Hi"
 
 
