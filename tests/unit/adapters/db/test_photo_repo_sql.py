@@ -24,9 +24,10 @@ def test_replace_inserts_attaches_and_removes_the_previous_row() -> None:
     previous = PgPhotoRepo(pool).replace(UID, NEW)
     assert previous == ROW
     statements = [sql for sql, _ in pool.log]
-    assert "insert into public.photos" in statements[1]
-    assert "photo_id = excluded.photo_id" in statements[2]
-    assert statements[3].startswith("delete from public.photos")
+    assert "pg_advisory_xact_lock" in statements[0]  # one writer per user at a time
+    assert "insert into public.photos" in statements[2]
+    assert "photo_id = excluded.photo_id" in statements[3]
+    assert statements[4].startswith("delete from public.photos")
     for sql, params in pool.log:
         assert params["user_id"] == UID, sql
 
@@ -40,8 +41,9 @@ def test_replace_with_no_previous_photo_deletes_nothing() -> None:
 def test_clear_detaches_then_deletes_only_this_users_row() -> None:
     pool = RecordingPool(rows=[ROW])
     assert PgPhotoRepo(pool).clear(UID) == ROW
-    assert "photo_id = null" in pool.log[1][0]
-    delete_sql, params = pool.log[2]
+    assert "pg_advisory_xact_lock" in pool.log[0][0]
+    assert "photo_id = null" in pool.log[2][0]
+    delete_sql, params = pool.log[3]
     assert delete_sql.startswith("delete") and "user_id = %(user_id)s" in delete_sql
     assert params == {"id": "p1", "user_id": UID}
 
@@ -49,4 +51,4 @@ def test_clear_detaches_then_deletes_only_this_users_row() -> None:
 def test_clear_without_photo_does_nothing() -> None:
     pool = RecordingPool()
     assert PgPhotoRepo(pool).clear(UID) is None
-    assert len(pool.log) == 1
+    assert len(pool.log) == 2  # the lock, then the read that finds nothing
