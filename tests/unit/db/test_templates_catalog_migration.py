@@ -33,6 +33,6 @@ def test_migration_lists_twelve_rows_and_retires_the_old_ids() -> None:
     assert "'tech-sidebar'" in sql and "'bangla-first'" in sql
 
 
-def test_migration_is_newer_than_every_other_migration() -> None:
+def test_migration_follows_the_start_functions() -> None:
     names = sorted(p.name for p in MIGRATION.parent.glob("*.sql"))
-    assert names[-1] == MIGRATION.name
+    assert names.index("20261222000000_start_functions.sql") < names.index(MIGRATION.name)
