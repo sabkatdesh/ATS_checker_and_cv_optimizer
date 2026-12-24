@@ -1,5 +1,6 @@
 """In-memory cv_sessions and renders mirroring the Pg adapters (user scoping, allow-list)."""
 
+from collections.abc import Callable
 from dataclasses import fields as dc_fields
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -15,6 +16,7 @@ _ROW_FIELDS = {f.name for f in dc_fields(SessionRow)} - {"pdf_path", "cover_lett
 class MemoryRenderRepo:
     def __init__(self) -> None:
         self.rows: dict[str, JsonDict] = {}
+        self.current_ids: Callable[[], set[str]] = set  # set by the session fake
 
     def add(
         self, user_id: str, session_id: str, *, pdf_path: str, content_hash: str, template_id: str
@@ -62,6 +64,38 @@ class MemoryRenderRepo:
         }
         return rid
 
+    def thumbnail_for(self, user_id: str, session_id: str, render_id: str | None) -> str | None:
+        mine = [
+            r
+            for r in self.rows.values()
+            if (r["user_id"], r["session_id"]) == (user_id, session_id)
+            and r.get("pdf_path")
+            and r.get("thumbnail_path")
+        ]
+        current = self.rows.get(render_id or "") or {}
+        newest = max(mine, key=lambda r: r["created_at"], default={})
+        path = current.get("thumbnail_path") or newest.get("thumbnail_path")
+        return str(path) if path else None
+
+    def prunable(self, before: datetime, keep: int, limit: int) -> list[JsonDict]:
+        sessions: dict[str, list[JsonDict]] = {}
+        for row in self.rows.values():
+            if row["template_id"] != "cover_letter" and row.get("thumbnail_path"):
+                sessions.setdefault(row["session_id"], []).append(row)
+        current = self.current_ids()
+        old = [
+            dict(r)
+            for rows in sessions.values()
+            for r in sorted(rows, key=lambda r: r["created_at"], reverse=True)[keep:]
+            if r["created_at"] < before and r["id"] not in current
+        ]
+        return old[:limit]
+
+    def delete_render(self, render_id: str) -> bool:
+        if render_id in self.current_ids():
+            return False
+        return self.rows.pop(render_id, None) is not None
+
     def cv_path_for(self, user_id: str, session_id: str, render_id: str | None) -> str | None:
         row = self.rows.get(render_id or "")
         owned = row and (row["user_id"], row["session_id"]) == (user_id, session_id)
@@ -82,6 +116,9 @@ class MemorySessionRepo:
     def __init__(self, renders: MemoryRenderRepo | None = None) -> None:
         self.rows: dict[str, JsonDict] = {}
         self.renders = renders if renders is not None else MemoryRenderRepo()
+        self.renders.current_ids = lambda: {
+            str(r["current_render_id"]) for r in self.rows.values() if r.get("current_render_id")
+        }
         self.calls: list[tuple[str, tuple[Any, ...], JsonDict]] = []
         self.raise_on: dict[str, Exception] = {}
 
@@ -144,6 +181,7 @@ class MemorySessionRepo:
             **{k: v for k, v in row.items() if k in _ROW_FIELDS},
             pdf_path=self.renders.cv_path_for(user_id, sid, row.get("current_render_id")),
             cover_letter_pdf_path=self.renders.cover_letter_path(user_id, sid),
+            thumbnail_path=self.renders.thumbnail_for(user_id, sid, row.get("current_render_id")),
         )
 
     def get(self, user_id: str, session_id: str) -> SessionRow | None:
@@ -151,10 +189,14 @@ class MemorySessionRepo:
         row = self._owned(user_id, session_id)
         return self._to_row(row) if row else None
 
-    def list_for_user(self, user_id: str, limit: int = 50) -> list[SessionRow]:
+    def list_for_user(
+        self, user_id: str, limit: int = 50, before: tuple[datetime, str] | None = None
+    ) -> list[SessionRow]:
         self._enter("list_for_user", (user_id,), {"limit": limit})
         mine = [r for r in self.rows.values() if r["user_id"] == user_id]
         mine.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
+        if before is not None:
+            mine = [r for r in mine if (r["created_at"], r["id"]) < before]
         return [self._to_row(r) for r in mine[:limit]]
 
     def session_ids(self, user_id: str) -> list[str]:

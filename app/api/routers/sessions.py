@@ -3,7 +3,7 @@ from functools import partial
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.api.credit_problems import credit_problems
 from app.api.deps import get_container, require_session, require_user_id
@@ -19,6 +19,7 @@ from app.domain.parsing.input_validator import validate_jd
 from app.domain.sessions.status import TERMINAL_STATUSES
 from app.ports.credits import NewSession
 from app.ports.repositories import SessionRow
+from app.services import history
 from app.services.job_resume import NotWaiting, resume_job
 from app.services.job_start import start_generation
 from app.services.session_view import list_view, status_view
@@ -223,7 +224,16 @@ def session_status(
 
 
 @router.get("/sessions")
-def list_sessions(authorization: str = Header(None), c: Container = Depends(get_container)):
-    """Get all past CV generations for the logged-in user"""
+def list_sessions(
+    limit: int = Query(50, ge=1, le=50),
+    cursor: str | None = Query(None, max_length=200),
+    authorization: str = Header(None),
+    c: Container = Depends(get_container),
+):
+    """The logged-in user's past CV generations, newest first, a page at a time."""
     user_id = require_user_id(c, authorization)
-    return {"sessions": [list_view(c, user_id, s) for s in c.sessions.list_for_user(user_id)]}
+    try:
+        rows, next_cursor = history.page(c, user_id, limit, cursor)
+    except history.BadCursor:
+        raise AppError("INVALID_CURSOR", 400, "Bad cursor", "Reload the list.") from None
+    return {"sessions": [list_view(c, user_id, s) for s in rows], "next_cursor": next_cursor}

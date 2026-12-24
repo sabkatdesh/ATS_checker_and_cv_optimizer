@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from app.ports.blob_storage import StorageError, checked_user_prefix
+from app.ports.blob_storage import StorageError, checked_object_path, checked_user_prefix
 from supabase import Client
 
 TIMEOUT_S = 15
@@ -93,6 +93,11 @@ class SupabaseBlobStorage:
             if len(page) < _PAGE:
                 return out
             offset += _PAGE
+
+    def delete(self, bucket: str, paths: list[str]) -> None:
+        checked = [checked_object_path(path) for path in paths]
+        for i in range(0, len(checked), _PAGE):
+            self._remove(bucket, checked[i : i + _PAGE])
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         prefix = checked_user_prefix(prefix)

@@ -75,6 +75,7 @@ def test_status_maps_the_row_to_the_legacy_shape(client, backend):
         "cover_letter_text": "Dear",
         "cover_letter_pdf_url": None,
         "created_at": CREATED.isoformat(),
+        "thumbnail_url": None,
         "pipeline": None,
         "questions": [],
         "expires_at": None,
@@ -179,6 +180,10 @@ LIST_FIELDS = {
     "cover_letter_text",
     "cover_letter_pdf_url",
     "created_at",
+    "title",
+    "company",
+    "open_claims",
+    "thumbnail_url",
 }
 
 

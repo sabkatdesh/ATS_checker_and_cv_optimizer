@@ -26,6 +26,7 @@ from app.services.generation import COVER_LETTER_OPTIONS, pause_of
 from app.services.job_events import emit
 from app.services.job_finish import finish_cancelled, finish_expired, finish_failed
 from app.services.job_resume import decline_cover_letter
+from app.services.render_prune import prune_renders
 
 _log = structlog.get_logger("reaper")
 _MISSING_AFTER = timedelta(seconds=60)  # an enqueue in flight is not a lost delivery
@@ -175,3 +176,13 @@ async def cancelling(ctx: dict[str, Any]) -> Counter[str]:
 
 async def _cancel(c: Container, job: JobRow) -> str | None:
     return "cancelled" if await finish_cancelled(c, job) else None
+
+
+async def renders(ctx: dict[str, Any]) -> Counter[str]:
+    """Once an hour: old preview renders are removed."""
+    c = ctx["c"]
+    now = c.job_clock.now()
+    if now.minute != 0:
+        return Counter()
+    pruned = await asyncio.to_thread(prune_renders, c, now)
+    return Counter(renders_pruned=pruned) if pruned else Counter()

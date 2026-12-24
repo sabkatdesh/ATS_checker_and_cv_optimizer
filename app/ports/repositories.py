@@ -124,6 +124,7 @@ class SessionRow:
     review_rev: int = 0
     open_claims: int = 0
     undelivered_credits: int = 0
+    thumbnail_path: str | None = None
 
 
 class SessionRepo(Protocol):
@@ -142,7 +143,11 @@ class SessionRepo(Protocol):
         """None for a missing row, another user's row and a malformed id."""
         ...
 
-    def list_for_user(self, user_id: str, limit: int = 50) -> list[SessionRow]: ...
+    def list_for_user(
+        self, user_id: str, limit: int = 50, before: tuple[datetime, str] | None = None
+    ) -> list[SessionRow]:
+        """Newest first by (created_at, id); `before` continues after that row."""
+        ...
 
     def session_ids(self, user_id: str) -> list[str]:
         """Every session id of the user (no limit); the checkpoint thread ids for a purge."""
@@ -184,6 +189,15 @@ class RenderRepo(Protocol):
 
     def find(self, user_id: str, session_id: str, content_hash: str) -> JsonDict | None:
         """The cached render with this input hash for this user and session, or None."""
+        ...
+
+    def prunable(self, before: datetime, keep: int, limit: int) -> list[JsonDict]:
+        """Cached CV renders older than `before`, past the `keep` newest of their session and
+        not its current one; across all users. Never a letter."""
+        ...
+
+    def delete_render(self, render_id: str) -> bool:
+        """Remove the row unless a session shows it now."""
         ...
 
     def add_render(self, user_id: str, session_id: str, row: JsonDict) -> str:

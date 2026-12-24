@@ -25,6 +25,9 @@ _LIGHT = (
     "s.paid_tier, s.price_credits, s.jd_title, s.jd_company, s.accent, s.locale, "
     "s.review_rev, s.open_claims, s.undelivered_credits, "
     "r.pdf_path as pdf_path, "
+    "coalesce(r.thumbnail_path, (select t.thumbnail_path from public.renders t "
+    "where t.session_id = s.id and t.user_id = s.user_id and t.pdf_path is not null "
+    "and t.thumbnail_path is not null order by t.created_at desc limit 1)) as thumbnail_path, "
     "(select c.pdf_path from public.renders c where c.session_id = s.id "
     "and c.user_id = s.user_id and c.template_id = 'cover_letter' "
     "order by c.created_at desc limit 1) as cover_letter_pdf_path"
@@ -39,7 +42,12 @@ _FROM = (
 _GET = f"select {_HEAVY} {_FROM} where s.user_id = %(user_id)s and s.id = %(session_id)s"
 _LIST = (
     f"select {_LIGHT} {_FROM} where s.user_id = %(user_id)s "
-    "order by s.created_at desc limit %(limit)s"
+    "order by s.created_at desc, s.id desc limit %(limit)s"
+)
+_LIST_BEFORE = (
+    f"select {_LIGHT} {_FROM} where s.user_id = %(user_id)s "
+    "and (s.created_at, s.id) < (%(before_at)s, %(before_id)s::uuid) "
+    "order by s.created_at desc, s.id desc limit %(limit)s"
 )
 _IDS = "select s.id::text as id from public.cv_sessions s where s.user_id = %(user_id)s"
 _CREATE = (
@@ -89,6 +97,7 @@ def _row(r: JsonDict) -> SessionRow:
         accepted_changes=r.get("accepted_changes"),
         review_rev=r.get("review_rev") or 0,
         open_claims=r.get("open_claims") or 0,
+        thumbnail_path=r.get("thumbnail_path"),
         undelivered_credits=r.get("undelivered_credits") or 0,
     )
 
@@ -163,9 +172,14 @@ class PgSessionRepo:
             r = conn.execute(_GET, {"user_id": user_id, "session_id": session_id}).fetchone()
         return _row(r) if r else None
 
-    def list_for_user(self, user_id: str, limit: int = 50) -> list[SessionRow]:
+    def list_for_user(
+        self, user_id: str, limit: int = 50, before: tuple[datetime, str] | None = None
+    ) -> list[SessionRow]:
+        params: JsonDict = {"user_id": user_id, "limit": limit}
+        if before is not None:
+            params |= {"before_at": before[0], "before_id": before[1]}
         with map_db_errors(), self._pool.connection() as conn:
-            rows = conn.execute(_LIST, {"user_id": user_id, "limit": limit}).fetchall()
+            rows = conn.execute(_LIST if before is None else _LIST_BEFORE, params).fetchall()
         return [_row(r) for r in rows]
 
     def session_ids(self, user_id: str) -> list[str]:

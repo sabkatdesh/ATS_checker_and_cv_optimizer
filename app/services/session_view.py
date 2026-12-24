@@ -57,6 +57,10 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "cover_letter_text": row.cover_letter_text,
         "cover_letter_pdf_url": signed_pdf_url(c, user_id, row.cover_letter_pdf_path),
         "created_at": row.created_at.isoformat() if row.created_at else None,
+        "title": row.jd_title,
+        "company": row.jd_company,
+        "open_claims": row.open_claims,
+        "thumbnail_url": signed_pdf_url(c, user_id, row.thumbnail_path),
     }
 
 

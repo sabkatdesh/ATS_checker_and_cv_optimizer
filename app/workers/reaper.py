@@ -29,6 +29,7 @@ RULES: tuple[tuple[str, Callable[[dict[str, Any]], Awaitable[Counter[str]]]], ..
     ("events", reaper_repair.events),
     ("results", reaper_repair.results),
     ("checkpoints", reaper_repair.checkpoints),
+    ("renders", reaper_rules.renders),
 )
 
 

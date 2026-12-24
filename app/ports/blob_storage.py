@@ -23,6 +23,15 @@ def checked_user_prefix(prefix: str) -> str:
     return prefix.rstrip("/")
 
 
+def checked_object_path(path: str) -> str:
+    """'user_id/session_id/...' with no dot segments, else StorageError."""
+    parts = path.split("/")
+    if len(parts) < 3 or any(part in ("", ".", "..") for part in parts):
+        raise StorageError("Storage path is not a session object")
+    checked_user_prefix("/".join(parts[:2]))
+    return path
+
+
 class BlobStorage(Protocol):
     def put(self, bucket: str, path: str, data: bytes, content_type: str) -> None: ...
 
@@ -34,6 +43,10 @@ class BlobStorage(Protocol):
         self, bucket: str, path: str, ttl_s: int, *, download_name: str | None = None
     ) -> str:
         """With download_name the browser saves the file under that name."""
+        ...
+
+    def delete(self, bucket: str, paths: list[str]) -> None:
+        """Remove these objects; each must be inside a user's session folder."""
         ...
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:

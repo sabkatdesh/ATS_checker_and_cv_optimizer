@@ -17,6 +17,7 @@ from app.api.schemas.sessions import SwitchTemplateRequest
 from app.container import Container
 from app.domain.jobs.errors import JobNotCancellable
 from app.rendering.overflow import RenderTooLong
+from app.rendering.render_service import RenderBusy
 from app.services.job_cancel import request_cancel
 from app.services.template_switch import (
     RenderFailed,
@@ -83,18 +84,18 @@ def change_template(
         user_id,
         idempotency_key,
         "POST /sessions/{id}/template",
-        {"thread_id": thread_id, "template_id": req.template_id},
-        partial(_switch, c, user_id, thread_id, req.template_id),
+        {"thread_id": thread_id, **req.model_dump(exclude_none=True)},
+        partial(_switch, c, user_id, thread_id, req),
         required=True,
     )
 
 
 def _switch(
-    c: Container, user_id: str, thread_id: str, template_id: str
+    c: Container, user_id: str, thread_id: str, req: SwitchTemplateRequest
 ) -> tuple[int, dict[str, Any]]:
     try:
         with credit_problems(partial(c.credits_service.available, user_id)):
-            result = switch_template(c, user_id, thread_id, template_id)
+            result = switch_template(c, user_id, thread_id, req.template_id, req.accent, req.locale)
     except SessionNotFound:
         raise HTTPException(status_code=404, detail="Session not found") from None
     except SessionNotFinished:
@@ -111,7 +112,7 @@ def _switch(
             "Cannot re-render",
             "This CV cannot be rendered again. Start a new generation.",
         ) from None
-    except RenderTooLong as exc:
+    except (RenderBusy, RenderTooLong) as exc:
         raise render_errors(exc) from None
     except RenderFailed:
         raise AppError(

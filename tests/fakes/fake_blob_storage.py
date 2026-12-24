@@ -26,6 +26,10 @@ class FakeBlobStorage:
         url = f"https://signed.test/{bucket}/{path}?ttl={ttl_s}"
         return url if download_name is None else f"{url}&download={download_name}"
 
+    def delete(self, bucket: str, paths: list[str]) -> None:
+        for path in paths:
+            self.objects.pop((bucket, path), None)
+
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         base = prefix.rstrip("/")
         if not base:

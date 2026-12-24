@@ -29,3 +29,5 @@ class HITLReplyRequest(BaseModel):
 
 class SwitchTemplateRequest(BaseModel):
     template_id: str = Field(min_length=1, max_length=64)
+    accent: str | None = Field(default=None, max_length=20)  # as previewed
+    locale: str | None = Field(default=None, pattern="^(en|bn)$")

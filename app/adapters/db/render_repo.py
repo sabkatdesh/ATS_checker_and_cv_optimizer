@@ -1,6 +1,7 @@
 """renders rows. content_hash is globally unique; callers salt it per session and kind,
 so a reused row is always the same user's row for the same session."""
 
+from datetime import datetime
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -44,6 +45,23 @@ _ADD_RENDER = (
 )
 
 
+# content-addressed rows only (they have a thumbnail): their files are shared with no other row
+_PRUNABLE = (
+    "with ranked as (select id, user_id, session_id, pdf_path, pages, thumbnail_path, "
+    "created_at, row_number() over (partition by session_id order by created_at desc, id desc) "
+    "as n from public.renders "
+    "where template_id <> 'cover_letter' and thumbnail_path is not null) "
+    "select x.id::text as id, x.pdf_path, x.pages, x.thumbnail_path from ranked x "
+    "join public.cv_sessions s on s.id = x.session_id "
+    "where x.n > %(keep)s and x.created_at < %(before)s "
+    "and x.id is distinct from s.current_render_id limit %(limit)s"
+)
+_DELETE = (
+    "delete from public.renders r where r.id = %(id)s and not exists "
+    "(select 1 from public.cv_sessions s where s.current_render_id = r.id)"
+)
+
+
 class PgRenderRepo:
     def __init__(self, pool: Any) -> None:
         self._pool = pool
@@ -73,6 +91,17 @@ class PgRenderRepo:
         with map_db_errors(), self._pool.connection() as conn:
             row = conn.execute(_FIND, params).fetchone()
         return dict(row) if row else None
+
+    def prunable(self, before: datetime, keep: int, limit: int) -> list[dict[str, Any]]:
+        params = {"before": before, "keep": keep, "limit": limit}
+        with map_db_errors(), self._pool.connection() as conn:
+            rows = conn.execute(_PRUNABLE, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_render(self, render_id: str) -> bool:
+        with map_db_errors(), self._pool.connection() as conn:
+            cur = conn.execute(_DELETE, {"id": render_id})
+        return bool(cur.rowcount == 1)
 
     def add_render(self, user_id: str, session_id: str, row: dict[str, Any]) -> str:
         params = {
