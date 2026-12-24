@@ -24,6 +24,7 @@ from app.domain.common import uuid7
 from app.ports.credits import NewSession
 from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_pipeline import FakePipeline
+from tests.fakes.fake_render_service import FakeRenderService
 from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.remote._env import RemoteEnv
 from tests.remote._helpers import Conn, scalar
@@ -107,7 +108,12 @@ def app_container(pool: ConnectionPool, env: RemoteEnv, **overrides: Any) -> Con
         "pdf_factory": FakePdfRenderer,
         "checkpointer": PostgresCheckpointerFactory(env.db_dsn, pool),
     }
-    return Container(AppSettings(_env_file=None, env="test"), **(defaults | overrides))
+    c = Container(AppSettings(_env_file=None, env="test"), **(defaults | overrides))
+    if "render_service" not in overrides:
+        # No PDF engine here, and the m5test-* templates are not in the registry: record a render
+        # row in the real renders table through a stand-in service.
+        c._render_service = FakeRenderService(c.renders, c.storage)  # type: ignore[assignment]
+    return c
 
 
 @contextmanager
