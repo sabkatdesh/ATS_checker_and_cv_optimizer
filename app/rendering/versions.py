@@ -11,7 +11,7 @@ from pathlib import Path
 
 from app.rendering.registry import FONTS_DIR, TEMPLATES_CV_DIR, load_registry
 
-RENDERER_VERSION = "m8.1"  # bump when the engine, partials, base css or fonts change
+RENDERER_VERSION = "m8.3"  # bump when the engine, partials, base css or fonts change
 LOCK_PATH = TEMPLATES_CV_DIR / "versions.lock"
 _TEXT_SUFFIXES = {".html", ".css", ".yaml", ".yml", ".json", ".txt"}
 _EXCLUDED = {"thumbnail.webp"}

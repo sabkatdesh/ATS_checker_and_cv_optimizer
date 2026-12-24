@@ -1,0 +1,78 @@
+{
+ "id": "torture",
+ "locale": "en",
+ "label": "Stress test: conjuncts, long words, long URL",
+ "photo": "a",
+ "name": "Anwar Hossain Mohammad Abdullah-Al-Mamun Chowdhury",
+ "name_bn": "আনোয়ার হোসেন",
+ "headline": "Operations Lead / অপারেশন্স প্রধান",
+ "contact": {
+  "email": "anwar.hossain.mohammad.abdullah.almamun.chowdhury@example-company-name.com.bd",
+  "phone": "+880 1700 999000",
+  "location": "Dhaka",
+  "links": [
+   {
+    "label": "https://portfolio.example.com/projects/2024/very-long-path/with-many-segments/and-a-final-name",
+    "url": "https://portfolio.example.com/x"
+   }
+  ]
+ },
+ "personal": null,
+ "summary": "Conjunct line: ক্ষ ঞ্জ ন্ত্র র্য হ্ম স্ব ত্ব ন্দ্র শ্চ ক্ষ্ম। A mixed sentence: আমি Dhaka-তে কাজ করি এবং ৩ জন engineer-কে mentor করি, uptime 99.95%। Long word: অসাম্প্রদায়িকতাবিরোধীপ্রতিষ্ঠানসমূহেরসমন্বয়কারীকর্মকর্তা।",
+ "experience": [
+  {
+   "title": "Head of Operations (প্রধান পরিচালন কর্মকর্তা) and Regional Coordinator for South Asia",
+   "org": "International Development and Humanitarian Cooperation Organisation of Bangladesh",
+   "location": "Dhaka",
+   "start": "2019-01",
+   "end": null,
+   "bullets": [
+    "Wrote ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ as a deliberately unbroken 90-character token.",
+    "বাংলা ও English মিশ্রিত বাক্য: প্রকল্পের ক্ষেত্রে স্বচ্ছতা ও দায়বদ্ধতা নিশ্চিত করতে ত্রৈমাসিক audit চালু করেছি।",
+    "Script test: <b>bold</b> & <script>alert(1)</script> {{ 7*7 }} must show as plain text.",
+    "Short.",
+    ""
+   ]
+  },
+  {
+   "title": "Officer",
+   "org": "ক্ষুদ্র ও কুটির শিল্প সংস্থা",
+   "location": "খুলনা",
+   "start": null,
+   "end": "2018-12",
+   "bullets": [
+    "Missing start date: the range must show only the end."
+   ]
+  }
+ ],
+ "education": [
+  {
+   "degree": "M.Sc.",
+   "institution": "A very long institution name that keeps going to test wrapping inside the narrow sidebar column of two-column templates",
+   "year": "2012",
+   "detail": null
+  }
+ ],
+ "skills": [
+  {
+   "name": "Extremely long skill group name for wrapping tests",
+   "items": [
+    "Project and programme management",
+    "অর্থনৈতিক বিশ্লেষণ",
+    "A",
+    "Pneumonoultramicroscopicsilicovolcanoconiosis-level-long-token",
+    "Excel"
+   ]
+  }
+ ],
+ "certifications": [],
+ "languages": [
+  {
+   "name": "Bangla",
+   "level": "Native"
+  }
+ ],
+ "awards": [],
+ "volunteering": [],
+ "projects": []
+}

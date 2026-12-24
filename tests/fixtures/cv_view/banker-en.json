@@ -1,0 +1,131 @@
+{
+ "id": "banker-en",
+ "locale": "en",
+ "label": "Banking, 1.5 pages, English",
+ "photo": "b",
+ "name": "Tanvir Hossain",
+ "name_bn": "তানভীর হোসেন",
+ "headline": "Senior Relationship Manager, Corporate Banking",
+ "contact": {
+  "email": "tanvir.hossain@example.com",
+  "phone": "+880 1819 222333",
+  "location": "Gulshan, Dhaka",
+  "links": [
+   {
+    "label": "linkedin.com/in/tanvir-hossain",
+    "url": "https://linkedin.com/in/tanvir-hossain"
+   }
+  ]
+ },
+ "personal": null,
+ "summary": "Corporate banker with 11 years in trade finance and working-capital lending. Manages a BDT 9.4 billion portfolio of 38 mid-market clients with a non-performing ratio under 1%. Strong in credit analysis, covenant monitoring and cross-selling treasury products.",
+ "experience": [
+  {
+   "title": "Senior Relationship Manager",
+   "org": "Meridian Bank Limited",
+   "location": "Dhaka",
+   "start": "2019-04",
+   "end": null,
+   "bullets": [
+    "Manage a BDT 9.4 billion corporate portfolio across garments, pharma and food processing.",
+    "Grew trade-finance income by 31% in two years by moving clients to structured import financing.",
+    "Kept the portfolio's non-performing ratio at 0.8% against a 2.4% branch average.",
+    "Prepare credit memoranda for the committee; 94% of proposals approved on first submission."
+   ]
+  },
+  {
+   "title": "Relationship Manager",
+   "org": "Eastern Commercial Bank",
+   "location": "Chattogram",
+   "start": "2015-01",
+   "end": "2019-03",
+   "bullets": [
+    "Onboarded 22 new corporate clients, adding BDT 3.1 billion in deposits.",
+    "Built the early-warning checklist that flagged four stressed accounts before they defaulted.",
+    "Coordinated with legal and operations to close syndicated loans on schedule."
+   ]
+  },
+  {
+   "title": "Credit Analyst",
+   "org": "Eastern Commercial Bank",
+   "location": "Dhaka",
+   "start": "2012-02",
+   "end": "2014-12",
+   "bullets": [
+    "Analysed financial statements and cash flows for 120 credit proposals a year.",
+    "Standardised the cash-flow template now used by all credit analysts in the division."
+   ]
+  }
+ ],
+ "education": [
+  {
+   "degree": "MBA, Finance",
+   "institution": "Institute of Business Administration, University of Dhaka",
+   "year": "2011",
+   "detail": null
+  },
+  {
+   "degree": "BBA, Banking and Insurance",
+   "institution": "University of Dhaka",
+   "year": "2009",
+   "detail": null
+  }
+ ],
+ "skills": [
+  {
+   "name": "Banking",
+   "items": [
+    "Credit analysis",
+    "Trade finance",
+    "Working capital",
+    "Covenant monitoring",
+    "Syndication"
+   ]
+  },
+  {
+   "name": "Tools",
+   "items": [
+    "Excel",
+    "Power BI",
+    "Finacle",
+    "SWIFT"
+   ]
+  }
+ ],
+ "certifications": [
+  {
+   "name": "Certified Anti-Money Laundering Specialist (CAMS)",
+   "issuer": "ACAMS",
+   "year": "2020"
+  },
+  {
+   "name": "Documentary Credit Specialist (CDCS)",
+   "issuer": "IFSA",
+   "year": "2018"
+  },
+  {
+   "name": "ACI Dealing Certificate",
+   "issuer": "ACI Bangladesh",
+   "year": "2016"
+  }
+ ],
+ "languages": [
+  {
+   "name": "Bangla",
+   "level": "Native"
+  },
+  {
+   "name": "English",
+   "level": "Fluent"
+  }
+ ],
+ "awards": [
+  {
+   "title": "Top Relationship Manager, Corporate Division",
+   "detail": "Meridian Bank",
+   "year": "2022"
+  }
+ ],
+ "volunteering": [],
+ "projects": []
+}

@@ -19,6 +19,7 @@ from typing import Any
 import jinja2
 
 from app.domain.cv.cover_letter import CoverLetterStructured
+from app.rendering.fetcher import AllowlistFetcher
 
 _ROOT = Path(__file__).resolve().parents[2]
 _CL_TEMPLATES_DIR = _ROOT / "templates" / "cover_letter"
@@ -30,8 +31,8 @@ class CoverLetterService:
     def __init__(self) -> None:
         self._env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(str(_CL_TEMPLATES_DIR)),
-            autoescape=False,  # noqa: S701  PDF renderer, not a browser
-            undefined=jinja2.Undefined,
+            autoescape=True,  # letter text is user/LLM content: it must never become markup
+            undefined=jinja2.StrictUndefined,
         )
         self._wp_html: Any = None
         self._wp_font_config: Any = None
@@ -103,7 +104,11 @@ class CoverLetterService:
         )
 
         font_config = self._wp_font_config()
-        pdf_bytes = self._wp_html(string=html_str).write_pdf(font_config=font_config)
+        pdf_bytes = self._wp_html(
+            string=html_str,
+            base_url=str(_CL_TEMPLATES_DIR) + "/",
+            url_fetcher=AllowlistFetcher(),
+        ).write_pdf(font_config=font_config)
         return pdf_bytes
 
     def to_plain_text(

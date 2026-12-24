@@ -1,0 +1,36 @@
+/* Shared base for every template: bundled fonts, resets, Bengali rules, break rules.
+   Rules for WeasyPrint-safe CSS in this folder:
+   - flexbox for simple rows; grid only for sidebars; no position:fixed
+   - @page has explicit margins (never margin:0); colour bands bleed with negative margins
+   - break-inside:avoid on entries, never on whole sections; orphans/widows 3
+   - gradient stops take one position each; page backgrounds are sized to the content box,
+     so shift them with background-position equal to the negative page margins
+   - icons are inline SVG partials; no emoji, no italics (none are bundled)
+   - Bengali: line-height 1.7, no letter-spacing, no hyphenation, no text-transform */
+{% for family, weights in font_faces %}{% for w in weights %}
+@font-face { font-family: '{{ family }}'; font-weight: {{ w }}; src: url('fonts/{{ family }}-{{ w }}.ttf'); }{% endfor %}{% endfor %}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { hyphens: none; }
+.ci { display: inline-block; max-width: 100%; }
+ul, ol { margin: 0; padding: 0; }
+p { margin: 0; }
+h1, h2 { margin: 0; font-weight: inherit; }
+a { color: inherit; text-decoration: none; }
+
+.bn, :lang(bn) { letter-spacing: 0 !important; text-transform: none !important; font-variant-caps: normal !important; hyphens: none; }
+.bn { line-height: 1.65; }
+html:lang(bn) body { line-height: 1.7; }
+
+.entry, .skgroup, .pd-row { break-inside: avoid; }
+h2 { break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+.e-title, .e-org, .e-loc, li, p, .ci, .sk-name, .chip { overflow-wrap: anywhere; }
+.e-top { display: flex; justify-content: space-between; align-items: baseline; gap: 4mm; }
+.e-top .e-title { flex: 1 1 auto; min-width: 0; }
+.e-top .e-date { flex: 0 0 auto; white-space: nowrap; }
+.e-top .e-date.url { white-space: normal; text-align: right; max-width: 55mm; overflow-wrap: anywhere; }
+.photo { object-fit: cover; display: block; }
+.photo.mono { display: flex; align-items: center; justify-content: center; font-weight: 600; background: #e5e7eb; color: #374151; }
+.e-tools { font-size: 0.9em; color: #4b5563; margin-top: 0.6mm; }

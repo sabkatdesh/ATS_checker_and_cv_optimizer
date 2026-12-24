@@ -1,0 +1,218 @@
+{
+ "id": "tech-en",
+ "locale": "en",
+ "label": "Software engineer, 2 pages, English",
+ "photo": "a",
+ "name": "Nusrat Jahan",
+ "name_bn": "নুসরাত জাহান",
+ "headline": "Senior Backend Engineer",
+ "contact": {
+  "email": "nusrat.jahan@example.com",
+  "phone": "+880 1712 000111",
+  "location": "Dhaka, Bangladesh",
+  "links": [
+   {
+    "label": "github.com/nusrat-j",
+    "url": "https://github.com/nusrat-j"
+   },
+   {
+    "label": "linkedin.com/in/nusrat-jahan",
+    "url": "https://linkedin.com/in/nusrat-jahan"
+   }
+  ]
+ },
+ "personal": null,
+ "summary": "Backend engineer with 9 years building payment and logistics platforms in Python and Go. Led a team of six, cut p95 API latency from 900 ms to 210 ms, and moved a monolith to services without downtime. Comfortable owning a system from design to on-call.",
+ "experience": [
+  {
+   "title": "Senior Backend Engineer",
+   "org": "Shohoz Pay Labs",
+   "location": "Dhaka",
+   "start": "2021-03",
+   "end": null,
+   "bullets": [
+    "Designed the ledger service that settles 1.2 million transactions a day with zero double postings.",
+    "Cut p95 checkout latency from 900 ms to 210 ms by moving hot reads to Redis and batching writes.",
+    "Led a team of six engineers through a monolith-to-services migration with no customer downtime.",
+    "Introduced contract tests between services; production incidents from API drift fell by 70%."
+   ]
+  },
+  {
+   "title": "Backend Engineer",
+   "org": "Pathao Logistics",
+   "location": "Dhaka",
+   "start": "2018-06",
+   "end": "2021-02",
+   "bullets": [
+    "Built the rider-dispatch matching engine used in four cities; assignment time dropped from 40 s to 9 s.",
+    "Owned the on-call rotation and wrote the runbooks that halved mean time to recovery.",
+    "Mentored three junior engineers, two of whom were promoted within a year."
+   ]
+  },
+  {
+   "title": "Software Engineer",
+   "org": "Brainstation 23",
+   "location": "Dhaka",
+   "start": "2016-08",
+   "end": "2018-05",
+   "bullets": [
+    "Delivered REST APIs and admin tools for eight client projects in fintech and e-commerce.",
+    "Replaced a nightly CSV import with an event-driven pipeline, removing a six-hour delay.",
+    "Raised test coverage on the billing module from 35% to 82%."
+   ]
+  },
+  {
+   "title": "Junior Developer",
+   "org": "Dohatec New Media",
+   "location": "Dhaka",
+   "start": "2015-02",
+   "end": "2016-07",
+   "bullets": [
+    "Maintained Django back offices for two government portals serving 400,000 monthly users.",
+    "Wrote data-migration scripts for a legacy MySQL database with 12 million rows."
+   ]
+  }
+ ],
+ "projects": [
+  {
+   "title": "Open-source: bdpay-sdk",
+   "desc": "Python client for local payment gateways, 1,400 GitHub stars, used by 60 companies.",
+   "tech": [
+    "Python",
+    "asyncio",
+    "pytest"
+   ],
+   "url": "github.com/nusrat-j/bdpay-sdk"
+  },
+  {
+   "title": "Ledger replay tool",
+   "desc": "Rebuilds balances from the event log to prove the books are correct after an incident.",
+   "tech": [
+    "Go",
+    "PostgreSQL"
+   ],
+   "url": null
+  },
+  {
+   "title": "Load-test harness",
+   "desc": "Reusable k6 scenarios that run in CI against a staging copy of production traffic.",
+   "tech": [
+    "k6",
+    "Grafana"
+   ],
+   "url": null
+  }
+ ],
+ "education": [
+  {
+   "degree": "B.Sc. in Computer Science and Engineering",
+   "institution": "Bangladesh University of Engineering and Technology",
+   "year": "2014",
+   "detail": "CGPA 3.72 / 4.00"
+  },
+  {
+   "degree": "Higher Secondary Certificate, Science",
+   "institution": "Viqarunnisa Noon College",
+   "year": "2010",
+   "detail": "GPA 5.00"
+  }
+ ],
+ "skills": [
+  {
+   "name": "Languages",
+   "items": [
+    "Python",
+    "Go",
+    "SQL",
+    "TypeScript",
+    "Bash"
+   ]
+  },
+  {
+   "name": "Backend",
+   "items": [
+    "FastAPI",
+    "Django",
+    "gRPC",
+    "Kafka",
+    "Redis",
+    "PostgreSQL"
+   ]
+  },
+  {
+   "name": "Cloud and delivery",
+   "items": [
+    "AWS",
+    "Docker",
+    "Kubernetes",
+    "Terraform",
+    "GitHub Actions"
+   ]
+  },
+  {
+   "name": "Practices",
+   "items": [
+    "Domain-driven design",
+    "Event sourcing",
+    "Load testing",
+    "Code review",
+    "On-call"
+   ]
+  }
+ ],
+ "certifications": [
+  {
+   "name": "AWS Certified Solutions Architect, Associate",
+   "issuer": "Amazon Web Services",
+   "year": "2022"
+  },
+  {
+   "name": "Certified Kubernetes Application Developer",
+   "issuer": "CNCF",
+   "year": "2021"
+  },
+  {
+   "name": "Professional Scrum Master I",
+   "issuer": "Scrum.org",
+   "year": "2019"
+  }
+ ],
+ "languages": [
+  {
+   "name": "Bangla",
+   "level": "Native"
+  },
+  {
+   "name": "English",
+   "level": "Fluent"
+  },
+  {
+   "name": "Hindi",
+   "level": "Conversational"
+  }
+ ],
+ "awards": [
+  {
+   "title": "Engineering Excellence Award",
+   "detail": "Shohoz Pay Labs, for the ledger service",
+   "year": "2023"
+  },
+  {
+   "title": "ACM ICPC Dhaka Regional, 4th place",
+   "detail": "BUET team",
+   "year": "2013"
+  }
+ ],
+ "volunteering": [
+  {
+   "title": "Mentor",
+   "org": "Women Techmakers Dhaka",
+   "location": "Dhaka",
+   "start": "2019-01",
+   "end": null,
+   "bullets": [
+    "Run a monthly mock-interview clinic for women entering backend roles; 45 mentees so far."
+   ]
+  }
+ ]
+}

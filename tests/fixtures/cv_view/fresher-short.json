@@ -1,0 +1,70 @@
+{
+ "id": "fresher-short",
+ "locale": "en",
+ "label": "Fresh graduate, half page, no photo",
+ "photo": null,
+ "name": "Imran Hossain",
+ "name_bn": "ইমরান হোসেন",
+ "headline": "Fresh graduate, Business Administration",
+ "contact": {
+  "email": "imran.hossain@example.com",
+  "phone": "+880 1611 123123",
+  "location": "Rajshahi",
+  "links": []
+ },
+ "personal": null,
+ "summary": "Recent BBA graduate with a marketing internship and a student-club leadership record. Looking for an entry-level sales or marketing role.",
+ "experience": [
+  {
+   "title": "Marketing Intern",
+   "org": "Rajshahi Silk House",
+   "location": "Rajshahi",
+   "start": "2023-06",
+   "end": "2023-08",
+   "bullets": [
+    "Wrote product posts that lifted page engagement by 40% in eight weeks.",
+    "Helped run a three-day Eid sale with 600 customers."
+   ]
+  }
+ ],
+ "education": [
+  {
+   "degree": "BBA, Marketing",
+   "institution": "University of Rajshahi",
+   "year": "2024",
+   "detail": "CGPA 3.41 / 4.00"
+  }
+ ],
+ "skills": [
+  {
+   "name": "Skills",
+   "items": [
+    "Social media",
+    "Excel",
+    "Canva",
+    "Public speaking"
+   ]
+  }
+ ],
+ "projects": [
+  {
+   "title": "Campus market survey",
+   "desc": "Surveyed 250 students on spending habits; findings presented to the dean.",
+   "tech": [],
+   "url": null
+  }
+ ],
+ "certifications": [],
+ "languages": [
+  {
+   "name": "Bangla",
+   "level": "Native"
+  },
+  {
+   "name": "English",
+   "level": "Good"
+  }
+ ],
+ "awards": [],
+ "volunteering": []
+}

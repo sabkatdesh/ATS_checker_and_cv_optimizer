@@ -1,1 +1,32 @@
-/* placeholder until the template task */
+/* Classic: Source Serif, centred name, thin rules. Accent used twice: the name colour and the section rules. */
+@page { size: A4; margin: 17mm 20mm 17mm 20mm; }
+body { font-family: 'SourceSerif', 'NotoSerifBengali', serif; font-size: 10pt; line-height: 1.38; color: #1a1a1a; }
+.hd { text-align: center; padding-bottom: 3.5mm; }
+h1 { font-family: 'SourceSerifDisplay', 'NotoSerifBengali', serif; font-weight: 700; font-size: 23pt; line-height: 1.15; color: var(--accent); }
+.headline { font-size: 11pt; margin-top: 1.2mm; color: #333; }
+.contact { margin-top: 2mm; font-size: 9pt; color: #444; }
+.ci + .ci::before { content: "  |  "; color: #999; }
+.sec { margin-top: 4.6mm; }
+h2 { font-weight: 700; font-size: 10pt; text-transform: uppercase; letter-spacing: .09em; padding-bottom: 0.8mm; border-bottom: 0.7pt solid var(--accent); margin-bottom: 2.2mm; }
+.entry { margin-bottom: 2.6mm; }
+.e-title { font-weight: 700; }
+.e-date { font-size: 9.2pt; color: #333; }
+.e-sub { color: #333; }
+.e-loc::before { content: " · "; }
+.e-sub .e-org:only-child { display: inline; }
+ul.bul { margin: 0.8mm 0 0 4.5mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 0.5mm; padding-left: 0.6mm; }
+.summary { text-align: left; }
+.skgroup { margin-bottom: 0.8mm; }
+.sk-name { font-weight: 700; margin-right: 1.5mm; }
+.sk-name::after { content: ":"; }
+.chip:not(:last-child)::after { content: ", "; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 4mm; }
+.l-name { font-weight: 700; }
+.l-level::before { content: " – "; }
+.e-desc { margin-top: 0.4mm; }
+.tech { margin-top: 0.4mm; font-size: 9pt; color: #444; }
+ol.pubs { margin-left: 6mm; }
+ol.pubs li { margin-bottom: 1.6mm; padding-left: 1mm; }
+:root { --accent: {{ accent }}; }

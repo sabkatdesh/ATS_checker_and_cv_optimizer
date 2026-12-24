@@ -1,0 +1,50 @@
+{#- Shared macros for every mockup. Imported "with context": cv, lang, order, side, title(), has(), daterange(), digits() come from render.py. -#}
+{% macro contact() -%}
+{%- for i in contact_items %}<span class="ci ci-{{ i.kind }}">{{ i.text|t }}</span>{% endfor -%}
+{%- endmacro %}
+
+{% macro photo(cls='') -%}
+{%- if photo_src %}<img class="photo {{ cls }}" src="{{ photo_src }}" alt="">{% else %}<div class="photo mono {{ cls }}">{{ initials }}</div>{% endif -%}
+{%- endmacro %}
+
+{% macro personal() -%}
+{%- if cv.personal %}<dl class="pd">{% for k in ['dob','nationality','father','mother','marital','address'] %}{% if cv.personal.get(k) %}<div class="pd-row"><dt>{{ PL[k]|t }}</dt><dd>{{ cv.personal[k]|t }}</dd></div>{% endif %}{% endfor %}</dl>{% endif -%}
+{%- endmacro %}
+
+{% macro entry(e) -%}
+<div class="entry">
+  <div class="e-top"><span class="e-title">{{ e.title|t }}</span><span class="e-date">{{ daterange(e.start, e.end) }}</span></div>
+  {%- if e.get('org') or e.get('location') %}
+  <div class="e-sub">{% if e.get('org') %}<span class="e-org">{{ e.org|t }}</span>{% endif %}{% if e.get('location') %}<span class="e-loc">{{ e.location|t }}</span>{% endif %}</div>{% endif %}
+  {%- if e.get('bullets') %}
+  <ul class="bul">{% for b in e.bullets if b %}<li>{{ b|t }}</li>{% endfor %}</ul>{% endif %}
+  {%- if e.get('tools') %}<p class="e-tools">{{ e.tools|t }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro body(key) -%}
+{%- if key == 'summary' -%}<p class="summary">{{ cv.summary|t }}</p>
+{%- elif key in ('experience', 'volunteering') -%}{% for e in cv[key] %}{{ entry(e) }}{% endfor %}
+{%- elif key == 'projects' -%}{% for p in cv.projects %}<div class="entry proj"><div class="e-top"><span class="e-title">{{ p.title|t }}</span>{% if p.url %}<span class="e-date url">{{ p.url|t }}</span>{% endif %}</div><p class="e-desc">{{ p.desc|t }}</p>{% if p.tech %}<div class="tech">{% for x in p.tech %}<span class="chip">{{ x|t }}</span>{% endfor %}</div>{% endif %}</div>{% endfor %}
+{%- elif key == 'education' -%}{% for e in cv.education %}<div class="entry edu"><div class="e-top"><span class="e-title">{{ e.degree|t }}</span><span class="e-date">{{ e.year|digits(lang) }}</span></div><div class="e-sub"><span class="e-org">{{ e.institution|t }}</span>{% if e.get('detail') %}<span class="e-loc">{{ e.detail|t }}</span>{% endif %}</div></div>{% endfor %}
+{%- elif key == 'skills' -%}{% for g in cv.skills %}<div class="skgroup"><span class="sk-name">{{ g.name|t }}</span><span class="sk-items">{% for x in g['items'] %}<span class="chip">{{ x|t }}</span>{% endfor %}</span></div>{% endfor %}
+{%- elif key == 'languages' -%}<ul class="langs">{% for l in cv.languages %}<li><span class="l-name">{{ l.name|t }}</span><span class="l-level">{{ l.level|t }}</span></li>{% endfor %}</ul>
+{%- elif key == 'awards' -%}{% for a in cv.awards %}<div class="entry award"><div class="e-top"><span class="e-title">{{ a.title|t }}</span><span class="e-date">{{ a.year|digits(lang) }}</span></div><div class="e-sub"><span class="e-org">{{ a.detail|t }}</span></div></div>{% endfor %}
+{%- elif key == 'publications' -%}<ol class="pubs">{% for p in cv.publications %}<li>{{ p|t }}</li>{% endfor %}</ol>
+{%- elif key == 'grants' -%}{% for g in cv.grants %}<div class="entry grant"><div class="e-top"><span class="e-title">{{ g.title|t }}</span><span class="e-date">{{ g.year|digits(lang) }}</span></div><div class="e-sub"><span class="e-org">{{ g.funder|t }}</span><span class="e-loc">{{ g.amount|t }}</span></div></div>{% endfor %}
+{%- elif key == 'teaching' -%}{% for c in cv.teaching %}<div class="entry teach"><div class="e-top"><span class="e-title">{{ c.course|t }}</span><span class="e-date">{{ c.term|digits(lang) }}</span></div><div class="e-sub"><span class="e-org">{{ c.institution|t }}</span></div></div>{% endfor %}
+{%- elif key == 'licenses' -%}{% for l in cv.licenses %}<div class="entry lic"><div class="e-top"><span class="e-title">{{ l.name|t }}</span><span class="e-date">{{ l.valid|digits(lang) }}</span></div><div class="e-sub"><span class="e-org">{{ l.body|t }}</span><span class="e-loc">{{ l.number|t }}</span></div></div>{% endfor %}
+{%- elif key == 'clinical_practice' -%}{% for c in cv.clinical_practice %}<div class="entry clin"><div class="e-top"><span class="e-title">{{ c.setting|t }}</span><span class="e-date">{{ daterange(c.start, c.end) }}</span></div>{% if c.role or c.institution %}<div class="e-sub"><span class="e-org">{{ c.role|t }}{% if c.role and c.institution %} · {% endif %}{{ c.institution|t }}</span></div>{% endif %}{% if c.bullets %}<ul class="bul">{% for b in c.bullets %}<li>{{ b|t }}</li>{% endfor %}</ul>{% endif %}</div>{% endfor %}
+{%- elif key in ('certifications', 'trade_qualifications') -%}{% for c in cv[key] %}<div class="entry cert"><div class="e-top"><span class="e-title">{{ c.name|t }}</span><span class="e-date">{{ c.year|digits(lang) }}</span></div>{% if c.issuer %}<div class="e-sub"><span class="e-org">{{ c.issuer|t }}</span></div>{% endif %}</div>{% endfor %}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro heading(key) -%}
+{%- if bilingual %}<h2 class="bi"><span class="h-bn">{{ TBN[key]|t }}</span><span class="h-en">{{ TEN[key] }}</span></h2>{% else %}<h2>{{ title(key)|t }}</h2>{% endif -%}
+{%- endmacro %}
+
+{% macro sec(key, cls='') -%}
+{%- if has(key) %}<section class="sec sec-{{ key }} {{ cls }}">{{ heading(key) }}{{ body(key) }}</section>{% endif -%}
+{%- endmacro %}
+
+{% macro secs(keys, cls='') -%}{% for k in keys %}{{ sec(k, cls) }}{% endfor %}{%- endmacro %}

@@ -1,6 +1,6 @@
 {
- "renderer_version": "m8.1",
- "shared_sha256": "9b97bc24bc1c6802eaea850fd7d5cd96e3f51d0b07b14fe00a72c939f22cdd5f",
+ "renderer_version": "m8.3",
+ "shared_sha256": "c7e3edaccfddfbede10f3f5e0744a40dcd0c61985381dcb16db76080fc672fe5",
  "templates": {
   "academic": {
    "sha256": "2ec9005316ca377101485635ec5b00e295081aa77dcbd0a6abeae21189e9f370",
@@ -15,8 +15,8 @@
    "version": 1
   },
   "classic": {
-   "sha256": "143d17d3070726a772c9bb2800564a446ecf41eeec8d464f9aa3d8787c235f3e",
-   "version": 1
+   "sha256": "1845ef1e014a6a4f18569edf10734df59a920f49e9f9bd36679de7ee31c2139f",
+   "version": 2
   },
   "clinical": {
    "sha256": "0cd2fa5a82b83c070781fe72412cecb6c3de58e1cb794b21ab9e8b562419c9f3",

@@ -1,0 +1,240 @@
+{
+ "id": "academic-long",
+ "locale": "en",
+ "label": "Academic, 4 pages, publications and grants",
+ "photo": null,
+ "name": "Dr. Farhana Rahman",
+ "name_bn": "ড. ফারহানা রহমান",
+ "headline": "Associate Professor, Department of Environmental Science",
+ "contact": {
+  "email": "f.rahman@example.edu",
+  "phone": "+880 1711 888999",
+  "location": "Northern Metropolitan University, Dhaka",
+  "links": [
+   {
+    "label": "scholar.example.org/frahman",
+    "url": "https://scholar.example.org/frahman"
+   },
+   {
+    "label": "orcid.org/0000-0002-1825-0097",
+    "url": "https://orcid.org/0000-0002-1825-0097"
+   }
+  ]
+ },
+ "personal": null,
+ "summary": "Environmental scientist working on drinking-water safety and coastal groundwater. 14 peer-reviewed papers, BDT 38 million in competitive research funding, and 11 supervised master's theses. Teaches hydrology, environmental chemistry and research methods.",
+ "experience": [
+  {
+   "title": "Associate Professor",
+   "org": "Northern Metropolitan University",
+   "location": "Dhaka",
+   "start": "2020-01",
+   "end": null,
+   "bullets": [
+    "Lead the Water Quality Research Group of 5 researchers and 8 postgraduate students.",
+    "Chair the department's curriculum committee; redesigned the MS programme around field methods.",
+    "Serve as the university's focal point for the national groundwater monitoring network."
+   ]
+  },
+  {
+   "title": "Assistant Professor",
+   "org": "Northern Metropolitan University",
+   "location": "Dhaka",
+   "start": "2015-03",
+   "end": "2019-12",
+   "bullets": [
+    "Established the university's first environmental chemistry teaching laboratory.",
+    "Supervised 11 master's theses; three students won national research prizes."
+   ]
+  },
+  {
+   "title": "Lecturer",
+   "org": "Khulna Institute of Technology",
+   "location": "Khulna",
+   "start": "2011-09",
+   "end": "2015-02",
+   "bullets": [
+    "Taught hydrology and water treatment to 300 undergraduates a year.",
+    "Started the department's field-camp programme in the coastal districts."
+   ]
+  },
+  {
+   "title": "Research Associate",
+   "org": "Centre for Water and Climate Studies",
+   "location": "Dhaka",
+   "start": "2009-06",
+   "end": "2011-08",
+   "bullets": [
+    "Collected and analysed groundwater samples from 60 upazilas for a national arsenic survey."
+   ]
+  }
+ ],
+ "education": [
+  {
+   "degree": "Ph.D., Environmental Engineering",
+   "institution": "University of Melbourne",
+   "year": "2011",
+   "detail": "Thesis: Arsenic mobility in deltaic aquifers"
+  },
+  {
+   "degree": "M.S., Environmental Science",
+   "institution": "University of Dhaka",
+   "year": "2007",
+   "detail": "First class, 1st position"
+  },
+  {
+   "degree": "B.S. (Honours), Environmental Science",
+   "institution": "University of Dhaka",
+   "year": "2005",
+   "detail": null
+  }
+ ],
+ "publications": [
+  "Rahman, F., Karim, M. and Das, P. (2024). Groundwater arsenic and rural health outcomes in south-west Bangladesh. Journal of Environmental Health Research, 38(2), 114–129.",
+  "Rahman, F. and Sultana, N. (2023). Community monitoring of river water quality using low-cost sensors. Water Policy and Practice, 15(4), 301–318.",
+  "Hasan, T., Rahman, F. et al. (2023). Seasonal salinity intrusion in coastal aquifers: a six-year record. Hydrology Letters, 9(1), 22–35.",
+  "Rahman, F. (2022). Household water treatment adoption after flood events. Environment and Development, 27(3), 201–219.",
+  "Chowdhury, S., Rahman, F. and Islam, A. (2022). Plastic waste leakage from informal settlements in Dhaka. Waste Management Review, 44, 77–90.",
+  "Rahman, F. and Begum, R. (2021). Gender and access to safe water: evidence from 40 villages. Development Studies Quarterly, 12(2), 55–73.",
+  "Islam, A., Rahman, F. et al. (2021). Remote sensing of mangrove loss in the Sundarbans, 2000–2020. Remote Sensing of Coastal Systems, 6(3), 140–158.",
+  "Rahman, F. (2020). Pond sand filters: performance and maintenance in practice. Journal of Water Supply Technology, 69(5), 412–425.",
+  "Karim, M., Rahman, F. and Paul, S. (2019). Heavy metals in leather-industry effluent near Hazaribagh. Environmental Pollution Letters, 7(2), 88–101.",
+  "Rahman, F. and Ahmed, K. (2019). Drinking-water safety plans for municipal utilities. Utilities Policy Review, 31, 19–30.",
+  "Das, P., Rahman, F. (2018). Climate variability and smallholder rice yield. Agricultural Systems Bulletin, 21(4), 330–347.",
+  "Rahman, F. (2017). Measuring microplastics in river sediments: a field protocol. Methods in Environmental Science, 5(1), 9–21.",
+  "Sultana, N., Rahman, F. and Hossain, M. (2016). Public perception of urban air quality in Chattogram. Urban Environment Journal, 14(2), 66–80.",
+  "Rahman, F. (2015). Sorption of lead on rice-husk biochar. Journal of Applied Chemistry and Environment, 8(3), 150–161."
+ ],
+ "grants": [
+  {
+   "title": "Low-cost sensor networks for community river monitoring",
+   "funder": "National Science and Technology Fund",
+   "amount": "BDT 18.5 million",
+   "year": "2022 – 2025"
+  },
+  {
+   "title": "Salinity intrusion and drinking-water access in coastal Bangladesh",
+   "funder": "Climate Resilience Programme",
+   "amount": "BDT 14 million",
+   "year": "2019 – 2022"
+  },
+  {
+   "title": "Pond sand filter performance study",
+   "funder": "University Research Grant",
+   "amount": "BDT 5.5 million",
+   "year": "2016 – 2017"
+  }
+ ],
+ "teaching": [
+  {
+   "course": "ES 501 Hydrology and Water Resources (MS)",
+   "institution": "Northern Metropolitan University",
+   "term": "2015 – Present"
+  },
+  {
+   "course": "ES 412 Environmental Chemistry",
+   "institution": "Northern Metropolitan University",
+   "term": "2015 – Present"
+  },
+  {
+   "course": "ES 590 Research Methods",
+   "institution": "Northern Metropolitan University",
+   "term": "2018 – Present"
+  },
+  {
+   "course": "CE 305 Water Treatment",
+   "institution": "Khulna Institute of Technology",
+   "term": "2011 – 2015"
+  },
+  {
+   "course": "ES 210 Field Methods in Environmental Science",
+   "institution": "Khulna Institute of Technology",
+   "term": "2012 – 2015"
+  },
+  {
+   "course": "Guest lecturer, Water Safety Planning",
+   "institution": "National Water Academy",
+   "term": "2019, 2021, 2023"
+  }
+ ],
+ "projects": [
+  {
+   "title": "National groundwater monitoring dashboard",
+   "desc": "Open dataset and public dashboard of 1,800 monitoring wells.",
+   "tech": [
+    "R",
+    "PostGIS"
+   ],
+   "url": null
+  }
+ ],
+ "skills": [
+  {
+   "name": "Methods",
+   "items": [
+    "Groundwater sampling",
+    "ICP-MS analysis",
+    "Geostatistics",
+    "Survey design",
+    "Sensor deployment"
+   ]
+  },
+  {
+   "name": "Software",
+   "items": [
+    "R",
+    "Python",
+    "QGIS",
+    "ArcGIS",
+    "LaTeX"
+   ]
+  }
+ ],
+ "certifications": [
+  {
+   "name": "Higher Education Teaching Certificate",
+   "issuer": "University Grants Commission",
+   "year": "2016"
+  }
+ ],
+ "languages": [
+  {
+   "name": "Bangla",
+   "level": "Native"
+  },
+  {
+   "name": "English",
+   "level": "Fluent"
+  }
+ ],
+ "awards": [
+  {
+   "title": "Young Scientist Award, Environment",
+   "detail": "Bangladesh Academy of Sciences",
+   "year": "2018"
+  },
+  {
+   "title": "Endeavour Postgraduate Scholarship",
+   "detail": "Australian Government",
+   "year": "2008"
+  },
+  {
+   "title": "University Gold Medal",
+   "detail": "University of Dhaka",
+   "year": "2007"
+  }
+ ],
+ "volunteering": [
+  {
+   "title": "Reviewer and committee member",
+   "org": "Journal of Environmental Health Research; National Water Policy Committee",
+   "location": "Dhaka",
+   "start": "2016-01",
+   "end": null,
+   "bullets": [
+    "Review 8 to 10 manuscripts a year for five journals.",
+    "Member of the expert committee that drafted the national drinking-water safety guideline."
+   ]
+  }
+ ]
+}

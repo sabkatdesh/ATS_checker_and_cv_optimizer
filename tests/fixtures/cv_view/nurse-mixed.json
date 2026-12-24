@@ -1,0 +1,168 @@
+{
+ "id": "nurse-mixed",
+ "locale": "en",
+ "label": "Nurse, mixed English and Bangla, 2 pages",
+ "photo": "b",
+ "name": "Shirin Akter",
+ "name_bn": "শিরিন আক্তার",
+ "headline": "Registered Nurse, Intensive Care",
+ "contact": {
+  "email": "shirin.akter@example.com",
+  "phone": "+880 1511 444555",
+  "location": "Mirpur, Dhaka",
+  "links": []
+ },
+ "personal": null,
+ "summary": "ICU nurse with 8 years in adult critical care and a diploma in midwifery. Comfortable with ventilated, dialysis and post-operative patients. রোগী ও তাঁদের পরিবারের সঙ্গে সহজ বাংলায় চিকিৎসা পরিকল্পনা নিয়ে কথা বলা আমার কাজের গুরুত্বপূর্ণ অংশ।",
+ "experience": [
+  {
+   "title": "Staff Nurse, ICU",
+   "org": "Green Crescent General Hospital (গ্রিন ক্রিসেন্ট জেনারেল হাসপাতাল)",
+   "location": "Dhaka",
+   "start": "2020-02",
+   "end": null,
+   "bullets": [
+    "Care for 4 to 6 ICU patients per shift, including ventilated and dialysis patients.",
+    "Trained 14 new nurses on central-line care; line infections on the unit fell from 5 to 1 per quarter.",
+    "পরিবারের সদস্যদের জন্য প্রতিদিন সকালে সংক্ষিপ্ত বাংলা ব্রিফিং চালু করেছি, ফলে অভিযোগ কমেছে।",
+    "Led the unit's medication double-check routine; no reportable medication errors in 2023."
+   ]
+  },
+  {
+   "title": "Staff Nurse, Surgical Ward",
+   "org": "Lifeline Specialized Hospital",
+   "location": "Dhaka",
+   "start": "2016-05",
+   "end": "2020-01",
+   "bullets": [
+    "Managed post-operative recovery for 25 beds, including pain and wound care.",
+    "Coordinated discharge teaching for 600+ patients with written Bangla instructions."
+   ]
+  },
+  {
+   "title": "Junior Nurse",
+   "org": "Upazila Health Complex (উপজেলা স্বাস্থ্য কমপ্লেক্স), Savar",
+   "location": "Savar",
+   "start": "2015-01",
+   "end": "2016-04",
+   "bullets": [
+    "Assisted in 180 normal deliveries and provided antenatal and postnatal care.",
+    "Ran monthly immunisation sessions in three villages."
+   ]
+  }
+ ],
+ "licenses": [
+  {
+   "name": "Registered Nurse and Midwife",
+   "body": "Bangladesh Nursing and Midwifery Council (BNMC)",
+   "number": "N-482913",
+   "valid": "Active until 2027-06"
+  }
+ ],
+ "clinical_practice": [
+  {
+   "setting": "Intensive Care Unit",
+   "role": "Staff Nurse",
+   "institution": "Green Crescent General Hospital",
+   "period": "2020 – Present",
+   "detail": "12-bed mixed ICU; ventilator, CRRT and haemodynamic monitoring."
+  },
+  {
+   "setting": "Surgical Ward (শল্য চিকিৎসা ওয়ার্ড)",
+   "role": "Staff Nurse",
+   "institution": "Lifeline Specialized Hospital",
+   "period": "2016 – 2020",
+   "detail": "General, orthopaedic and urological surgery."
+  },
+  {
+   "setting": "Maternity (প্রসূতি বিভাগ)",
+   "role": "Junior Nurse",
+   "institution": "Upazila Health Complex, Savar",
+   "period": "2015 – 2016",
+   "detail": "Labour room, antenatal and postnatal wards."
+  },
+  {
+   "setting": "Emergency Department",
+   "role": "Student rotation",
+   "institution": "Dhaka Nursing College",
+   "period": "2014",
+   "detail": "Triage and trauma, 6 weeks."
+  }
+ ],
+ "education": [
+  {
+   "degree": "B.Sc. in Nursing",
+   "institution": "Dhaka Nursing College (ঢাকা নার্সিং কলেজ)",
+   "year": "2014",
+   "detail": null
+  },
+  {
+   "degree": "Diploma in Midwifery",
+   "institution": "Bangladesh Nursing Council Institute",
+   "year": "2012",
+   "detail": null
+  }
+ ],
+ "skills": [
+  {
+   "name": "Clinical",
+   "items": [
+    "Ventilator care",
+    "Central-line care",
+    "CRRT",
+    "ECG interpretation",
+    "Wound care",
+    "Medication safety"
+   ]
+  },
+  {
+   "name": "Communication",
+   "items": [
+    "Family briefings",
+    "Discharge teaching",
+    "Bangla and English documentation"
+   ]
+  }
+ ],
+ "certifications": [
+  {
+   "name": "Advanced Cardiac Life Support (ACLS)",
+   "issuer": "American Heart Association",
+   "year": "2023"
+  },
+  {
+   "name": "Basic Life Support (BLS)",
+   "issuer": "American Heart Association",
+   "year": "2023"
+  },
+  {
+   "name": "Infection Prevention and Control, 20 CPD hours",
+   "issuer": "Directorate General of Nursing",
+   "year": "2022"
+  },
+  {
+   "name": "Critical Care Nursing short course, 40 CPD hours",
+   "issuer": "BSMMU",
+   "year": "2021"
+  }
+ ],
+ "languages": [
+  {
+   "name": "Bangla",
+   "level": "Native"
+  },
+  {
+   "name": "English",
+   "level": "Professional"
+  }
+ ],
+ "awards": [
+  {
+   "title": "Best Nurse of the Year, ICU",
+   "detail": "Green Crescent General Hospital",
+   "year": "2022"
+  }
+ ],
+ "volunteering": [],
+ "projects": []
+}
