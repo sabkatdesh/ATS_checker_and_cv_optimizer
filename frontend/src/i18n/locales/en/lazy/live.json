@@ -1,0 +1,69 @@
+{
+  "title": "Your CV",
+  "making": "Making your CV",
+  "progress": "Progress",
+  "elapsed": "{{pct}}%, {{seconds}} seconds so far",
+  "slow": "The AI service is busy. Still working.",
+  "reconnecting": "Reconnecting. Your CV is still being made.",
+  "leave": "You can leave this page. It carries on and waits for you on Home.",
+  "gone": "We can't find this CV.",
+  "steps": {
+    "label": "Steps",
+    "analysis": "Reading the job",
+    "questions": "Questions",
+    "rewrite": "Rewriting",
+    "verify": "Checking facts",
+    "render": "Making the PDF",
+    "cover_letter": "Cover letter",
+    "state": { "done": "Done", "now": "Working", "waiting": "Waiting" }
+  },
+  "stop": {
+    "button": "Stop",
+    "stopping": "Stopping",
+    "title": "Stop this CV?",
+    "asking": "Checking what would be returned",
+    "quote": "Stop now and get {{released}} of {{total}} credits back.",
+    "mayChange": "The amount can change if the run moves on before you confirm.",
+    "rules": "Credits for work not done are returned by the refund rules.",
+    "confirm": "Stop this CV",
+    "confirmFor": "Stop and get {{released}} back",
+    "keep": "Keep going"
+  },
+  "questions": {
+    "title": "A few questions",
+    "lead": "Your answers make the CV more accurate. Skip any you cannot answer.",
+    "expires_one": "Expires in {{count}} hour. Your credits are held until then.",
+    "expires_other": "Expires in {{count}} hours. Your credits are held until then.",
+    "count": "{{count}} of 1,000",
+    "skip": "Skip",
+    "unskip": "Answer this",
+    "send": "Send answers",
+    "skipAll": "Skip all"
+  },
+  "letter": {
+    "title": "Choose your cover letter",
+    "tone": "Tone",
+    "formal": "Formal",
+    "conversational": "Conversational",
+    "length": "Length",
+    "short": "Short",
+    "standard": "Standard",
+    "write": "Write the letter"
+  },
+  "late": {
+    "plain": "Your CV finished before the stop could take effect.",
+    "charged_one": "Your CV finished before the stop. You were charged {{count}} credit.",
+    "charged_other": "Your CV finished before the stop. You were charged {{count}} credits."
+  },
+  "ended": {
+    "cancelled": { "title": "This CV was stopped", "text": "You can start a new one when you like." },
+    "expired": { "title": "This CV expired", "text": "The questions were not answered in time." },
+    "error": { "title": "We could not make this CV", "text": "Something failed on our side." },
+    "ineligible": { "title": "Not a close enough match", "text": "This job does not match your profile closely enough." },
+    "returned_one": "{{count}} credit returned.",
+    "returned_other": "{{count}} credits returned.",
+    "kept": "No credits were returned.",
+    "again": "Make another CV",
+    "history": "Go to History"
+  }
+}

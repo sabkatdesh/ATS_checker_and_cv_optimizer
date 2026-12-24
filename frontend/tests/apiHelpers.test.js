@@ -2,7 +2,6 @@ import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { createIdempotentPoster } from '../src/api/idempotency.ts'
 import { errorMessage } from '../src/api/errors.ts'
-import { cancelNotice, cancelWarning } from '../src/jobs/cancelText.ts'
 
 const OK = { ok: true, status: 202, data: {} }
 const IN_PROGRESS = {
@@ -100,21 +99,6 @@ test('other responses use a string detail, else the fallback', () => {
   assert.equal(problem(422, { detail: [{ msg: 'bad' }] }), 'fallback')
   assert.equal(problem(502, {}), 'fallback')
   assert.match(problem(0, {}), /Could not reach the server/)
-})
-
-test('the cancel notice reports what came back', () => {
-  assert.equal(
-    cancelNotice({ status: 'cancelled', credits_returned: 6 }),
-    'Cancelled. 6 credits returned.',
-  )
-  assert.equal(cancelNotice({ status: 'cancelled' }), 'Cancelled.')
-  assert.match(cancelNotice({ status: 'cancelling' }), /^Cancelling/)
-})
-
-test('the cancel warning names what each pause keeps', () => {
-  assert.match(cancelWarning('awaiting_hitl'), /analysis fee of 2 credits/)
-  assert.match(cancelWarning('awaiting_cover_letter_options'), /half the price, rounded up/)
-  assert.match(cancelWarning('awaiting_cover_letter_options'), /will not get the CV/)
 })
 
 test('cancel sends a key and reuses it after a network error', async () => {

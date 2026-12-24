@@ -190,7 +190,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
         id: newId('session'), jobId: newId('job'), jd: body.job_description || sampleJd, price: p.total,
         templateId: body.template_id ?? 'classic', coverLetter: !!body.cover_letter,
         paidTier: templates.find((t) => t.id === body.template_id)?.tier ?? 'standard',
-        asks: scenario === 'questions' || scenario === 'stop', hold: scenario === 'stop',
+        asks: ['questions', 'stop', 'late', 'lapses'].includes(scenario), hold: ['stop', 'late'].includes(scenario),
         fails: scenario === 'fails', slow: scenario === 'slow' ? 8 : 1,
       });
       user.sessions.push(run);
@@ -206,6 +206,11 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (action === 'template' && method === 'POST') return switchRoute({ json, problem, reply }, user, run, body, newId);
       if (action === 'reply' || action === 'cover-letter-options') {
         if (run.status !== 'awaiting_hitl' && run.status !== 'awaiting_cover_letter_options') return problem(409, 'SESSION_NOT_AWAITING_INPUT');
+        run.reply = body;
+        if (scenario === 'lapses') {
+          stop(user, run, false, 'expired');
+          return problem(409, 'SESSION_NOT_AWAITING_INPUT');
+        }
         runs.resume(run);
         return reply(c.resumed, { status: 'resumed', job_id: run.jobId });
       }
@@ -225,20 +230,24 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (parts[2] === 'events') return runs.stream(jobId, Number(request.headers.get('last-event-id') ?? 0), request.signal);
       if (parts[2] === 'cancel' && run) {
         const running = run.status === 'running';
+        // "late" users lose the race: the CV is done before the stop arrives.
+        if (scenario === 'late') runs.complete(run);
         const released = stop(user, run, running);
         if (released == null) return problem(409, 'JOB_NOT_CANCELLABLE');
         if (running) return reply(c.jobCancel, { job_id: jobId, status: 'cancelling', refund: null }, 202);
         return reply(c.jobCancel, { job_id: jobId, status: 'cancelled', refund: { captured: run.price - released, released } });
       }
-      return reply(c.jobState, runs.job(jobId, Number(url.searchParams.get('after_seq') ?? 0)));
+      const view = runs.job(jobId, Number(url.searchParams.get('after_seq') ?? 0));
+      const live = run && view.status === 'running';
+      return reply(c.jobState, { ...view, refund_now: live ? { captured: 2, released: run.price - 2 } : null });
     }
     return json(404, { detail: 'Not found' });
   }
 
-  function stop(user: User, run: Run, later = false): number | null {
+  function stop(user: User, run: Run, later = false, as: Run['status'] = 'cancelled'): number | null {
     if (['complete', 'error', 'cancelled'].includes(run.status)) return null;
     const released = Math.max(0, run.price - 2);
-    runs.cancel(run, { captured: run.price - released, released }, later ? stepMs * 3 : 0);
+    runs.cancel(run, { captured: run.price - released, released }, later ? stepMs * 3 : 0, as);
     user.balance += released;
     user.ledger.unshift({ id: newId('tx'), amount: released, type: 'refund', description: 'Refund for a stopped CV', created_at: new Date().toISOString() });
     return released;

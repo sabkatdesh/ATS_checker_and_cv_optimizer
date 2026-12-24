@@ -39,9 +39,8 @@ it('asks before stopping, then shows the refund', async () => {
   await screen.findByLabelText(/loan portfolio/, {}, { timeout: 6000 });
   await t.user.click(screen.getByRole('button', { name: 'Stop' }));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog).toHaveTextContent('analysis fee');
-  await t.user.click(within(dialog).getByRole('button', { name: 'Stop this CV' }));
-  expect(await screen.findByText(/6 credits returned/, {}, { timeout: 6000 })).toBeInTheDocument();
+  await t.user.click(await within(dialog).findByRole('button', { name: 'Stop and get 6 back' }));
+  expect(await screen.findByText('6 credits returned.', {}, { timeout: 6000 })).toBeInTheDocument();
 }, 20000);
 
 it('offers the run in progress on Home after a reload', async () => {

@@ -37,8 +37,8 @@ it('shows what came back after a running CV is stopped', async () => {
   await walkTo(t.user, 'price');
   await t.user.click(await startButton());
   await t.user.click(await screen.findByRole('button', { name: 'Stop' }, { timeout: 4000 }));
-  await t.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop this CV' }));
-  expect(await screen.findByText(/6 credits returned/, {}, { timeout: 6000 })).toBeInTheDocument();
+  await t.user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /Stop and get/ }));
+  expect(await screen.findByText('6 credits returned.', {}, { timeout: 6000 })).toBeInTheDocument();
   expect(screen.queryByText(/Cancelling/)).not.toBeInTheDocument();
 }, 20000);
 

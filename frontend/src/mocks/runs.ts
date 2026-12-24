@@ -22,6 +22,8 @@ export interface Run {
   hold: boolean;
   fails: boolean;
   slow: number;
+  refund?: { captured: number; released: number };
+  reply?: unknown;
 }
 
 type Step = [type: string, data: Record<string, unknown>];
@@ -30,6 +32,7 @@ const stage = (name: string, pct: number): Step[] => [
   ['progress', { stage: name, pct, message_key: `progress.${name}` }],
 ];
 const TERMINAL = ['done', 'cancelled', 'error'];
+const QUESTION = { id: 'q1', text: 'How large was the loan portfolio you managed?', hint: 'A rough figure is fine' };
 
 export function createRuns(stepMs: number) {
   const logs = new Map<string, Event[]>();
@@ -77,7 +80,7 @@ export function createRuns(stepMs: number) {
       if (!run.asks) return finish(run);
       run.status = 'awaiting_hitl';
       emit(run.jobId, ['question', {
-        questions: [{ id: 'q1', text: 'How large was the loan portfolio you managed?', hint: 'A rough figure is fine' }],
+        questions: [QUESTION],
         expires_at: new Date(Date.now() + 86_400_000).toISOString(),
       }]);
     });
@@ -106,6 +109,9 @@ export function createRuns(stepMs: number) {
     view: fields,
     state: (run: Run) => ({
       ...fields(run),
+      questions: run.status === 'awaiting_hitl' ? [QUESTION] : [],
+      expires_at: run.status === 'awaiting_hitl' ? new Date(Date.parse(run.createdAt) + 86_400_000).toISOString() : null,
+      refund: run.refund ?? null,
       job_id: run.jobId,
       gaps: run.status === 'awaiting_hitl' ? ['How large was the loan portfolio you managed?'] : [],
       cover_letter_tone: null,
@@ -116,9 +122,15 @@ export function createRuns(stepMs: number) {
       run.status = 'running';
       if (!run.hold) finish(run);
     },
-    cancel(run: Run, refund: { captured: number; released: number }, after = 0) {
+    complete(run: Run) {
       clearTimeout(timers.get(run.jobId));
-      run.status = 'cancelled';
+      run.status = 'complete';
+      emit(run.jobId, ['done', { session_id: run.id, job_id: run.jobId }]);
+    },
+    cancel(run: Run, refund: { captured: number; released: number }, after = 0, as: Run['status'] = 'cancelled') {
+      clearTimeout(timers.get(run.jobId));
+      run.status = as;
+      run.refund = refund;
       const announce = () => emit(run.jobId, ['cancelled', { refund }]);
       // The real status flips before its last event is stored.
       if (after) timers.set(run.jobId, setTimeout(announce, after));

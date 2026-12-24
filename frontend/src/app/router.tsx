@@ -32,7 +32,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, lazy: () => import('../features/home/HomePage') },
           { path: 'new', lazy: withStrings(() => import('../features/wizard/WizardPage'), 'wizard', 'templates') },
-          { path: 'sessions/:id', lazy: withStrings(() => import('../features/session/SessionPage'), 'templates') },
+          { path: 'sessions/:id', lazy: withStrings(() => import('../features/session/SessionPage'), 'live', 'templates') },
           { path: 'history', lazy: () => import('../features/history/HistoryPage') },
           { path: 'cover-letters/:id?', lazy: () => import('../features/letters/CoverLetterPage') },
           { path: 'profile', lazy: withStrings(() => import('../features/profile/ProfilePage'), 'profile', 'templates') },

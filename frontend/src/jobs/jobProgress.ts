@@ -1,7 +1,11 @@
 // What the UI knows about a job, folded from its events (see app/domain/jobs/events.py).
 import * as z from 'zod';
-import type { Refund } from './cancelText.ts';
 import type { JobEventRaw, StreamState } from './jobStream.ts';
+
+export interface Refund {
+  captured: number;
+  released: number;
+}
 
 export interface Question {
   id: string;
