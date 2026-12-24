@@ -11,6 +11,7 @@ from app.pipeline.summary import ats_score_of
 from app.ports.blob_storage import RENDERS_BUCKET, render_path
 from app.ports.pipeline import JsonDict
 from app.ports.repositories import COVER_LETTER_RENDER
+from app.services.evidence import evidence_from, jd_fields, source_profile
 
 logger = logging.getLogger(__name__)
 PDF = "application/pdf"
@@ -68,13 +69,14 @@ def prepare_finish(
     eligibility_score = eligibility.score if eligibility is not None else None
     domain = result.get("domain") or "general"
     scores = {"eligibility_score": eligibility_score}
+    post = jd_fields(result)
 
     # Check if eligible — only generate PDF if eligible
     if not result.get("eligible"):
-        fields = {"jd_domain": domain, "score_breakdown": scores}
+        fields = {**post, "jd_domain": domain, "score_breakdown": scores}
         return SessionFinish("ineligible", "ineligible", "analysed", fields)
 
-    profile = profile or {}
+    profile = source_profile(session, profile or {})  # as it was at Start
     # The template priced at start, not the profile's current preference.
     template_id = session.template_id or "classic"
     render_id = None
@@ -114,7 +116,12 @@ def prepare_finish(
             logger.exception("[PDF] Generation failed for %s", thread_id)
 
     if not cv_delivered:  # no CV to hand over: the run failed and costs nothing
-        fields = {"jd_domain": domain, "score_breakdown": scores, "tailored_cv": tailored}
+        fields = {
+            **post,
+            "jd_domain": domain,
+            "score_breakdown": scores,
+            "tailored_cv": tailored,
+        }
         return SessionFinish("failed", "failed", "rewrite_started", fields)
 
     # ── Cover letter PDF (optional) ─────────────────────────────────────────────
@@ -145,7 +152,9 @@ def prepare_finish(
             logger.exception("Cover letter PDF generation failed for %s", thread_id)
 
     letter_paid = bool(session.options.get("cover_letter"))
+    evidence = evidence_from(result)
     fields = {
+        **post,
         "jd_domain": domain,
         "template_id": template_id,
         "score_after": ats_score,
@@ -153,6 +162,9 @@ def prepare_finish(
         "current_render_id": render_id,
         "cover_letter_text": cover_letter_text,
         "tailored_cv": tailored,
+        "ai_cv": tailored,  # kept as written; review decisions never change it
+        "score_before": ats_score_of(result.get("ats_before")),
+        "evidence": evidence.model_dump(mode="json") if evidence else None,
     }
     return SessionFinish(
         "succeeded",

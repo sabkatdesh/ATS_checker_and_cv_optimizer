@@ -225,3 +225,39 @@ def test_session_ids_scoped_by_user_and_returns_ids():
     assert_user_scoped(sql)
     assert params == {"user_id": UID}
     assert "limit" not in sql.lower()
+
+
+def test_review_columns_the_list_leaves_out_the_large_json():
+    pool = RecordingPool()
+    repo = PgSessionRepo(pool)
+    repo.get(UID, SID)
+    repo.list_for_user(UID)
+    one, many = pool.log[0][0], pool.log[1][0]
+    small = ("jd_title", "jd_company", "accent", "locale", "review_rev", "open_claims")
+    for column in (*small, "undelivered_credits"):
+        assert f"s.{column}" in one and f"s.{column}" in many
+    for column in ("ai_cv", "evidence", "accepted_changes"):
+        assert f"s.{column}" in one and f"s.{column}" not in many
+
+
+def test_review_columns_are_writable_and_json_is_wrapped():
+    pool = RecordingPool()
+    PgSessionRepo(pool).update(
+        UID,
+        SID,
+        ai_cv={"a": 1},
+        evidence={"b": 2},
+        accepted_changes={"v": 1},
+        accent="#1F3A5F",
+        locale="bn",
+        review_rev=1,
+        open_claims=2,
+        undelivered_credits=3,
+    )
+    params = pool.log[0][1]
+    assert [params[k].obj for k in ("ai_cv", "evidence", "accepted_changes")] == [
+        {"a": 1},
+        {"b": 2},
+        {"v": 1},
+    ]
+    assert params["locale"] == "bn" and params["open_claims"] == 2

@@ -22,13 +22,16 @@ _LIGHT = (
     "s.id::text as id, s.user_id::text as user_id, s.status, s.awaiting_kind, s.jd_text, "
     "s.jd_domain, s.template_id, s.options, s.score_before, s.score_after, s.score_breakdown, "
     "s.cover_letter_text, s.current_render_id::text as current_render_id, s.created_at, "
-    "s.paid_tier, s.price_credits, "
+    "s.paid_tier, s.price_credits, s.jd_title, s.jd_company, s.accent, s.locale, "
+    "s.review_rev, s.open_claims, s.undelivered_credits, "
     "r.pdf_path as pdf_path, "
     "(select c.pdf_path from public.renders c where c.session_id = s.id "
     "and c.user_id = s.user_id and c.template_id = 'cover_letter' "
     "order by c.created_at desc limit 1) as cover_letter_pdf_path"
 )
-_HEAVY = _LIGHT + ", s.source_cv, s.tailored_cv, s.pipeline_summary"
+_HEAVY = _LIGHT + (
+    ", s.source_cv, s.tailored_cv, s.pipeline_summary, s.ai_cv, s.evidence, s.accepted_changes"
+)
 _FROM = (
     "from public.cv_sessions s left join public.renders r "
     "on r.id = s.current_render_id and r.user_id = s.user_id and r.session_id = s.id"
@@ -77,6 +80,16 @@ def _row(r: JsonDict) -> SessionRow:
         cover_letter_pdf_path=r.get("cover_letter_pdf_path"),
         paid_tier=r.get("paid_tier"),
         price_credits=r.get("price_credits"),
+        jd_title=r.get("jd_title"),
+        jd_company=r.get("jd_company"),
+        accent=r.get("accent"),
+        locale=r.get("locale"),
+        ai_cv=r.get("ai_cv"),
+        evidence=r.get("evidence"),
+        accepted_changes=r.get("accepted_changes"),
+        review_rev=r.get("review_rev") or 0,
+        open_claims=r.get("open_claims") or 0,
+        undelivered_credits=r.get("undelivered_credits") or 0,
     )
 
 

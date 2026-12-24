@@ -117,7 +117,9 @@ def test_start_passes_the_profile_dict_to_pipeline(client, backend):
     _start(client)
     name, _, kwargs = backend.pipeline.calls[0]
     assert name == "run"
-    assert kwargs["profile"] == backend.master_profiles.get_default(USER_A)
+    saved = dict(backend.master_profiles.get_default(USER_A))
+    saved.pop("user_id", None)  # the run gets the snapshot taken at Start, without the owner id
+    assert kwargs["profile"] == saved
     assert "user_resume_text" not in kwargs
 
 

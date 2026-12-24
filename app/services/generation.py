@@ -5,6 +5,7 @@ The run itself is the worker's (`app.pipeline.runner.JobRunner`)."""
 from app.container import Container
 from app.pipeline.state import RunOptions
 from app.ports.pipeline import JsonDict
+from app.services.evidence import jd_fields
 
 AWAIT_ANSWERS = "await_answers"
 AWAIT_COVER_LETTER = "cover_letter_options"
@@ -34,6 +35,7 @@ def pause_of(state: JsonDict) -> tuple[str, JsonDict] | None:
     if AWAIT_ANSWERS in next_nodes:
         eligibility = values.get("eligibility")
         return QUESTIONS, {
+            **jd_fields(values),
             "jd_domain": values.get("domain"),
             "score_breakdown": {
                 "eligibility_score": eligibility.score if eligibility else None,
@@ -41,7 +43,7 @@ def pause_of(state: JsonDict) -> tuple[str, JsonDict] | None:
             },
         }
     if AWAIT_COVER_LETTER in next_nodes:
-        return COVER_LETTER_OPTIONS, {}
+        return COVER_LETTER_OPTIONS, jd_fields(values)
     return None
 
 

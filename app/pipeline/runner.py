@@ -26,6 +26,7 @@ from app.pipeline.job_hooks import EventHooks
 from app.ports.jobs import JobRow
 from app.ports.llm import CancelToken
 from app.ports.queue import TaskName
+from app.services.evidence import source_profile
 from app.services.finalize import prepare_finish
 from app.services.generation import AWAIT_ANSWERS, AWAIT_COVER_LETTER, pause_of, run_options
 from app.services.job_finish import finish_cancelled, finish_failed, finish_succeeded, pause
@@ -124,7 +125,7 @@ class JobRunner:
         session = await asyncio.to_thread(c.sessions.get, job.user_id, sid)
         if session is None:
             raise LookupError("session not found")
-        profile = await self._profile(job.user_id)
+        profile = source_profile(session, await self._profile(job.user_id))
         return await p.arun(
             job_description=session.jd_text or "",
             profile=profile,

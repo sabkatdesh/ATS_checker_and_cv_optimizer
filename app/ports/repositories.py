@@ -62,10 +62,28 @@ SESSION_UPDATABLE = frozenset(
         "current_render_id",
         "paid_tier",
         "price_credits",
+        "ai_cv",
+        "evidence",
+        "accepted_changes",
+        "accent",
+        "locale",
+        "review_rev",
+        "open_claims",
+        "undelivered_credits",
     }
 )
 SESSION_JSON_COLUMNS = frozenset(
-    {"pipeline_summary", "score_breakdown", "tailored_cv", "trust_report", "options", "source_cv"}
+    {
+        "pipeline_summary",
+        "score_breakdown",
+        "tailored_cv",
+        "trust_report",
+        "options",
+        "source_cv",
+        "ai_cv",
+        "evidence",
+        "accepted_changes",
+    }
 )
 # renders rows for the cover-letter PDF carry this template_id marker.
 COVER_LETTER_RENDER = "cover_letter"
@@ -96,6 +114,16 @@ class SessionRow:
     cover_letter_pdf_path: str | None = None
     paid_tier: str | None = None
     price_credits: int | None = None
+    jd_title: str | None = None
+    jd_company: str | None = None
+    accent: str | None = None
+    locale: str | None = None
+    ai_cv: JsonDict | None = None
+    evidence: JsonDict | None = None
+    accepted_changes: JsonDict | None = None
+    review_rev: int = 0
+    open_claims: int = 0
+    undelivered_credits: int = 0
 
 
 class SessionRepo(Protocol):
