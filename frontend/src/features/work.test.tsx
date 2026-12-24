@@ -58,7 +58,7 @@ it('lists past CVs with a status in words and opens one', async () => {
   expect(row).toHaveTextContent('Ready');
   expect(row).toHaveAttribute('aria-expanded', 'false');
   await t.user.click(row);
-  expect(screen.getByRole('link', { name: 'Download CV' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download CV' })).toBeInTheDocument();
 }, 15000);
 
 it('shows an error, not an empty history, when the list fails', async () => {

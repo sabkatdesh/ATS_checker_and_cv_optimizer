@@ -5,14 +5,11 @@ import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { useSwitchTemplate } from './hooks/useSwitchTemplate';
 
-const RANK: Record<string, number> = { standard: 0, designed: 1, premium: 2 };
-const PRICE: Record<string, number> = { standard: 8, designed: 10, premium: 12 };
-
-/** What switching costs: the difference between tiers, once; the same or a lower tier is free. */
-export const switchCost = (paidTier: string | null | undefined, to: Template): number =>
-  Math.max(0, (RANK[to.tier ?? 'standard'] ?? 0) > (RANK[paidTier ?? 'standard'] ?? 0)
-    ? (to.price ?? PRICE[to.tier ?? 'standard'] ?? 0) - (PRICE[paidTier ?? 'standard'] ?? 0)
-    : 0);
+/** What switching costs: the difference from the tier already paid, once. Never below zero. */
+export function switchCost(paidTier: string | null | undefined, to: Template, all: Template[]): number {
+  const paid = all.find((x) => (x.tier ?? 'standard') === (paidTier ?? 'standard'))?.price ?? 0;
+  return Math.max(0, (to.price ?? 0) - paid);
+}
 
 interface Props {
   open: boolean;
@@ -20,20 +17,22 @@ interface Props {
   sessionId: string;
   paidTier?: string | null;
   to: Template;
+  all: Template[];
+  accent?: string;
   balance?: number;
   onSwitched?: (templateId: string) => void;
 }
 
-export function SwitchTemplateDialog({ open, onOpenChange, sessionId, paidTier, to, balance, onSwitched }: Props) {
+export function SwitchTemplateDialog({ open, onOpenChange, sessionId, paidTier, to, all, accent, balance, onSwitched }: Props) {
   const { t } = useTranslation(['templates', 'common']);
   const mutation = useSwitchTemplate(sessionId);
-  const cost = switchCost(paidTier, to);
+  const cost = switchCost(paidTier, to, all);
   const short = balance != null && cost > balance ? cost - balance : 0;
   const failure = mutation.error;
   const shortfall = failure instanceof ApiError && failure.code === 'INSUFFICIENT_CREDITS';
 
   const confirm = () =>
-    mutation.mutate(to.id, {
+    mutation.mutate({ templateId: to.id, accent }, {
       onSuccess: () => {
         onSwitched?.(to.id);
         onOpenChange(false);

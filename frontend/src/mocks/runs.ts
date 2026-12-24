@@ -26,6 +26,10 @@ export interface Run {
   refund?: { captured: number; released: number };
   reply?: unknown;
   review?: Review;
+  title?: string;
+  company?: string;
+  openClaims?: number;
+  thumbnail?: string;
 }
 
 type Step = [type: string, data: Record<string, unknown>];
@@ -104,6 +108,10 @@ export function createRuns(stepMs: number) {
     cover_letter_text: run.letter,
     cover_letter_pdf_url: null,
     created_at: run.createdAt,
+    title: run.title ?? null,
+    company: run.company ?? null,
+    open_claims: run.openClaims ?? 0,
+    thumbnail_url: run.thumbnail ?? null,
   });
 
   return {

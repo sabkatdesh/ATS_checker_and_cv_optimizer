@@ -5,6 +5,7 @@ import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PR
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
 import { createRuns, type Run } from './runs.ts';
 import { jdRoute } from './jdRoutes.ts';
+import { historyPage, pastRuns, waitingRun } from './history.ts';
 import { resultRoute } from './resultRoutes.ts';
 
 export interface MockOptions {
@@ -49,6 +50,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
         claimed: false,
       };
       users.set(email, user);
+      if (scenario === 'past') user.sessions.push(...pastRuns());
+      if (scenario === 'waiting') user.sessions.push(waitingRun());
     }
     return user;
   }
@@ -180,7 +183,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     }
 
     if (path === '/sessions') {
-      return reply(c.sessionList, { sessions: user.sessions.map((s) => runs.view(s)).reverse() });
+      return reply(c.sessionList, historyPage(user.sessions.map((s) => runs.view(s)).reverse(), url));
     }
     if (path === '/sessions/start') {
       if (!user.profile) return problem(422, 'PROFILE_INCOMPLETE', { missing: ['experience'] });

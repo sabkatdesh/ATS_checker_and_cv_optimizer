@@ -24,7 +24,9 @@
     "open": "Open it",
     "recent": "Recent CVs",
     "all": "See all",
-    "empty": "No CVs yet. Paste a job post to make the first one."
+    "empty": "No CVs yet. Paste a job post to make the first one.",
+    "ready": "Your CV is ready",
+    "answers": "Waiting for your answers ({{hours}} h left)"
   },
   "credits": {
     "title": "Credits",
@@ -36,6 +38,18 @@
     "empty": "No activity yet.",
     "more": "Show more"
   },
-  "settings": { "title": "Settings", "theme": "Theme", "system": "Match my phone", "light": "Light", "dark": "Dark", "account": "Account", "password": "Change password", "signOut": "Sign out" },
-  "jobs": { "title": "Jobs", "body": "Job search is being built." }
+  "settings": {
+    "title": "Settings",
+    "theme": "Theme",
+    "system": "Match my phone",
+    "light": "Light",
+    "dark": "Dark",
+    "account": "Account",
+    "password": "Change password",
+    "signOut": "Sign out"
+  },
+  "jobs": {
+    "title": "Jobs",
+    "body": "Job search is being built."
+  }
 }

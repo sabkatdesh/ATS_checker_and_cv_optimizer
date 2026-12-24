@@ -10,7 +10,8 @@ export function useSwitchTemplate(sessionId: string) {
   const { api } = useServices();
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: (templateId: string) => api.switchTemplate(sessionId, templateId),
+    mutationFn: ({ templateId, accent }: { templateId: string; accent?: string }) =>
+      api.switchTemplate(sessionId, templateId, { accent }),
     onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ['session'] });
       void queries.invalidateQueries({ queryKey: ['result'] });

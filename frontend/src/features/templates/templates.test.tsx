@@ -154,3 +154,45 @@ describe('in the app', () => {
     expect(t.requests).not.toContain('POST /profile/photo');
   });
 });
+
+describe('switching', () => {
+  async function toConfirm() {
+    const t = await renderApp('/new', { as: 'happy' });
+    await walkTo(t.user, 'price');
+    await t.user.click(await startButton());
+    await screen.findByRole('button', { name: 'Download CV' }, { timeout: 4000 });
+    await t.user.click(screen.getByRole('button', { name: 'Change template' }));
+    await t.user.click(await screen.findByRole('radio', { name: /Elegant/ }));
+    await t.user.click(screen.getByRole('button', { name: 'Use this template' }));
+    return { t, dialog: await screen.findByRole('dialog', { name: 'Use Elegant?' }) };
+  }
+  const press = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: /Use this template \(\+4/ });
+
+  it('shows the shortfall the server answers with', async () => {
+    const { t, dialog } = await toConfirm();
+    t.server.userFor('happy@example.test').balance = 0;
+    await t.user.click(press(dialog));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('You need 4 more credits');
+  }, 20000);
+
+  it('retries with the same key after a lost connection', async () => {
+    const { t, dialog } = await toConfirm();
+    const real = t.server.handle;
+    let dropped = false;
+    t.server.handle = async (request: Request) => {
+      if (!dropped && request.url.endsWith('/template')) {
+        dropped = true;
+        keys.push(request.headers.get('idempotency-key'));
+        throw new TypeError('offline');
+      }
+      if (request.url.endsWith('/template')) keys.push(request.headers.get('idempotency-key'));
+      return real(request);
+    };
+    const keys: (string | null)[] = [];
+    await t.user.click(press(dialog));
+    await within(dialog).findByRole('alert');
+    await t.user.click(press(dialog));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).toBe(keys[0]);
+  }, 20000);
+});

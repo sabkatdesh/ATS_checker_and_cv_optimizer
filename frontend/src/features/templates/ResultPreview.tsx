@@ -35,7 +35,7 @@ export function ResultPreview({ session, rev, onPreviewing }: { session: Session
       )}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" aria-haspopup="dialog" onClick={() => setBrowsing(true)}>{t('switch.open')}</Button>
-        {differs && current && <Button onClick={() => setSwitching(true)}>{t('switch.confirm')}</Button>}
+        {(differs || accent !== undefined) && current && <Button onClick={() => setSwitching(true)}>{t('switch.confirm')}</Button>}
       </div>
       <Dialog sheet open={browsing} onOpenChange={setBrowsing} title={t('switch.open')} closeLabel={t('common:close')}>
         <QueryState query={templates}>
@@ -60,6 +60,9 @@ export function ResultPreview({ session, rev, onPreviewing }: { session: Session
           sessionId={session.thread_id}
           paidTier={session.paid_tier}
           to={current}
+          all={templates.data ?? []}
+          accent={accent}
+          onSwitched={() => setAccent(undefined)}
           balance={balance.data?.balance}
         />
       )}
