@@ -16,6 +16,7 @@ from psycopg_pool import ConnectionPool
 
 from app.adapters.db.checkpointer_pg import PostgresCheckpointerFactory
 from app.adapters.db.pool import make_pool
+from app.adapters.db.template_repo import PgTemplateRepo
 from app.config.db_settings import DbSettings
 from app.config.settings import AppSettings
 from app.container import Container
@@ -100,6 +101,7 @@ def app_container(pool: ConnectionPool, env: RemoteEnv, **overrides: Any) -> Con
     Never close() it: the pool belongs to the fixture."""
     defaults: dict[str, Any] = {
         "pool": pool,
+        "templates": PgTemplateRepo(pool),  # the m5test-* rows live in the database
         "pipeline": FakePipeline(),
         "storage": FakeBlobStorage(),
         "pdf_factory": FakePdfRenderer,

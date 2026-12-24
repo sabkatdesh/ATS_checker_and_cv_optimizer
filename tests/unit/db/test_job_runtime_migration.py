@@ -125,6 +125,6 @@ def test_no_destructive_statements(word):
     assert word not in " ".join(sqlscan.strip_comments(_sql()).lower().split())
 
 
-def test_file_is_last_migration():
+def test_file_is_not_older_than_the_last_migration():
     names = [n for n, _ in sqlscan.load_migrations()]
-    assert names[-1] == NAME
+    assert NAME in names and names[-1] >= NAME  # later migrations (templates catalogue) follow it

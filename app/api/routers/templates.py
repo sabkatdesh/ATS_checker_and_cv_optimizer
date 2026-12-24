@@ -8,6 +8,14 @@ router = APIRouter()
 
 @router.get("/templates")
 def list_templates(c: Container = Depends(get_container)):
-    """Return all available CV templates (public — no auth required)"""
-    templates = c.templates.list_active()
-    return {"templates": templates}
+    """The twelve CV templates with their credit price (public, no auth required)."""
+    prices = c.pricing.tiers
+    items = []
+    for row in c.templates.list_active():
+        extra: dict[str, object] = {}
+        if "tier" in row and row["tier"] in prices:
+            extra["price"] = prices[row["tier"]]
+        if "version" in row:
+            extra["thumbnail_url"] = f"/templates/{row['id']}/thumbnail.webp?v={row['version']}"
+        items.append({**row, **extra})
+    return {"templates": items}

@@ -14,7 +14,6 @@ from app.adapters.db.pool import make_pool
 from app.adapters.db.profile_repo import PgProfileRepo
 from app.adapters.db.render_repo import PgRenderRepo
 from app.adapters.db.session_repo import PgSessionRepo
-from app.adapters.db.template_repo import PgTemplateRepo
 from app.adapters.llm.stack import LlmStack
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.storage.supabase_client import SupabaseClient, make_supabase_client
@@ -47,6 +46,8 @@ from app.ports.repositories import (
     TemplateRepo,
 )
 from app.ports.usage import UsageSink
+from app.rendering.catalog import RegistryTemplateRepo
+from app.rendering.registry import load_registry
 
 
 def _default_storage(settings: AppSettings, supabase: Callable[[], SupabaseClient]) -> BlobStorage:
@@ -188,7 +189,7 @@ class Container(CreditsWiring, JobsWiring):
     def templates(self) -> TemplateRepo:
         with self._lock:
             if self._templates is None:
-                self._templates = PgTemplateRepo(self.pool)
+                self._templates = RegistryTemplateRepo(load_registry())
             return self._templates
 
     @property
