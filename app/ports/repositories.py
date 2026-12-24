@@ -150,6 +150,15 @@ class RenderRepo(Protocol):
         """Insert a renders row; an existing row with the same hash (same user) is reused."""
         ...
 
+    def find(self, user_id: str, session_id: str, content_hash: str) -> JsonDict | None:
+        """The cached render with this input hash for this user and session, or None."""
+        ...
+
+    def add_render(self, user_id: str, session_id: str, row: JsonDict) -> str:
+        """Insert a cached render (content_hash, template_id, template_version, pdf_path,
+        pages, thumbnail_path, page_count, render_ms, warnings); an existing one is reused."""
+        ...
+
 
 class CreditReadRepo(Protocol):
     def balance(self, user_id: str) -> tuple[int, int]:

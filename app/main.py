@@ -15,6 +15,7 @@ from app.api.routers import (
     jobs,
     payments,
     photos,
+    previews,
     profiles,
     sessions,
     sessions_credits,
@@ -36,6 +37,7 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        container.warm_render_pool()
         try:
             yield
         finally:
@@ -63,6 +65,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(profiles.router)
     app.include_router(photos.router)
+    app.include_router(previews.router)
     app.include_router(templates.router)
     app.include_router(user_settings.router)
     app.include_router(billing.router)

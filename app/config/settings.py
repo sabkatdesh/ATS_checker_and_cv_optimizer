@@ -27,6 +27,7 @@ from app.config.db_settings import (
 from app.config.llm_settings import LlmSettings
 from app.config.pipeline_settings import PipelineSettings
 from app.config.queue_settings import QueueSettings, RedisSettings
+from app.config.render_settings import RenderSettings
 
 Env = Literal["dev", "test", "staging", "prod"]
 
@@ -98,6 +99,7 @@ class AppSettings(BaseSettings):
     pipeline: PipelineSettings = Field(default_factory=PipelineSettings)
     db: DbSettings = Field(default_factory=DbSettings)
     storage: StorageSettings = Field(default_factory=StorageSettings)
+    render: RenderSettings = Field(default_factory=RenderSettings)
     bonus: BonusSettings = Field(
         default_factory=BonusSettings, validation_alias=AliasChoices("bonus", "guards")
     )

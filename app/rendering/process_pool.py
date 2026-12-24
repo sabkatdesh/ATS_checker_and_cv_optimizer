@@ -52,8 +52,13 @@ def _run(fn: Callable[..., bytes], args: tuple[Any, ...]) -> bytes:
 
 class RenderPool:
     def __init__(
-        self, max_workers: int = 2, timeout_s: float = 60, max_tasks_per_child: int = 20
+        self,
+        max_workers: int = 2,
+        timeout_s: float = 60,
+        max_tasks_per_child: int = 20,
+        initializer: Callable[[], None] | None = None,
     ) -> None:
+        self._initializer = initializer
         self._max_workers = max_workers
         self._timeout_s = timeout_s
         self._max_tasks = max_tasks_per_child
@@ -77,6 +82,7 @@ class RenderPool:
                     max_workers=self._max_workers,
                     mp_context=multiprocessing.get_context("spawn"),
                     max_tasks_per_child=self._max_tasks,
+                    initializer=self._initializer,
                 )
             return self._executor, self._gen
 

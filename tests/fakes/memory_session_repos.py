@@ -36,6 +36,32 @@ class MemoryRenderRepo:
         }
         return rid
 
+    def find(self, user_id: str, session_id: str, content_hash: str) -> JsonDict | None:
+        for rid, row in self.rows.items():
+            if (row["content_hash"], row["user_id"], row["session_id"]) == (
+                content_hash,
+                user_id,
+                session_id,
+            ):
+                return {**row, "id": rid}
+        return None
+
+    def add_render(self, user_id: str, session_id: str, row: JsonDict) -> str:
+        for existing in self.rows.values():
+            if existing["content_hash"] == row["content_hash"]:
+                if (existing["user_id"], existing["session_id"]) != (user_id, session_id):
+                    raise DbConflict
+                return str(existing["id"])
+        rid = uuid7()
+        self.rows[rid] = {
+            **row,
+            "id": rid,
+            "user_id": user_id,
+            "session_id": session_id,
+            "created_at": datetime.now(UTC),
+        }
+        return rid
+
     def cv_path_for(self, user_id: str, session_id: str, render_id: str | None) -> str | None:
         row = self.rows.get(render_id or "")
         owned = row and (row["user_id"], row["session_id"]) == (user_id, session_id)

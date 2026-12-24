@@ -8,7 +8,8 @@ from app.domain.common import uuid7
 from app.ports.blob_storage import BlobStorage, StorageError, signed_url_for_user
 from app.ports.photos import PHOTOS_BUCKET, PhotoRepo, photo_path
 from app.ports.repositories import JsonDict
-from app.rendering.photo import CropBox, process_photo
+from app.rendering.photo import CropBox, photo_data_uri, process_photo
+from app.rendering.render_service import PhotoPayload
 
 _log = structlog.get_logger("photos")
 
@@ -71,3 +72,16 @@ class PhotoService:
             self._storage.delete_prefix(PHOTOS_BUCKET, f"{user_id}/{photo_id}")
         except StorageError:
             _log.warning("photo_object_not_removed", photo_id=photo_id)
+
+    def payload(self, user_id: str) -> PhotoPayload | None:
+        """The photo as the renderer needs it (hash plus an inline data URI), or None. A photo
+        that cannot be read is left out rather than failing the render."""
+        row = self._repo.current(user_id)
+        if row is None:
+            return None
+        try:
+            data = self._storage.get(PHOTOS_BUCKET, str(row["storage_path"]))
+        except StorageError:
+            _log.warning("photo_unreadable", photo_id=str(row["id"]))
+            return None
+        return PhotoPayload(str(row["sha256"]), photo_data_uri(data))

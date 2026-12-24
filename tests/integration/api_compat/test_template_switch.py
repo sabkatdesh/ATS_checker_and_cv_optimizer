@@ -8,7 +8,7 @@ import pytest
 from app.services.template_switch import switch_template
 from tests.fakes.backend import auth_header, fund, start_headers
 from tests.fakes.fake_auth import TOKEN_B, USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 
 CV = {"full_name": "Test Person"}
 
@@ -64,14 +64,15 @@ def test_an_upgrade_charges_the_difference_and_renders_the_new_template(client, 
         "succeeded",
     )
     assert ready.renders.rows[row["current_render_id"]]["template_id"] == "premium-one"
-    ((_, (cv,), kwargs),) = FakePdfRenderer.calls
-    assert cv == CV
-    assert kwargs == {
-        "template_id": "premium-one",
-        "accent_color": "#112233",
-        "bangla": False,
-        "domain": "tech",
-    }
+    ((user, session, req),) = ready.render_service.calls
+    assert (user, session) == (USER_A, sid)
+    assert (req.cv, req.template_id, req.accent, req.locale, req.watermark) == (
+        CV,
+        "premium-one",
+        "#112233",
+        "en",
+        False,
+    )
     assert FakeCoverLetterRenderer.calls == []
 
 
@@ -107,7 +108,7 @@ def test_a_replayed_key_charges_and_renders_once(client, ready):
     second = _switch(client, sid, "premium-one", headers)
     assert (second.status_code, second.json()) == (200, first.json())
     assert _charges(ready) == [4]
-    assert len(FakePdfRenderer.calls) == 1
+    assert len(ready.render_service.calls) == 1
     other = _switch(client, sid, "designed-one", headers)
     assert (other.status_code, other.json()["code"]) == (422, "IDEMPOTENCY_MISMATCH")
 
@@ -129,7 +130,7 @@ def test_a_low_balance_is_refused_and_nothing_changes(client, ready):
     assert _charges(ready) == []
     assert ready.sessions.raw(sid)["paid_tier"] == "standard"
     assert ready.sessions.raw(sid)["template_id"] == "classic"
-    assert FakePdfRenderer.calls == []
+    assert ready.render_service.calls == []
 
 
 @pytest.mark.parametrize(
@@ -141,7 +142,7 @@ def test_only_a_succeeded_session_can_switch(client, ready, status):
     r = _switch(client, sid, "classic")
     assert (r.status_code, r.json()["code"]) == (409, "SESSION_NOT_FINISHED")
     assert _charges(ready) == []
-    assert FakePdfRenderer.calls == []
+    assert ready.render_service.calls == []
 
 
 def test_a_session_without_a_stored_cv_cannot_be_re_rendered(client, ready):
@@ -172,7 +173,7 @@ def test_a_failed_render_is_retried_without_a_second_charge(client, ready, broke
     sid = _session(ready)
     headers = start_headers()
     if broken == "renderer":
-        FakePdfRenderer.raise_on_render = RuntimeError("boom")
+        ready.render_service.error = RuntimeError("boom")
     else:
         ready.storage.fail_put = True
     r = _switch(client, sid, "premium-one", headers)
@@ -181,7 +182,7 @@ def test_a_failed_render_is_retried_without_a_second_charge(client, ready, broke
     assert (row["paid_tier"], row["template_id"]) == ("premium", "classic")
     assert row.get("current_render_id") is None
 
-    FakePdfRenderer.raise_on_render = None
+    ready.render_service.error = None
     ready.storage.fail_put = False
     retry = _switch(client, sid, "premium-one", headers)
     assert (retry.status_code, retry.json()["charged"]) == (200, 0)

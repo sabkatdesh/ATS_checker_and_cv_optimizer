@@ -26,6 +26,10 @@ def checked_user_prefix(prefix: str) -> str:
 class BlobStorage(Protocol):
     def put(self, bucket: str, path: str, data: bytes, content_type: str) -> None: ...
 
+    def get(self, bucket: str, path: str) -> bytes:
+        """The object's bytes; StorageError when it cannot be read."""
+        ...
+
     def signed_url(self, bucket: str, path: str, ttl_s: int) -> str: ...
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:

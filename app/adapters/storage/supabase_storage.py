@@ -54,6 +54,12 @@ class SupabaseBlobStorage:
         opts: Any = {"content-type": content_type, "upsert": "true"}
         self._call("upload", lambda: self._client.storage.from_(bucket).upload(path, data, opts))
 
+    def get(self, bucket: str, path: str) -> bytes:
+        data = self._call("download", lambda: self._client.storage.from_(bucket).download(path))
+        if not isinstance(data, bytes):
+            raise StorageError("Storage download failed")
+        return data
+
     def signed_url(self, bucket: str, path: str, ttl_s: int) -> str:
         res = self._call(
             "signing", lambda: self._client.storage.from_(bucket).create_signed_url(path, ttl_s)

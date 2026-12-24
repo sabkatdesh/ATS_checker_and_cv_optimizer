@@ -70,6 +70,7 @@ def test_render_path_and_storage_writers_use_the_user_root():
     assert photo_path(uid, "p1").startswith(f"{uid}/")
     assert sorted(writers) == [
         "app/api/routers/photos.py",  # only forwards the upload to the photo service
+        "app/rendering/render_service.py",  # keys every object under user_id/session_id
         "app/services/finalize.py",
         "app/services/photos.py",
     ]

@@ -10,7 +10,6 @@ from app.adapters.db.checkpointer_select import select_checkpointer
 from app.adapters.db.errors import DbUnavailable
 from app.adapters.db.guard_repo import PgGuardRepo
 from app.adapters.db.master_profile_repo import PgMasterProfileRepo
-from app.adapters.db.photo_repo import PgPhotoRepo
 from app.adapters.db.pool import make_pool
 from app.adapters.db.profile_repo import PgProfileRepo
 from app.adapters.db.render_repo import PgRenderRepo
@@ -24,6 +23,7 @@ from app.config.llm_routes import RouteTable
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container_credits import CreditsWiring, PaymentPorts
 from app.container_jobs import JobPorts, JobsWiring
+from app.container_render import RenderWiring
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
 from app.pipeline.graph import build_state_graph
@@ -50,7 +50,7 @@ from app.ports.repositories import (
 from app.ports.usage import UsageSink
 from app.rendering.catalog import RegistryTemplateRepo
 from app.rendering.registry import load_registry
-from app.services.photos import PhotoService
+from app.rendering.render_service import RenderService
 
 
 def _default_storage(settings: AppSettings, supabase: Callable[[], SupabaseClient]) -> BlobStorage:
@@ -89,7 +89,7 @@ def _default_checkpointer(
     return select_checkpointer(settings, pool)
 
 
-class Container(CreditsWiring, JobsWiring):
+class Container(CreditsWiring, JobsWiring, RenderWiring):
     def __init__(
         self,
         settings: AppSettings,
@@ -107,6 +107,7 @@ class Container(CreditsWiring, JobsWiring):
         master_profiles: MasterProfileRepo | None = None,
         templates: TemplateRepo | None = None,
         photo_repo: PhotoRepo | None = None,
+        render_service: RenderService | None = None,
         sessions: SessionRepo | None = None,
         renders: RenderRepo | None = None,
         credits: CreditReadRepo | None = None,
@@ -131,7 +132,7 @@ class Container(CreditsWiring, JobsWiring):
         self._profiles = profiles
         self._master_profiles = master_profiles
         self._templates = templates
-        self._photo_repo = photo_repo
+        self._init_render(photo_repo, render_service)
         self._sessions = sessions
         self._renders = renders
         self._init_credits(
@@ -196,13 +197,6 @@ class Container(CreditsWiring, JobsWiring):
             if self._templates is None:
                 self._templates = RegistryTemplateRepo(load_registry())
             return self._templates
-
-    @property
-    def photos(self) -> PhotoService:
-        with self._lock:  # the service holds no state, so it is built per use
-            self._photo_repo = self._photo_repo or PgPhotoRepo(self.pool)
-            ttl = self.settings.storage.signed_url_ttl_s
-            return PhotoService(self.storage, self._photo_repo, ttl)
 
     @property
     def sessions(self) -> SessionRepo:
@@ -285,6 +279,7 @@ class Container(CreditsWiring, JobsWiring):
             self._closed = True
         if pool is not None:
             pool.close()
+        self.close_render()
 
     def make_pdf_renderer(self) -> CvPdfRenderer:
         return self.pooled_pdf(self._pdf_factory)

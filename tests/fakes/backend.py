@@ -29,6 +29,7 @@ from tests.fakes.fake_auth import TOKEN_A, FakeAuth
 from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_payment_provider import FakePaymentProvider
 from tests.fakes.fake_pipeline import FakePipeline
+from tests.fakes.fake_render_service import FakeRenderService
 from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
 from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_generation_start import MemoryGenerationStart
@@ -89,6 +90,7 @@ class FakeBackend:
     templates: MemoryTemplateRepo = field(default_factory=_seeded_templates)
     photo_repo: MemoryPhotoRepo = field(default_factory=MemoryPhotoRepo)
     renders: MemoryRenderRepo = field(default_factory=MemoryRenderRepo)
+    render_service: FakeRenderService = field(init=False)
     sessions: MemorySessionRepo = field(init=False)
     credits: MemoryCreditRepo = field(default_factory=MemoryCreditRepo)
     credit_ops: MemoryCreditOps = field(init=False)
@@ -105,6 +107,7 @@ class FakeBackend:
 
     def __post_init__(self) -> None:
         self.sessions = MemorySessionRepo(self.renders)
+        self.render_service = FakeRenderService(self.renders, self.storage)
         self.guards = MemoryGuardRepo(self.profiles, self.credits)
         self.credit_ops = MemoryCreditOps(self.credits)
         self.generation_start = MemoryGenerationStart(self.sessions, self.credit_ops, self.jobs)
@@ -130,6 +133,7 @@ class FakeBackend:
             "photo_repo": self.photo_repo,
             "sessions": self.sessions,
             "renders": self.renders,
+            "render_service": self.render_service,
             "credits": self.credits,
             "credit_ops": self.credit_ops,
             "generation_start": self.generation_start,
