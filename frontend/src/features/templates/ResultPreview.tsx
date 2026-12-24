@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SessionState } from '../../api/contract';
 import { useBalance } from '../credits/useBalance';
@@ -13,7 +13,7 @@ import { useTemplates } from './hooks/useTemplates';
 import { usePreview } from './hooks/usePreview';
 
 /** The finished CV as page images, with the template and colour choices around it. */
-export function ResultPreview({ session }: { session: SessionState }) {
+export function ResultPreview({ session, rev, onPreviewing }: { session: SessionState; rev?: number; onPreviewing?: (other: boolean) => void }) {
   const { t } = useTranslation(['templates', 'common']);
   const templates = useTemplates();
   const balance = useBalance();
@@ -22,12 +22,14 @@ export function ResultPreview({ session }: { session: SessionState }) {
   const [templateId, setTemplateId] = useState(session.template_id ?? 'classic');
   const [accent, setAccent] = useState<string | undefined>();
   const current = templates.data?.find((x) => x.id === templateId);
-  const preview = usePreview(session.thread_id, { templateId, accent }, { enabled: !!current });
+  const preview = usePreview(session.thread_id, { templateId, accent, rev }, { enabled: !!current });
   const differs = templateId !== (session.template_id ?? 'classic');
+  // While another template is on screen, the file to download is not the one shown.
+  useEffect(() => onPreviewing?.(differs), [differs, onPreviewing]);
 
   return (
     <section aria-label={t('preview.updating')} className="flex flex-col gap-3">
-      <PreviewViewer preview={preview.data} isUpdating={preview.isUpdating} error={preview.error} />
+      <PreviewViewer preview={preview.data} isUpdating={preview.isUpdating} error={preview.error} onExpired={preview.reloadOnce} />
       {current?.accent && (
         <AccentPalette palette={current.accent.palette} defaultColour={current.accent.default} value={accent ?? current.accent.default} onChange={setAccent} />
       )}

@@ -1,0 +1,78 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { renderApp } from '../../../test/renderApp';
+import { startButton, walkTo } from '../../wizard/steps';
+
+async function finished(as: string) {
+  const t = await renderApp('/new', { as });
+  await walkTo(t.user, 'price');
+  await t.user.click(await startButton());
+  await screen.findByRole('tab', { name: 'Preview' }, { timeout: 6000 });
+  return t;
+}
+const download = () => screen.findByRole('button', { name: /Download CV|Check \d item/ });
+const claimCard = async () => screen.findByRole('article', { name: 'Check this' });
+
+it('shows the score before and after with what is missing', async () => {
+  await finished('happy');
+  expect(await screen.findByText('81')).toBeInTheDocument();
+  expect(screen.getByText(/up from 58/)).toBeInTheDocument();
+  expect(screen.getByText('credit appraisal')).toBeInTheDocument();
+}, 15000);
+
+it('downloads through a fresh link each time', async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const t = await finished('happy');
+  await t.user.click(await download());
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  await t.user.click(await download());
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+  expect(t.requests.filter((r) => r.endsWith('/download'))).toHaveLength(2);
+  click.mockRestore();
+}, 15000);
+
+it('locks the download until a flagged claim is decided, and jumps to it', async () => {
+  const t = await finished('unsupported');
+  const button = await download();
+  await waitFor(() => expect(button).toHaveTextContent('Check 1 item first'));
+  const card = await claimCard();
+  expect(card).toHaveTextContent('Cut processing costs by 40%');
+  expect(card).toHaveTextContent('Check this');
+  await t.user.click(button);
+  expect(card).toHaveFocus();
+  expect(t.requests.filter((r) => r.endsWith('/download'))).toHaveLength(0);
+
+  await t.user.click(within(card).getByRole('button', { name: 'Keep, it’s true' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Download CV' })).toBeInTheDocument());
+  expect(screen.getByText('You confirmed this')).toBeInTheDocument();
+}, 20000);
+
+it('removes a claim’s line', async () => {
+  const t = await finished('unsupported');
+  await t.user.click(within(await claimCard()).getByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Download CV' })).toBeInTheDocument());
+  const run = t.server.userFor('unsupported@example.test').sessions[0]!;
+  expect(run.review).toMatchObject({ claims: { c1: 'removed' } });
+}, 20000);
+
+it('gives no score for a job it does not score', async () => {
+  await finished('nurse');
+  expect(await screen.findByText(/don’t score this type of job/)).toBeInTheDocument();
+}, 15000);
+
+it('says when it was made with Classic instead', async () => {
+  await finished('fallback');
+  expect(await screen.findByText('Made with Classic instead.')).toBeInTheDocument();
+}, 15000);
+
+it('advises on a long CV and reloads an expired page image once', async () => {
+  const t = await finished('long');
+  expect(await screen.findByText(/This CV runs to 4 pages/)).toBeInTheDocument();
+  const previews = () => t.requests.filter((r) => r.endsWith('/preview')).length;
+  const before = previews();
+  const image = screen.getByAltText('CV preview page 1 of 4');
+  fireEvent.error(image);
+  await waitFor(() => expect(previews()).toBe(before + 1));
+  fireEvent.error(screen.getByAltText('CV preview page 1 of 4'));
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(previews()).toBe(before + 1);
+}, 20000);

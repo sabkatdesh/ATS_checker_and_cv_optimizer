@@ -1,5 +1,6 @@
 // Timed generation runs and their event streams.
 import type { SessionStatus } from '../api/contract.ts';
+import type { Review } from './resultRoutes.ts';
 
 interface Event {
   seq: number;
@@ -24,6 +25,7 @@ export interface Run {
   slow: number;
   refund?: { captured: number; released: number };
   reply?: unknown;
+  review?: Review;
 }
 
 type Step = [type: string, data: Record<string, unknown>];

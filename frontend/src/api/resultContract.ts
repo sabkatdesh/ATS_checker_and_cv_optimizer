@@ -15,6 +15,8 @@ export const line = z.object({
   reason: z.string().nullish(),
   decision: decision.nullish(),
   text: z.string().nullish(),
+  label: z.string().nullish(),
+  editable: z.boolean().nullish(),
 });
 export type Line = z.infer<typeof line>;
 

@@ -5,6 +5,7 @@ import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PR
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
 import { createRuns, type Run } from './runs.ts';
 import { jdRoute } from './jdRoutes.ts';
+import { resultRoute } from './resultRoutes.ts';
 
 export interface MockOptions {
   stepMs?: number;
@@ -202,7 +203,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (!run) return json(404, { detail: 'Session not found' });
       const action = parts[2];
       if (action === 'status') return reply(c.sessionState, runs.state(run));
-      if (action === 'preview' && method === 'POST') return previewRoute({ json, problem, reply }, run, body);
+      if (action === 'preview' && method === 'POST') return previewRoute({ json, problem, reply }, run, body, scenario === 'long' ? 4 : 2);
+      if (action === 'result' || action === 'review' || action === 'download') return resultRoute({ problem, reply }, run, action, scenario, request);
       if (action === 'template' && method === 'POST') return switchRoute({ json, problem, reply }, user, run, body, newId);
       if (action === 'reply' || action === 'cover-letter-options') {
         if (run.status !== 'awaiting_hitl' && run.status !== 'awaiting_cover_letter_options') return problem(409, 'SESSION_NOT_AWAITING_INPUT');

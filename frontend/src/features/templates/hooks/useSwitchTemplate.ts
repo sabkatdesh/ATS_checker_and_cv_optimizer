@@ -13,6 +13,7 @@ export function useSwitchTemplate(sessionId: string) {
     mutationFn: (templateId: string) => api.switchTemplate(sessionId, templateId),
     onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ['session'] });
+      void queries.invalidateQueries({ queryKey: ['result'] });
       void queries.invalidateQueries({ queryKey: ['sessions'] });
       void queries.invalidateQueries({ queryKey: ['balance'] });
       void queries.invalidateQueries({ queryKey: ['preview', sessionId] });

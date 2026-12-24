@@ -3,7 +3,11 @@
     "legend": "Choose a template",
     "credits_one": "{{count}} credit",
     "credits_other": "{{count}} credits",
-    "tier": { "standard": "Standard", "designed": "Designed", "premium": "Premium" },
+    "tier": {
+      "standard": "Standard",
+      "designed": "Designed",
+      "premium": "Premium"
+    },
     "ats": "ATS-safe",
     "photo": "Photo",
     "columns_one": "1 column",
@@ -24,9 +28,8 @@
     "failed": "The preview could not be updated. Showing the last version.",
     "failedFirst": "The preview could not be made. Please try again.",
     "busy": "Previews are busy. Retrying shortly.",
-    "download": "Download PDF",
     "watermarked": "Preview only. Switch to this template to get the PDF.",
-    "warning": "This CV runs past the template's page target."
+    "warning": "This CV runs to {{count}} pages. Most employers read two. Remove older entries in Changes."
   },
   "switch": {
     "open": "Change template",

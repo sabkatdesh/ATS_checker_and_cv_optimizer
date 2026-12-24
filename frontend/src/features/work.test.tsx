@@ -13,7 +13,7 @@ async function start(as: string, options = {}) {
 
 it('makes a CV from start to finish', async () => {
   const t = await start('happy');
-  expect(await screen.findByRole('link', { name: 'Download CV' }, { timeout: 4000 })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Download CV' }, { timeout: 4000 })).toBeInTheDocument();
   expect(t.router.state.location.pathname).toMatch(/^\/sessions\//);
   expect(screen.getByText('81')).toBeInTheDocument();
 }, 15000);
@@ -31,7 +31,7 @@ it('asks a question, then finishes after the answer', async () => {
   const answer = await screen.findByLabelText(/loan portfolio/, {}, { timeout: 6000 });
   await t.user.type(answer, 'About 20 crore');
   await t.user.click(screen.getByRole('button', { name: 'Send answers' }));
-  expect(await screen.findByRole('link', { name: 'Download CV' }, { timeout: 8000 })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Download CV' }, { timeout: 8000 })).toBeInTheDocument();
 }, 20000);
 
 it('asks before stopping, then shows the refund', async () => {
@@ -52,7 +52,7 @@ it('offers the run in progress on Home after a reload', async () => {
 
 it('lists past CVs with a status in words and opens one', async () => {
   const t = await start('happy');
-  await screen.findByRole('link', { name: 'Download CV' }, { timeout: 4000 });
+  await screen.findByRole('button', { name: 'Download CV' }, { timeout: 4000 });
   await act(() => t.router.navigate('/history'));
   const row = await screen.findByRole('button', { name: /Senior Relationship Manager/ });
   expect(row).toHaveTextContent('Ready');

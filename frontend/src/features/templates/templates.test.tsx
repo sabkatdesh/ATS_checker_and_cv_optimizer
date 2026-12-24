@@ -127,15 +127,15 @@ describe('in the app', () => {
     const t = await renderApp('/new', { as: 'happy' });
     await walkTo(t.user, 'price');
     await t.user.click(await startButton());
-    await screen.findByRole('link', { name: 'Download CV' }, { timeout: 4000 });
+    await screen.findByRole('button', { name: 'Download CV' }, { timeout: 4000 });
     expect(await screen.findByAltText('CV preview page 1 of 2')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Download PDF' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Download CV' })).toBeInTheDocument();
 
     await t.user.click(screen.getByRole('button', { name: 'Change template' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change template' });
     await t.user.click(await within(dialog).findByRole('radio', { name: /Elegant/ }));
     expect(await screen.findByText(/Preview only/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Download PDF' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download CV' })).not.toBeInTheDocument();
 
     await t.user.click(screen.getByRole('button', { name: 'Use this template' }));
     const confirm = await screen.findByRole('dialog', { name: 'Use Elegant?' });

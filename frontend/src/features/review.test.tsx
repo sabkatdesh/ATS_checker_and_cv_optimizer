@@ -1,12 +1,9 @@
 // What a person would hit against the real API, found in review.
-import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { sessionState } from '../api/contract';
+import { screen, waitFor, within } from '@testing-library/react';
 import { safeNext } from '../auth/safeNext';
 import { renderApp } from '../test/renderApp';
 import { loadTemplate, saveTemplate } from './generate/templatePreference';
 import { startButton, walkTo } from './wizard/steps';
-import { ResultView } from './session/ResultView';
 
 const jd = () => screen.findByLabelText('Job post');
 const gate = () => {
@@ -87,8 +84,6 @@ it('keeps what was typed while a profile save was on its way', async () => {
   expect(name).toHaveValue('First Second');
 });
 
-// The preview is covered in features/templates; here only the result text matters.
-vi.mock('./templates/ResultPreview', () => ({ ResultPreview: () => null }));
 
 it('uses the profile’s template until one is picked, and keeps picks to their owner', async () => {
   const t = await renderApp('/profile', { as: 'happy' });
@@ -101,13 +96,6 @@ it('uses the profile’s template until one is picked, and keeps picks to their 
   expect(await screen.findByRole('radio', { name: /Modern Minimal/ })).toBeChecked();
   saveTemplate('a', 'modern-minimal');
   expect(loadTemplate('b')).toBeNull();
-});
-
-it('says so when a finished CV has no file, and keeps the fit score', () => {
-  const done = sessionState.parse({ thread_id: 'x', status: 'complete', pdf_url: null, eligibility_score: 72 });
-  render(<MemoryRouter><ResultView session={done} /></MemoryRouter>);
-  expect(screen.getByText(/could not make the file/i)).toBeInTheDocument();
-  expect(screen.getByText(/Fit for this role: 72/)).toBeInTheDocument();
 });
 
 it.each(['/\t/evil.example', '/\n/evil.example', '/.//evil.example'])('never follows %j off the site', (raw) => {

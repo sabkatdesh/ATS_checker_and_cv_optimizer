@@ -1,0 +1,43 @@
+{
+  "tabs": { "label": "Parts of this CV", "preview": "Preview", "changes": "Changes", "letter": "Letter" },
+  "chip": { "changes_one": "{{count}} change", "changes_other": "{{count}} changes", "toCheck": "{{count}} to check" },
+  "score": {
+    "title": "Match score",
+    "outOf": "of 100",
+    "upFrom": "of 100, up from {{before}}",
+    "missing": "Still missing:",
+    "none": "We don’t score this type of job. We checked the match instead.",
+    "fit": "Fit for this role: {{score}} out of 100"
+  },
+  "trust": {
+    "title": "Checked against your CV and answers",
+    "toCheck_one": "{{count}} item to check",
+    "toCheck_other": "{{count}} items to check",
+    "clean": "Every claim in this CV traces back to something you told us."
+  },
+  "claim": {
+    "open": { "hard": "Check this", "soft": "Worth a look" },
+    "state": { "open": "Check this", "kept": "You confirmed this", "removed": "Removed", "from_you": "From you", "resolved": "Resolved" },
+    "keep": "Keep, it’s true",
+    "remove": "Remove",
+    "edit": "Edit",
+    "undo": "Undo"
+  },
+  "download": {
+    "cv": "Download CV",
+    "letter": "Download letter",
+    "check_one": "Check {{count}} item first",
+    "check_other": "Check {{count}} items first",
+    "locked": "Download opens once you keep or remove each one."
+  },
+  "notice": {
+    "fallback": "Made with Classic instead.",
+    "fallbackText": "Your chosen template could not be drawn.",
+    "letter": "The cover letter could not be written.",
+    "instructions": "The job post held instructions aimed at the AI. They were ignored.",
+    "returned_one": "{{count}} credit returned.",
+    "returned_other": "{{count}} credits returned."
+  },
+  "editLetter": "Edit cover letter",
+  "another": "Make another CV"
+}

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Preview } from '../../../api/contract';
 import { ApiError } from '../../../api/errors';
 import { useServices } from '../../../app/context';
@@ -8,6 +8,8 @@ export interface PreviewParams {
   templateId: string;
   accent?: string;
   locale?: 'en' | 'bn';
+  /** The review revision: an edit makes a new preview. */
+  rev?: number;
 }
 
 /**
@@ -28,7 +30,7 @@ export function usePreview(
   }, [params.accent, debounceMs]);
 
   const query = useQuery({
-    queryKey: ['preview', sessionId, params.templateId, accent ?? null, params.locale ?? null],
+    queryKey: ['preview', sessionId, params.templateId, accent ?? null, params.locale ?? null, params.rev ?? 0],
     queryFn: ({ signal }) =>
       api.previewSession(sessionId, { template_id: params.templateId, accent, locale: params.locale }, signal),
     enabled,
@@ -43,7 +45,18 @@ export function usePreview(
   const [lastGood, setLastGood] = useState<Preview | undefined>();
   if (query.data && !query.isPlaceholderData && query.data !== lastGood) setLastGood(query.data);
 
+  // Page links are signed and run out: a picture that fails asks for new ones, once.
+  const reloaded = useRef<string | null>(null);
+  const { refetch } = query;
+  const reloadOnce = () => {
+    const id = query.data?.render_id;
+    if (!id || reloaded.current === id) return;
+    reloaded.current = id;
+    void refetch();
+  };
+
   return {
+    reloadOnce,
     data: query.data ?? lastGood,
     lastGood,
     isUpdating: query.isFetching || accent !== params.accent,

@@ -29,16 +29,16 @@ function pageImage(name: string, page: number, marked: boolean): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-export function previewRoute(ctx: Ctx, run: Run, body: Record<string, unknown>): Response {
+export function previewRoute(ctx: Ctx, run: Run, body: Record<string, unknown>, count = 2): Response {
   const template = templateOf(body.template_id);
   if (!template) return ctx.problem(422, 'TEMPLATE_UNKNOWN');
   if (run.status !== 'complete') return ctx.problem(409, 'RERENDER_UNAVAILABLE');
   const marked = (RANK[template.tier] ?? 0) > (RANK[run.paidTier] ?? 0);
-  const pages = [1, 2].map((n) => pageImage(template.name, n, marked));
+  const pages = Array.from({ length: count }, (_, i) => pageImage(template.name, i + 1, marked));
   return ctx.reply(c.preview, {
-    render_id: `render-${run.id}-${template.id}`, template_id: template.id, page_count: 2, pages,
+    render_id: `render-${run.id}-${template.id}`, template_id: template.id, page_count: count, pages,
     thumbnail_url: `/templates/${template.id}/thumbnail.webp`, pdf_url: marked ? null : 'https://files.example.test/cv.pdf',
-    watermarked: marked, warnings: [], cached: false, render_ms: 400,
+    watermarked: marked, warnings: count > 2 ? [`pages_over_target:${count}:2`] : [], cached: false, render_ms: 400,
   });
 }
 

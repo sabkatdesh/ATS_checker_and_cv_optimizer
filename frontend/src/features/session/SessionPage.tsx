@@ -11,7 +11,7 @@ import { LetterOptions } from './live/LetterOptions';
 import { LiveView } from './live/LiveView';
 import { QuestionCards } from './live/QuestionCards';
 import { StopDialog } from './live/StopDialog';
-import { ResultView } from './ResultView';
+import { ResultPage } from './result/ResultPage';
 import { useSessionRun } from './useSessionRun';
 
 export function Component() {
@@ -101,7 +101,7 @@ function Run({ threadId }: { threadId: string }) {
         return (
           <>
             {stopped && <p role="status" className="m-0 font-semibold">{charged == null ? t('late.plain') : t('late.charged', { count: charged })}</p>}
-            <ResultView session={data} />
+            <ResultPage session={data} />
           </>
         );
       }
@@ -111,7 +111,7 @@ function Run({ threadId }: { threadId: string }) {
   };
 
   return (
-    <Page title={data?.status === 'running' ? t('making') : t('title')}>
+    <Page title={data?.status === 'running' ? t('making') : t('title')} wide={data?.status === 'complete'}>
       {data?.title && (
         <p className="m-0 text-muted">
           <UserText>{data.company ? `${data.title}, ${data.company}` : data.title}</UserText>
