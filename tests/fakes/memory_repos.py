@@ -46,6 +46,23 @@ class MemoryMasterProfileRepo:
         self.default[user_id] = {**self.default.get(user_id, {}), **clean}
 
 
+class MemoryPhotoRepo:
+    def __init__(self) -> None:
+        self.rows: dict[str, JsonDict] = {}  # user_id -> the current photo row
+
+    def current(self, user_id: str) -> JsonDict | None:
+        return dict(self.rows[user_id]) if user_id in self.rows else None
+
+    def replace(self, user_id: str, photo: JsonDict) -> JsonDict | None:
+        previous = self.rows.get(user_id)
+        self.rows[user_id] = dict(photo)
+        return dict(previous) if previous else None
+
+    def clear(self, user_id: str) -> JsonDict | None:
+        previous = self.rows.pop(user_id, None)
+        return dict(previous) if previous else None
+
+
 class MemoryTemplateRepo:
     def __init__(self) -> None:
         self.rows: list[JsonDict] = []

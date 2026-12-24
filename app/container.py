@@ -10,6 +10,7 @@ from app.adapters.db.checkpointer_select import select_checkpointer
 from app.adapters.db.errors import DbUnavailable
 from app.adapters.db.guard_repo import PgGuardRepo
 from app.adapters.db.master_profile_repo import PgMasterProfileRepo
+from app.adapters.db.photo_repo import PgPhotoRepo
 from app.adapters.db.pool import make_pool
 from app.adapters.db.profile_repo import PgProfileRepo
 from app.adapters.db.render_repo import PgRenderRepo
@@ -34,6 +35,7 @@ from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRep
 from app.ports.embeddings import EmbeddingProvider
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
+from app.ports.photos import PhotoRepo
 from app.ports.pipeline import PipelineRunner
 from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
 from app.ports.repositories import (
@@ -48,6 +50,7 @@ from app.ports.repositories import (
 from app.ports.usage import UsageSink
 from app.rendering.catalog import RegistryTemplateRepo
 from app.rendering.registry import load_registry
+from app.services.photos import PhotoService
 
 
 def _default_storage(settings: AppSettings, supabase: Callable[[], SupabaseClient]) -> BlobStorage:
@@ -103,6 +106,7 @@ class Container(CreditsWiring, JobsWiring):
         profiles: ProfileRepo | None = None,
         master_profiles: MasterProfileRepo | None = None,
         templates: TemplateRepo | None = None,
+        photo_repo: PhotoRepo | None = None,
         sessions: SessionRepo | None = None,
         renders: RenderRepo | None = None,
         credits: CreditReadRepo | None = None,
@@ -127,6 +131,7 @@ class Container(CreditsWiring, JobsWiring):
         self._profiles = profiles
         self._master_profiles = master_profiles
         self._templates = templates
+        self._photo_repo = photo_repo
         self._sessions = sessions
         self._renders = renders
         self._init_credits(
@@ -191,6 +196,13 @@ class Container(CreditsWiring, JobsWiring):
             if self._templates is None:
                 self._templates = RegistryTemplateRepo(load_registry())
             return self._templates
+
+    @property
+    def photos(self) -> PhotoService:
+        with self._lock:  # the service holds no state, so it is built per use
+            self._photo_repo = self._photo_repo or PgPhotoRepo(self.pool)
+            ttl = self.settings.storage.signed_url_ttl_s
+            return PhotoService(self.storage, self._photo_repo, ttl)
 
     @property
     def sessions(self) -> SessionRepo:

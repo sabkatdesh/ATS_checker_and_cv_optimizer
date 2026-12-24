@@ -63,6 +63,13 @@ def test_render_path_and_storage_writers_use_the_user_root():
         if re.search(r"\.(put|upload)\(", p.read_text("utf-8"))
         and not _rel(p).startswith("app/adapters/storage/")
     ]
-    # Only the finalize service writes blobs today (via render_path); photos, imports and
-    # exports writers (M7+) must build paths as f"{user_id}/..." and be added here.
-    assert writers == ["app/services/finalize.py"]
+    # The finalize service (via render_path) and the photo service (via photo_path) write blobs;
+    # imports and exports writers must build paths as f"{user_id}/..." and be added here.
+    from app.ports.photos import photo_path
+
+    assert photo_path(uid, "p1").startswith(f"{uid}/")
+    assert sorted(writers) == [
+        "app/api/routers/photos.py",  # only forwards the upload to the photo service
+        "app/services/finalize.py",
+        "app/services/photos.py",
+    ]

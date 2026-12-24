@@ -14,6 +14,7 @@ from app.api.routers import (
     job_events,
     jobs,
     payments,
+    photos,
     profiles,
     sessions,
     sessions_credits,
@@ -61,6 +62,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(profiles.router)
+    app.include_router(photos.router)
     app.include_router(templates.router)
     app.include_router(user_settings.router)
     app.include_router(billing.router)

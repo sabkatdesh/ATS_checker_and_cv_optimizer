@@ -13,6 +13,7 @@ from app.ports.clock import Clock
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
 from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
+from app.ports.photos import PhotoRepo
 from app.ports.pipeline import PipelineRunner
 from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
 from app.ports.repositories import (
@@ -38,6 +39,7 @@ from tests.fakes.memory_repos import (
     MemoryCreditRepo,
     MemoryGuardRepo,
     MemoryMasterProfileRepo,
+    MemoryPhotoRepo,
     MemoryProfileRepo,
     MemoryTemplateRepo,
 )
@@ -54,6 +56,7 @@ _cover_letter: CoverLetterRenderer = FakeCoverLetterRenderer()
 _profiles: ProfileRepo = MemoryProfileRepo()
 _master: MasterProfileRepo = MemoryMasterProfileRepo()
 _templates: TemplateRepo = MemoryTemplateRepo()
+_photos: PhotoRepo = MemoryPhotoRepo()
 _sessions: SessionRepo = MemorySessionRepo()
 _renders: RenderRepo = MemoryRenderRepo()
 _credits: CreditReadRepo = MemoryCreditRepo()
@@ -84,6 +87,7 @@ class FakeBackend:
     profiles: MemoryProfileRepo = field(default_factory=MemoryProfileRepo)
     master_profiles: MemoryMasterProfileRepo = field(default_factory=MemoryMasterProfileRepo)
     templates: MemoryTemplateRepo = field(default_factory=_seeded_templates)
+    photo_repo: MemoryPhotoRepo = field(default_factory=MemoryPhotoRepo)
     renders: MemoryRenderRepo = field(default_factory=MemoryRenderRepo)
     sessions: MemorySessionRepo = field(init=False)
     credits: MemoryCreditRepo = field(default_factory=MemoryCreditRepo)
@@ -123,6 +127,7 @@ class FakeBackend:
             "profiles": self.profiles,
             "master_profiles": self.master_profiles,
             "templates": self.templates,
+            "photo_repo": self.photo_repo,
             "sessions": self.sessions,
             "renders": self.renders,
             "credits": self.credits,
