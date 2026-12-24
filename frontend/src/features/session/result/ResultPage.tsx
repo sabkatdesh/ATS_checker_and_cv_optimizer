@@ -8,6 +8,8 @@ import { QueryState } from '../../../components/state/QueryState';
 import { buttonClass } from '../../../components/ui/button';
 import { Card } from '../../../components/ui/misc';
 import { Tabs } from '../../../components/ui/tabs';
+import { LeaveLetter, LetterPanel } from '../../letters/LetterPanel';
+import { useLetterDraft } from '../../letters/useLetterDraft';
 import { ResultPreview } from '../../templates/ResultPreview';
 import { ReviewTab } from '../review/ReviewTab';
 import { useReview } from '../review/useReview';
@@ -45,6 +47,7 @@ export function ResultPage({ session }: { session: SessionState }) {
   const [editing, setEditing] = useState<string | null>(null);
   // Held above the tabs, so switching tabs loses nothing.
   const review = useReview(save);
+  const letter = useLetterDraft();
 
   const check = (result: Result) => {
     const first = result.trust.claims.find((c) => c.state === 'open' && c.severity === 'hard');
@@ -82,7 +85,6 @@ export function ResultPage({ session }: { session: SessionState }) {
                         {save.error && <p role="alert" className="m-0 font-semibold text-danger">{errorText(save.error)}</p>}
                         <ScoreDelta score={result.score} fit={session.eligibility_score} />
                         <div className="flex flex-wrap gap-2">
-                          {session.cover_letter_text != null && <Link to={`/cover-letters/${id}`} className={buttonClass('secondary')}>{t('editLetter')}</Link>}
                           <Link to="/new" className={buttonClass('ghost')}>{t('another')}</Link>
                         </div>
                       </div>
@@ -99,8 +101,10 @@ export function ResultPage({ session }: { session: SessionState }) {
                   label: <>{t('tabs.changes')} <span className="tabular-nums">{changes}</span></>,
                   content: <ReviewTab result={result} review={review} editing={editing} onEdit={setEditing} />,
                 },
+                { id: 'letter', label: t('tabs.letter'), content: <LetterPanel session={session} draft={letter.draft} setDraft={letter.setDraft} /> },
               ]}
             />
+            <LeaveLetter blocker={letter.blocker} />
           </>
         );
       }}

@@ -8,12 +8,14 @@ interface Props {
   jobId: string | null;
   open: boolean;
   onClose: () => void;
+  /** What is being stopped, when it is not a CV. */
+  title?: string;
   /** Told what the person was shown, or null when no amount could be read. */
   onStop: (quoted: { captured: number; released: number } | null) => void;
 }
 
 /** The amount is read when the sheet opens: only the server knows what is kept. */
-export function StopDialog({ jobId, open, onClose, onStop }: Props) {
+export function StopDialog({ jobId, open, onClose, onStop, title }: Props) {
   const { t } = useTranslation('live');
   const { api } = useServices();
   const quote = useQuery({
@@ -26,7 +28,7 @@ export function StopDialog({ jobId, open, onClose, onStop }: Props) {
   });
   const refund = quote.data?.refund_now ?? null;
   return (
-    <Dialog sheet open={open} onOpenChange={(next) => !next && onClose()} title={t('stop.title')}>
+    <Dialog sheet open={open} onOpenChange={(next) => !next && onClose()} title={title ?? t('stop.title')}>
       {jobId && quote.isPending ? (
         <p className="m-0">{t('stop.asking')}</p>
       ) : refund ? (

@@ -62,7 +62,8 @@ export async function resultRoute({ problem, reply }: Ctx, run: Run, action: str
   if (action === 'download') {
     const open = resultOf(run, scenario).trust.open_hard;
     if (open) return problem(409, 'CLAIMS_UNRESOLVED', { open });
-    return reply(r.download, { url: 'https://files.example.test/cv.pdf', filename: 'CV-Padma-Bank.pdf', expires_in: 300 });
+    const letter = new URL(request.url).searchParams.get('kind') === 'cover_letter';
+    return reply(r.download, { url: 'https://files.example.test/file.pdf', filename: `${letter ? 'Letter' : 'CV'}-Padma-Bank.pdf`, expires_in: 300 });
   }
   const body = (await request.json()) as { rev: number; lines?: Record<string, Decision | null>; claims?: Record<string, string | null> };
   const review = (run.review ??= { rev: 0, lines: {}, claims: {} });

@@ -32,9 +32,9 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, lazy: () => import('../features/home/HomePage') },
           { path: 'new', lazy: withStrings(() => import('../features/wizard/WizardPage'), 'wizard', 'templates') },
-          { path: 'sessions/:id', lazy: withStrings(() => import('../features/session/SessionPage'), 'live', 'result', 'review', 'templates') },
+          { path: 'sessions/:id', lazy: withStrings(() => import('../features/session/SessionPage'), 'live', 'result', 'review', 'letter', 'templates') },
           { path: 'history', lazy: withStrings(() => import('../features/history/HistoryPage'), 'result') },
-          { path: 'cover-letters/:id?', lazy: () => import('../features/letters/CoverLetterPage') },
+          { path: 'cover-letters/:id?', lazy: withStrings(() => import('../features/letters/CoverLetterPage'), 'letter', 'live', 'result') },
           { path: 'profile', lazy: withStrings(() => import('../features/profile/ProfilePage'), 'profile', 'templates') },
           { path: 'credits', lazy: () => import('../features/credits/CreditsPage') },
           { path: 'settings', lazy: () => import('../features/settings/SettingsPage') },

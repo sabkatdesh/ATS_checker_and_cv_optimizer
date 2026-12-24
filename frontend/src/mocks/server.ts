@@ -5,6 +5,7 @@ import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PR
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
 import { createRuns, type Run } from './runs.ts';
 import { jdRoute } from './jdRoutes.ts';
+import { LETTER_PRICE, orderLetter } from './letterRoutes.ts';
 import { historyPage, pastRuns, waitingRun } from './history.ts';
 import { resultRoute } from './resultRoutes.ts';
 
@@ -110,7 +111,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
 
   const price = (templateId: string | null, coverLetter: boolean, deep = false) => {
     const tier = TIER_PRICE[templates.find((t) => t.id === templateId)?.tier ?? 'standard'] ?? 8;
-    const cover = coverLetter ? 2 : 0;
+    const cover = coverLetter ? LETTER_PRICE : 0;
     return { total: tier + cover + (deep ? 3 : 0), tier, cover, deep: deep ? 3 : 0 };
   };
 
@@ -138,7 +139,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
     const body = method === 'POST' && !isUpload ? await request.json().catch(() => ({})) : {};
     const parts = path.split('/').filter(Boolean);
     const owned = (id: string) => user.sessions.find((s) => s.id === id);
-    const byJob = (id: string) => user.sessions.find((s) => s.jobId === id);
+    const byJob = (id: string) => user.sessions.find((s) => s.jobId === id || s.letterJob?.id === id);
 
     if (path === '/profile' && method === 'GET') {
       if (scenario === 'broken') return problem(503, 'DB_UNAVAILABLE');
@@ -208,6 +209,10 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (action === 'status') return reply(c.sessionState, runs.state(run));
       if (action === 'preview' && method === 'POST') return previewRoute({ json, problem, reply }, run, body, scenario === 'long' ? 4 : 2);
       if (action === 'result' || action === 'review' || action === 'download') return resultRoute({ problem, reply }, run, action, scenario, request);
+      if (action === 'cover-letter' && parts[3] === 'generate') {
+        const jobId = newId('letter');
+        return orderLetter({ problem, reply }, user, run, jobId, () => runs.writeLetter(run, jobId, scenario === 'quiet'));
+      }
       if (action === 'template' && method === 'POST') return switchRoute({ json, problem, reply }, user, run, body, newId);
       if (action === 'reply' || action === 'cover-letter-options') {
         if (run.status !== 'awaiting_hitl' && run.status !== 'awaiting_cover_letter_options') return problem(409, 'SESSION_NOT_AWAITING_INPUT');
@@ -225,7 +230,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       }
       if (action === 'cover-letter') {
         run.letter = body.text;
-        return reply(c.message, { message: 'Cover letter saved' });
+        return json(200, { message: 'Cover letter saved', has_pdf: true, page_count: 1 });
       }
     }
     if (parts[0] === 'jobs') {
@@ -233,6 +238,16 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       const run = byJob(jobId);
       if (!run && !imports.has(jobId)) return problem(404, 'JOB_NOT_FOUND');
       if (parts[2] === 'events') return runs.stream(jobId, Number(request.headers.get('last-event-id') ?? 0), request.signal);
+      if (run && jobId === run.letterJob?.id) {
+        const running = run.letterJob.status === 'running';
+        if (parts[2] === 'cancel') {
+          if (!running) return problem(409, 'JOB_NOT_CANCELLABLE');
+          runs.cancelLetter(run, LETTER_PRICE);
+          user.balance += LETTER_PRICE;
+          return reply(c.jobCancel, { job_id: jobId, status: 'cancelled', refund: { captured: 0, released: LETTER_PRICE } });
+        }
+        return reply(c.jobState, { ...runs.job(jobId, Number(url.searchParams.get('after_seq') ?? 0)), refund_now: running ? { captured: 0, released: LETTER_PRICE } : null });
+      }
       if (parts[2] === 'cancel' && run) {
         const running = run.status === 'running';
         // "late" users lose the race: the CV is done before the stop arrives.

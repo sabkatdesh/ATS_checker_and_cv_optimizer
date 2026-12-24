@@ -1,0 +1,29 @@
+{
+  "create": {
+    "title": "Add a cover letter",
+    "text": "Written from this CV and the job post.",
+    "tone": "Tone",
+    "formal": "Formal",
+    "conversational": "Conversational",
+    "length": "Length",
+    "short": "Short",
+    "standard": "Standard",
+    "price_one": "{{count}} credit",
+    "price_other": "{{count}} credits",
+    "write": "Write the letter"
+  },
+  "writing": "Writing your letter",
+  "stop": "Stop",
+  "stopTitle": "Stop this letter?",
+  "returned_one": "{{count}} credit returned.",
+  "returned_other": "{{count}} credits returned.",
+  "failed": "The letter could not be written.",
+  "label": "Cover letter",
+  "count": "{{count}} of {{max}}",
+  "save": "Save letter",
+  "saved": "Saved. PDF updated.",
+  "unchanged": "The old PDF is unchanged.",
+  "saveFirst": "Save first, so the download has your changes.",
+  "download": "Download letter",
+  "leave": { "title": "Leave without saving?", "text": "Your changes to the letter are not saved yet.", "go": "Leave", "stay": "Keep editing" }
+}

@@ -75,7 +75,7 @@ it('saves an edited cover letter and keeps it after a failed save', async () => 
   const button = await startButton();
   await waitFor(() => expect(button).toHaveTextContent('10 credits'));
   await t.user.click(button);
-  await t.user.click(await screen.findByRole('link', { name: 'Edit cover letter' }, { timeout: 4000 }));
+  await t.user.click(await screen.findByRole('tab', { name: 'Letter' }, { timeout: 4000 }));
   const letter = await screen.findByLabelText('Cover letter');
   await t.user.type(letter, ' Kind regards.');
   await t.user.click(screen.getByRole('button', { name: 'Save letter' }));
@@ -83,7 +83,7 @@ it('saves an edited cover letter and keeps it after a failed save', async () => 
   expect(screen.getByLabelText('Cover letter')).toHaveValue('Dear hiring manager,\n\nI am applying for this role. Kind regards.');
   fail = false;
   await t.user.click(screen.getByRole('button', { name: 'Save letter' }));
-  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(await screen.findByText('Saved. PDF updated.')).toBeInTheDocument();
 }, 20000);
 
 it('picks a template with the keyboard', async () => {

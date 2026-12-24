@@ -70,12 +70,6 @@
   },
   "letters": {
     "title": "Cover letters",
-    "label": "Cover letter",
-    "empty": "No cover letters yet. Add one when you make a CV.",
-    "save": "Save letter",
-    "saved": "Saved",
-    "pdf": "Download letter",
-    "pdfNote": "The downloaded file keeps the first version. To use your changes, copy the text.",
-    "none": "This CV has no cover letter."
+    "empty": "No cover letters yet. Add one when you make a CV."
   }
 }

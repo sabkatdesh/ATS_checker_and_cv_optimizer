@@ -26,6 +26,7 @@ export interface Run {
   refund?: { captured: number; released: number };
   reply?: unknown;
   review?: Review;
+  letterJob?: { id: string; status: string; refund: { captured: number; released: number } | null };
   title?: string;
   company?: string;
   openClaims?: number;
@@ -126,6 +127,7 @@ export function createRuns(stepMs: number) {
       gaps: run.status === 'awaiting_hitl' ? ['How large was the loan portfolio you managed?'] : [],
       cover_letter_tone: null,
       cover_letter_length: null,
+      letter_job: run.letterJob ?? null,
       pipeline: run.status === 'complete' ? { ats_before: 58, ats_after: 81, warnings: [] } : null,
     }),
     resume(run: Run) {
@@ -145,6 +147,24 @@ export function createRuns(stepMs: number) {
       // The real status flips before its last event is stored.
       if (after) timers.set(run.jobId, setTimeout(announce, after));
       else announce();
+    },
+    writeLetter(run: Run, jobId: string, hold: boolean) {
+      logs.set(jobId, []);
+      const steps = stage('cover_letter', 60).map((e) => () => emit(jobId, e));
+      if (!hold) {
+        steps.push(() => {
+          run.letter = 'Dear hiring manager,\n\nI am applying for this role.';
+          run.letterJob = { id: jobId, status: 'succeeded', refund: null };
+          emit(jobId, ['done', { session_id: run.id, job_id: jobId }]);
+        });
+      }
+      play(jobId, steps);
+    },
+    cancelLetter(run: Run, released: number) {
+      const jobId = run.letterJob!.id;
+      clearTimeout(timers.get(jobId));
+      run.letterJob = { id: jobId, status: 'cancelled', refund: { captured: 0, released } };
+      emit(jobId, ['cancelled', { refund: { captured: 0, released } }]);
     },
     addImport(jobId: string) {
       logs.set(jobId, []);

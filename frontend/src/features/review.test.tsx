@@ -46,14 +46,15 @@ it('shows the saved letter again after leaving and coming back', async () => {
   const button = await startButton();
   await waitFor(() => expect(button).toHaveTextContent('10 credits'));
   await t.user.click(button);
-  await t.user.click(await screen.findByRole('link', { name: 'Edit cover letter' }, { timeout: 4000 }));
+  await t.user.click(await screen.findByRole('tab', { name: 'Letter' }, { timeout: 4000 }));
   await t.user.type(await screen.findByLabelText('Cover letter'), ' Kind regards.');
   await t.user.click(screen.getByRole('button', { name: 'Save letter' }));
-  await screen.findByText('Saved');
+  await screen.findByText('Saved. PDF updated.');
   const where = t.router.state.location.pathname;
   await t.router.navigate('/history');
   await screen.findByRole('heading', { name: 'History' });
   await t.router.navigate(where);
+  await t.user.click(await screen.findByRole('tab', { name: 'Letter' }));
   expect(await screen.findByLabelText('Cover letter')).toHaveValue('Dear hiring manager,\n\nI am applying for this role. Kind regards.');
 }, 20000);
 

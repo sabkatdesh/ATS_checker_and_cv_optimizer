@@ -38,6 +38,5 @@
     "returned_one": "{{count}} credit returned.",
     "returned_other": "{{count}} credits returned."
   },
-  "editLetter": "Edit cover letter",
   "another": "Make another CV"
 }
