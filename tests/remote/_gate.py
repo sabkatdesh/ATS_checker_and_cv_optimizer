@@ -38,7 +38,7 @@ def mark_remote_items(items: list[Any], enabled: bool, remote_dir: Path = REMOTE
 # ─── Target safety: dev project only, app_backend role only ──────────────────────
 
 # cv-optimizer-dev. The suite refuses any other project; override only via M4_PROJECT_REF.
-DEV_PROJECT_REF = "iugoabvedjwvusuldeil"
+DEV_PROJECT_REF = "gtjxwtrjcslpilrufyzv"
 PROJECT_REF_VAR = "M4_PROJECT_REF"
 PROJECT_MESSAGE = (
     "remote suite runs only against the dev project (M4_PROJECT_REF) — refusing to run"
