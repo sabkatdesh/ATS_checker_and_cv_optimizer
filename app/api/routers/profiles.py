@@ -55,6 +55,8 @@ def update_profile(
 
     # Only save fields that were actually sent
     data = {k: v for k, v in body.dict().items() if v is not None}
+    if body.render_extras is not None:
+        data["render_extras"] = body.render_extras.model_dump(exclude_none=True)
 
     if not data:
         raise HTTPException(status_code=400, detail="No data provided")

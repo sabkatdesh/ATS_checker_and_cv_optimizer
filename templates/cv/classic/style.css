@@ -29,4 +29,5 @@ ul.bul li { margin-bottom: 0.5mm; padding-left: 0.6mm; }
 .tech { margin-top: 0.4mm; font-size: 9pt; color: #444; }
 ol.pubs { margin-left: 6mm; }
 ol.pubs li { margin-bottom: 1.6mm; padding-left: 1mm; }
+.photo { display: none; }
 :root { --accent: {{ accent }}; }

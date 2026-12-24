@@ -64,29 +64,41 @@
    "setting": "Intensive Care Unit",
    "role": "Staff Nurse",
    "institution": "Green Crescent General Hospital",
-   "period": "2020 – Present",
-   "detail": "12-bed mixed ICU; ventilator, CRRT and haemodynamic monitoring."
+   "start": "2020",
+   "end": null,
+   "bullets": [
+    "12-bed mixed ICU; ventilator, CRRT and haemodynamic monitoring."
+   ]
   },
   {
    "setting": "Surgical Ward (শল্য চিকিৎসা ওয়ার্ড)",
    "role": "Staff Nurse",
    "institution": "Lifeline Specialized Hospital",
-   "period": "2016 – 2020",
-   "detail": "General, orthopaedic and urological surgery."
+   "start": "2016",
+   "end": "2020",
+   "bullets": [
+    "General, orthopaedic and urological surgery."
+   ]
   },
   {
    "setting": "Maternity (প্রসূতি বিভাগ)",
    "role": "Junior Nurse",
    "institution": "Upazila Health Complex, Savar",
-   "period": "2015 – 2016",
-   "detail": "Labour room, antenatal and postnatal wards."
+   "start": "2015",
+   "end": "2016",
+   "bullets": [
+    "Labour room, antenatal and postnatal wards."
+   ]
   },
   {
    "setting": "Emergency Department",
    "role": "Student rotation",
    "institution": "Dhaka Nursing College",
-   "period": "2014",
-   "detail": "Triage and trauma, 6 weeks."
+   "start": "2014",
+   "end": null,
+   "bullets": [
+    "Triage and trauma, 6 weeks."
+   ]
   }
  ],
  "education": [

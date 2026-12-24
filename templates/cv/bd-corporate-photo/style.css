@@ -1,1 +1,39 @@
-/* placeholder until the template task */
+/* BD Corporate: passport photo (35 x 45 mm) top right, personal details block, filled section bars. */
+@page { size: A4; margin: 15mm 17mm 14mm 17mm; }
+:root { --accent: {{ accent }}; }
+body { font-family: 'SourceSerif', 'NotoSerifBengali', serif; font-size: 9.8pt; line-height: 1.42; color: #1a1a1a; }
+.hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; }
+.hd-l { flex: 1 1 auto; min-width: 0; }
+.hd-r { flex: 0 0 35mm; }
+.photo.passport { width: 35mm; height: 45mm; border: 0.8pt solid #9ca3af; padding: 0.8mm; background: #fff; }
+.photo.mono.passport { font-size: 22pt; }
+h1 { font-family: 'SourceSerifDisplay', 'NotoSerifBengali', serif; font-weight: 700; font-size: 23pt; line-height: 1.12; color: #111827; }
+.headline { margin-top: 1.4mm; font-size: 11.4pt; font-weight: 600; color: var(--accent); }
+.contact { margin-top: 3mm; font-family: 'Inter', 'NotoSansBengali', sans-serif; font-size: 8.8pt; color: #374151; }
+.ci { display: block; margin-bottom: 0.5mm; }
+.sec { margin-top: 4.4mm; }
+h2 { background: var(--accent); color: #fff; font-family: 'Inter', 'NotoSansBengali', sans-serif; font-weight: 600; font-size: 9.4pt; padding: 1.2mm 3mm; margin-bottom: 2.4mm; text-transform: uppercase; letter-spacing: .06em; }
+.pd { display: block; border: 0.6pt solid #9ca3af; padding: 1.5mm 3mm; margin: 0; }
+.pd-row { display: flex; gap: 3mm; padding: 0.7mm 0; border-bottom: 0.4pt dotted #d1d5db; }
+.pd-row:last-child { border-bottom: 0; }
+.pd dt { flex: 0 0 38mm; font-weight: 600; margin: 0; font-family: 'Inter', 'NotoSansBengali', sans-serif; font-size: 8.8pt; color: #374151; }
+.pd dt::after { content: " :"; }
+.pd dd { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.entry { margin-bottom: 2.8mm; }
+.e-title { font-weight: 700; }
+.e-date { font-family: 'Inter', 'NotoSansBengali', sans-serif; font-size: 8.6pt; color: #374151; }
+.e-sub { color: #374151; }
+.e-loc::before { content: " · "; }
+ul.bul { margin: 0.8mm 0 0 4.6mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 0.5mm; }
+.skgroup { margin-bottom: 0.8mm; }
+.sk-name { font-weight: 700; margin-right: 1.5mm; }
+.sk-name::after { content: ":"; }
+.chip:not(:last-child)::after { content: ", "; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 5mm; }
+.l-name { font-weight: 700; }
+.l-level::before { content: " – "; }
+.e-desc { margin-top: 0.4mm; }
+.tech { font-size: 8.8pt; color: #374151; }
+ol.pubs { margin-left: 5.5mm; }

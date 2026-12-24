@@ -1,1 +1,34 @@
-/* placeholder until the template task */
+/* Academic: serif, left aligned, numbered publications, running header and page numbers, up to 4 pages. */
+@page { size: A4; margin: 24mm 22mm 20mm 22mm;
+  @top-left { content: string(docname) " · Curriculum Vitae"; font-family: 'SourceSerif', 'NotoSerifBengali', serif; font-size: 8.5pt; color: #4b5563; border-bottom: 0.5pt solid #cbd5e1; padding-bottom: 1.5mm; width: 100%; }
+  @bottom-center { content: "Page " counter(page) " of " counter(pages); font-family: 'SourceSerif', serif; font-size: 8.5pt; color: #4b5563; } }
+@page :first { margin-top: 18mm; @top-left { content: none; border: 0; } }
+:root { --accent: {{ accent }}; }
+body { font-family: 'SourceSerif', 'NotoSerifBengali', serif; font-size: 10pt; line-height: 1.42; color: #1a1a1a; }
+h1 { string-set: docname content(); font-family: 'SourceSerifDisplay', 'NotoSerifBengali', serif; font-weight: 700; font-size: 22pt; line-height: 1.12; }
+.headline { font-size: 11.5pt; margin-top: 1.4mm; color: var(--accent); font-weight: 600; }
+.contact { margin-top: 2.2mm; font-size: 9pt; color: #374151; }
+.ci + .ci::before { content: "  ·  "; color: #9ca3af; }
+.hd { padding-bottom: 3mm; border-bottom: 1.6pt solid var(--accent); }
+.sec { margin-top: 5mm; }
+h2 { font-weight: 700; font-size: 11.5pt; color: var(--accent); border-bottom: 0.5pt solid #cbd5e1; padding-bottom: 0.7mm; margin-bottom: 2.4mm; }
+.entry { margin-bottom: 2.6mm; }
+.e-title { font-weight: 700; }
+.e-date { font-size: 9.3pt; color: #374151; }
+.e-sub { color: #374151; }
+.e-loc::before { content: " · "; }
+ul.bul { margin: 0.8mm 0 0 5mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 0.5mm; }
+ol.pubs { margin-left: 7.5mm; list-style: decimal outside; }
+ol.pubs li { margin-bottom: 2mm; padding-left: 1mm; }
+.sec-publications, .sec-grants { }
+.skgroup { margin-bottom: 0.8mm; }
+.sk-name { font-weight: 700; margin-right: 1.5mm; }
+.sk-name::after { content: ":"; }
+.chip:not(:last-child)::after { content: ", "; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 5mm; }
+.l-name { font-weight: 700; }
+.l-level::before { content: " – "; }
+.e-desc { margin-top: 0.4mm; }
+.tech { font-size: 9pt; color: #374151; }

@@ -1,1 +1,33 @@
-/* placeholder until the template task */
+/* Skills-First: plain words, large readable type; skills and certificates in tinted panels before the work history. */
+@page { size: A4; margin: 13mm 17mm 12mm 17mm; }
+:root { --accent: {{ accent }}; }
+body { font-family: 'Inter', 'NotoSansBengali', sans-serif; font-size: 9.7pt; line-height: 1.42; color: #1f2937; }
+h1 { font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 700; font-size: 25pt; line-height: 1.1; color: #111827; }
+.headline { margin-top: 1.6mm; font-size: 12.5pt; font-weight: 600; color: var(--accent); }
+.contact { margin-top: 3mm; padding: 2.6mm 3.5mm; background: #f3f4f6; border-radius: 1.5mm; font-size: 9.4pt; }
+.ci + .ci::before { content: "   ·   "; white-space: pre; color: #6b7280; }
+.sec { margin-top: 4.6mm; }
+h2 { font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 700; font-size: 13pt; color: #111827; margin-bottom: 2.6mm; display: flex; align-items: center; }
+h2::before { content: ""; display: inline-block; width: 2.6mm; height: 5mm; background: var(--accent); margin-right: 2.6mm; border-radius: 0.6mm; }
+.sec-skills, .sec-certifications, .sec-licenses { padding: 4mm 5mm 3mm; border: 0.8pt solid var(--accent); border-radius: 2mm; background: #fafafa; }
+.skgroup { margin-bottom: 2.4mm; }
+.sk-name { display: block; font-weight: 700; color: #111827; margin-bottom: 0.8mm; }
+.chip { display: inline-block; margin: 0 1.4mm 1.2mm 0; padding: 0.4mm 2.4mm; border: 0.7pt solid #9ca3af; border-radius: 2.6mm; background: #fff; font-size: 9pt; }
+.entry { margin-bottom: 2.8mm; }
+.e-title { font-weight: 700; color: #111827; font-size: 10.6pt; }
+.e-date { font-size: 9.2pt; color: #374151; font-weight: 600; }
+.e-sub { color: #374151; }
+.e-org { font-weight: 600; }
+.e-loc { color: #4b5563; }
+.e-loc::before { content: " · "; }
+.sec-certifications .entry, .sec-licenses .entry { margin-bottom: 2.4mm; }
+ul.bul { margin: 1.2mm 0 0 4.6mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 1mm; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 6mm; }
+.l-name { font-weight: 700; }
+.l-level::before { content: " – "; }
+.e-desc { margin-top: 0.6mm; }
+.tech { font-size: 9.2pt; color: #4b5563; margin-top: 0.8mm; }
+ol.pubs { margin-left: 5.5mm; }
+ol.pubs li { margin-bottom: 1.6mm; }

@@ -1,2 +1,13 @@
-<!doctype html>
-<html><body></body></html>
+{% from "_partials/lib.html" import contact, secs, photo with context %}<!doctype html>
+<html lang="{{ lang }}"><head><meta charset="utf-8"><style>{{ css|safe }}</style></head><body>
+<aside class="side">
+  {{ photo('round') }}
+  <div class="contact">{{ contact() }}</div>
+  {{ secs(side) }}
+</aside>
+<header class="hd">
+  <h1>{{ cv.name|t }}</h1>
+  <p class="headline">{{ cv.headline|t }}</p>
+</header>
+{{ secs(order) }}
+</body></html>

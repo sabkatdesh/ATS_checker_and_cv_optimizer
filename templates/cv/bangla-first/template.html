@@ -1,2 +1,15 @@
-<!doctype html>
-<html><body></body></html>
+{% from "_partials/lib.html" import contact, secs, personal with context %}<!doctype html>
+<html lang="{{ lang }}"><head><meta charset="utf-8"><style>{{ css|safe }}</style></head><body>
+{% set name_bn = cv.name_bn or cv.name %}<div class="topbar"></div><div class="pattern"></div>
+<header class="hd">
+  <div class="hd-l">
+    <h1>{{ name_bn|t }}</h1>
+    {% if cv.name != name_bn %}<p class="name-en">{{ cv.name|t }}</p>{% endif %}
+    <p class="headline">{{ cv.headline|t }}</p>
+    <p class="contact">{{ contact() }}</p>
+  </div>
+  {% if photo_src %}<div class="hd-r"><img class="photo" src="{{ photo_src }}" alt=""></div>{% endif %}
+</header>
+{% if cv.personal %}<section class="sec sec-personal"><h2 class="bi"><span class="h-bn">ব্যক্তিগত তথ্য</span><span class="h-en">Personal details</span></h2>{{ personal() }}</section>{% endif %}
+{{ secs(order) }}
+</body></html>

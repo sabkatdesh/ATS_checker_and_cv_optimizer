@@ -6,9 +6,11 @@ class CvPdfRenderer(Protocol):
         self,
         cv_data: Any,
         template_id: str = "classic",
-        accent_color: str = "#4361ee",
+        accent_color: str | None = None,
         bangla: bool = False,
         domain: str | None = None,
+        extras: Any = None,
+        photo_data_uri: str | None = None,
     ) -> bytes: ...
 
 

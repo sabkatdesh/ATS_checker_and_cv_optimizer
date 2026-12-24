@@ -1,1 +1,44 @@
-/* placeholder until the template task */
+/* Bangla-First: Bengali type leads (Noto Serif Bengali headings, Hind Siliguri body at 1.75), bilingual section titles,
+   optional photo, a thin woven-pattern strip under the top bar. */
+@page { size: A4; margin: 15mm 18mm 14mm 18mm; }
+:root { --accent: {{ accent }}; }
+body { font-family: 'HindSiliguri', 'Inter', sans-serif; font-size: 10pt; line-height: 1.5; color: #1b1f1d; }
+.topbar { height: 5mm; background: var(--accent); margin: -15mm -18mm 0; }
+.pattern { height: 1.6mm; margin: 0 -18mm 7mm; background: repeating-linear-gradient(90deg, var(--accent) 0, var(--accent) 2.4mm, #ffffff 2.4mm, #ffffff 3.6mm); opacity: .55; }
+.hd { display: flex; justify-content: space-between; gap: 8mm; align-items: flex-start; }
+.hd-l { flex: 1 1 auto; min-width: 0; }
+.hd-r { flex: 0 0 30mm; }
+.photo { width: 30mm; height: 38mm; border: 0.8pt solid var(--accent); padding: 0.8mm; }
+h1 { font-family: 'NotoSerifBengali', serif; font-weight: 700; font-size: 25pt; line-height: 1.35; color: var(--accent); }
+.name-en { font-family: 'Inter', sans-serif; font-size: 11pt; color: #4b5563; margin-top: 0.4mm; line-height: 1.4; }
+.headline { font-family: 'NotoSerifBengali', serif; font-weight: 600; font-size: 12pt; margin-top: 1.6mm; color: #111827; line-height: 1.6; }
+.contact { margin-top: 2mm; font-size: 9.2pt; color: #374151; line-height: 1.6; }
+.ci + .ci::before { content: "   |   "; white-space: pre; color: #9ca3af; }
+.sec { margin-top: 4.6mm; }
+h2.bi { display: flex; align-items: baseline; gap: 3mm; border-bottom: 1pt solid var(--accent); padding-bottom: 0.4mm; margin-bottom: 2.4mm; }
+.h-bn { font-family: 'NotoSerifBengali', serif; font-weight: 700; font-size: 14pt; color: var(--accent); line-height: 1.5; }
+.h-en { font-family: 'Inter', sans-serif; font-weight: 500; font-size: 8.6pt; color: #4b5563; letter-spacing: .04em; }
+.entry { margin-bottom: 2.6mm; }
+.e-title { font-weight: 700; color: #111827; }
+.e-org { color: #1f2937; }
+.e-date { font-size: 9.2pt; color: #374151; }
+.e-loc::before { content: " · "; }
+ul.bul { margin: 0.6mm 0 0 5mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 0.4mm; }
+.pd { display: block; margin: 0; padding: 1mm 3mm; background: #f4f8f5; border-left: 1.4mm solid var(--accent); }
+.pd-row { display: flex; gap: 3mm; padding: 0.2mm 0; }
+.pd dt { flex: 0 0 34mm; font-weight: 600; margin: 0; }
+.pd dt::after { content: " :"; }
+.pd dd { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.skgroup { margin-bottom: 0.8mm; }
+.sk-name { font-weight: 700; margin-right: 1.5mm; }
+.sk-name::after { content: ":"; }
+.chip:not(:last-child)::after { content: ", "; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 6mm; }
+.l-name { font-weight: 700; }
+.l-level::before { content: " – "; }
+.e-desc { margin-top: 0.4mm; }
+.tech { font-size: 9pt; color: #374151; }
+ol.pubs { margin-left: 6mm; }
+.bn { line-height: 1.72; }

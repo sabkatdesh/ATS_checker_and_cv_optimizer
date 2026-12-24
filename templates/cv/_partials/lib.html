@@ -44,7 +44,7 @@
 {%- endmacro %}
 
 {% macro sec(key, cls='') -%}
-{%- if has(key) %}<section class="sec sec-{{ key }} {{ cls }}">{{ heading(key) }}{{ body(key) }}</section>{% endif -%}
+{%- if has(key) %}<section class="sec sec-{{ key }} {{ cls }}">{{ heading(key) }}{% if 'gutter' in cls %}<div class="sbody">{{ body(key) }}</div>{% else %}{{ body(key) }}{% endif %}</section>{% endif -%}
 {%- endmacro %}
 
 {% macro secs(keys, cls='') -%}{% for k in keys %}{{ sec(k, cls) }}{% endfor %}{%- endmacro %}

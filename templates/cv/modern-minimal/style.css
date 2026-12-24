@@ -1,1 +1,31 @@
-/* placeholder until the template task */
+/* Modern Minimal: Inter, a 36mm label gutter, whitespace. The accent colours only the name. */
+@page { size: A4; margin: 16mm 20mm 14mm 20mm; }
+:root { --accent: {{ accent }}; }
+body { font-family: 'Inter', 'NotoSansBengali', sans-serif; font-size: 9.3pt; line-height: 1.45; color: #1f2937; }
+.hd { margin-bottom: 6mm; }
+h1 { font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 600; font-size: 29pt; line-height: 1.1; color: var(--accent); }
+.headline { font-size: 12pt; margin-top: 2mm; color: #374151; }
+.contact { margin-top: 3.5mm; font-size: 8.8pt; color: #4b5563; }
+.ci + .ci::before { content: "  ·  "; color: #9ca3af; }
+.sec { display: flex; margin-top: 5mm; }
+.sbody { flex: 1 1 auto; min-width: 0; margin-left: 4mm; }
+h2 { flex: 0 0 28mm; margin-top: 0.4mm; font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 600; font-size: 9.6pt; color: #4b5563; }
+.entry { margin-bottom: 3.4mm; }
+.e-title { font-weight: 600; color: #111827; }
+.e-date { font-size: 8.8pt; color: #4b5563; }
+.e-sub { color: #4b5563; margin-top: 0.2mm; }
+.e-loc::before { content: " · "; }
+ul.bul { margin-top: 1.2mm; list-style: none; }
+ul.bul li { position: relative; padding-left: 4mm; margin-bottom: 0.8mm; }
+ul.bul li::before { content: "–"; position: absolute; left: 0; color: #6b7280; }
+.skgroup { margin-bottom: 1.2mm; }
+.sk-name { display: block; font-weight: 600; color: #111827; }
+.chip:not(:last-child)::after { content: "  ·  "; color: #9ca3af; white-space: pre; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 5mm; }
+.l-name { font-weight: 600; }
+.l-level { color: #4b5563; margin-left: 1.5mm; }
+.e-desc { margin-top: 0.6mm; }
+.tech { margin-top: 0.8mm; font-size: 8.8pt; color: #4b5563; }
+ol.pubs { margin-left: 5mm; }
+ol.pubs li { margin-bottom: 1.6mm; }

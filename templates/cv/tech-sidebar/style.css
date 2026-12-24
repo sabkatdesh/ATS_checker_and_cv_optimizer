@@ -1,1 +1,41 @@
-/* placeholder until the template task */
+/* Tech Sidebar: dark 62mm sidebar painted as the page background (so it continues on page 2). The sidebar text is
+   absolutely positioned on page 1; very long sidebar content is clipped at the page bottom (a known limit, see the notes). */
+@page { size: A4; margin: 16mm 14mm 14mm 76mm; background: linear-gradient(to right, #111827 62mm, #ffffff 62mm) no-repeat; background-origin: border-box; background-size: 210mm 297mm; background-position: -76mm -16mm; }
+:root { --accent: {{ accent }}; }
+body { font-family: 'Inter', 'NotoSansBengali', sans-serif; font-size: 9.3pt; line-height: 1.48; color: #1f2937; }
+.side { position: absolute; left: -76mm; top: -16mm; width: 62mm; padding: 16mm 6mm 0 8mm; color: #e5e7eb; font-size: 8.6pt; line-height: 1.45; }
+.side .contact { margin-bottom: 6mm; }
+.side .ci { display: block; margin-bottom: 1.6mm; color: #f3f4f6; }
+.side h2 { font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 600; font-size: 9.6pt; color: #fff; padding-bottom: 1.2mm; margin: 5.5mm 0 2.4mm; border-bottom: 1.6pt solid var(--accent); }
+.side h2::after { display: none; }
+.side .sec { margin-top: 0; }
+.side .skgroup { margin-bottom: 2.4mm; }
+.side .sk-name { display: block; font-weight: 600; color: #fff; margin-bottom: 0.8mm; }
+.side .chip { display: inline-block; font-size: 8pt; padding: 0.5mm 2mm; margin: 0 1mm 1mm 0; border: 0.6pt solid #6b7280; border-radius: 2mm; color: #f3f4f6; }
+.side .entry { margin-bottom: 2.2mm; }
+.side .e-top { display: block; }
+.side .e-title { font-weight: 600; color: #fff; }
+.side .e-date { display: block; color: #cbd5e1; font-size: 8pt; }
+.side .e-sub { color: #cbd5e1; }
+.side .langs li { margin-bottom: 0.8mm; }
+.side .l-name { font-weight: 600; color: #fff; }
+.side .l-level { margin-left: 1.5mm; color: #cbd5e1; }
+h1 { font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 700; font-size: 26pt; line-height: 1.08; }
+.headline { margin-top: 1.6mm; font-size: 12pt; font-weight: 600; color: var(--accent); }
+.hd { margin-bottom: 2mm; }
+.sec { margin-top: 5.4mm; }
+h2 { font-family: 'InterTight', 'NotoSansBengali', sans-serif; font-weight: 700; font-size: 11pt; color: #111827; margin-bottom: 2.4mm; }
+h2::after { content: ""; display: block; width: 9mm; height: 1.4pt; margin-top: 1mm; background: var(--accent); }
+.entry { margin-bottom: 3.2mm; }
+.e-title { font-weight: 600; color: #111827; }
+.e-date { font-size: 8.6pt; color: #4b5563; }
+.e-sub { color: #374151; }
+.e-loc::before { content: " · "; }
+ul.bul { margin: 1mm 0 0 4mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 0.7mm; }
+.proj { padding-left: 3mm; border-left: 1.2pt solid var(--accent); }
+.tech { margin-top: 0.8mm; }
+.sec .chip { font-size: 8pt; padding: 0.3mm 1.6mm; margin-right: 1mm; background: #f1f5f9; border-radius: 1.2mm; color: #1f2937; }
+.e-desc { margin-top: 0.5mm; }
+ol.pubs { margin-left: 5mm; }
+.side .sec .chip { background: transparent; color: #f3f4f6; border: 0.6pt solid #6b7280; }

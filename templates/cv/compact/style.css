@@ -1,1 +1,31 @@
-/* placeholder until the template task */
+/* Compact: dense 8.7pt type, 12mm margins, so a long career fits two pages. */
+@page { size: A4; margin: 12mm 14mm 12mm 14mm; }
+:root { --accent: {{ accent }}; }
+body { font-family: 'InterTight', 'Inter', 'NotoSansBengali', sans-serif; font-weight: 500; font-size: 8.7pt; line-height: 1.28; color: #1f2937; }
+.hd { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 2mm; border-bottom: 1.4pt solid var(--accent); }
+.hd-l { flex: 1 1 auto; min-width: 0; }
+h1 { font-weight: 700; font-size: 18pt; line-height: 1.1; }
+.headline { font-size: 10pt; color: #374151; margin-top: 0.6mm; }
+.contact { flex: 0 1 62mm; text-align: right; font-size: 8.2pt; color: #374151; }
+.ci { display: block; }
+.sec { margin-top: 3mm; }
+h2 { font-weight: 700; font-size: 8.7pt; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); border-bottom: 0.5pt solid #cbd5e1; padding-bottom: 0.4mm; margin-bottom: 1.4mm; }
+.entry { margin-bottom: 1.6mm; }
+.e-title { font-weight: 700; color: #111827; }
+.e-date { font-size: 8.2pt; color: #374151; }
+.e-sub { color: #374151; }
+.e-loc::before { content: " · "; }
+ul.bul { margin: 0.3mm 0 0 3.6mm; list-style: disc outside; }
+ul.bul li { margin-bottom: 0.2mm; }
+.skgroup { margin-bottom: 0.4mm; }
+.sk-name { font-weight: 700; margin-right: 1.2mm; }
+.sk-name::after { content: ":"; }
+.chip:not(:last-child)::after { content: ", "; }
+.langs { list-style: none; }
+.langs li { display: inline; margin-right: 3mm; }
+.l-name { font-weight: 700; }
+.l-level::before { content: " – "; }
+.tech { font-size: 8pt; color: #374151; }
+ol.pubs { margin-left: 5mm; }
+ol.pubs li { margin-bottom: 0.9mm; }
+.sec-certifications .entry, .sec-awards .entry, .sec-teaching .entry, .sec-grants .entry { margin-bottom: 0.9mm; }

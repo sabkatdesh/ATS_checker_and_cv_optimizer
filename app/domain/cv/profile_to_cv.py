@@ -41,6 +41,9 @@ from app.domain.cv.universal_cv import (
 
 _ROW_METADATA = frozenset(
     {"user_id", "id", "preferred_template", "accent_color", "bangla_mode"}
+    # Printed on the CV page only (personal details, grants, teaching): never part of the CV
+    # data the pipeline reads or sends to a model.
+    | {"render_extras"}
     | {"created_at", "updated_at"}
 )
 _META = ("full_name", "email", "phone", "location", "linkedin")

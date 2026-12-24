@@ -1,2 +1,10 @@
-<!doctype html>
-<html><body></body></html>
+{% from "_partials/lib.html" import contact, secs, sec with context %}<!doctype html>
+<html lang="{{ lang }}"><head><meta charset="utf-8"><style>{{ css|safe }}</style></head><body>
+<header class="hd">
+  <h1>{{ cv.name|t }}</h1>
+  <p class="headline">{{ cv.headline|t }}</p>
+  <p class="contact">{{ contact() }}</p>
+</header>
+{% if has('licenses') %}<div class="reg">{{ sec('licenses') }}</div>{% endif %}
+{{ secs(order[1:] if has('licenses') else order) }}
+</body></html>

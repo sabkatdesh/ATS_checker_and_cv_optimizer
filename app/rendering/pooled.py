@@ -11,7 +11,13 @@ from app.rendering.process_pool import RenderPool
 
 
 def _render_cv(
-    cv_data: Any, template_id: str, accent_color: str, bangla: bool, domain: str | None
+    cv_data: Any,
+    template_id: str,
+    accent_color: str | None,
+    bangla: bool,
+    domain: str | None,
+    extras: Any = None,
+    photo_data_uri: str | None = None,
 ) -> bytes:
     from app.rendering.cv_pdf import PDFGenerator
 
@@ -21,6 +27,8 @@ def _render_cv(
         accent_color=accent_color,
         bangla=bangla,
         domain=domain,
+        extras=extras,
+        photo_data_uri=photo_data_uri,
     )
 
 
@@ -40,11 +48,15 @@ class PooledPdfRenderer:
         self,
         cv_data: Any,
         template_id: str = "classic",
-        accent_color: str = "#4361ee",
+        accent_color: str | None = None,
         bangla: bool = False,
         domain: str | None = None,
+        extras: Any = None,
+        photo_data_uri: str | None = None,
     ) -> bytes:
-        return self._pool.render(_render_cv, cv_data, template_id, accent_color, bangla, domain)
+        return self._pool.render(
+            _render_cv, cv_data, template_id, accent_color, bangla, domain, extras, photo_data_uri
+        )
 
 
 class PooledCoverLetterRenderer:

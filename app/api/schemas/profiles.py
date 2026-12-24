@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from app.rendering.extras import RenderExtras
+
 
 class ProfileUpdateRequest(BaseModel):
     # Core fields
@@ -29,6 +31,8 @@ class ProfileUpdateRequest(BaseModel):
     preferred_template: str | None = None
     accent_color: str | None = None
     bangla_mode: bool | None = None
+    # Shown on the printed CV only; never sent to a model. Unknown fields are refused.
+    render_extras: RenderExtras | None = None
 
 
 class ImportCVRequest(BaseModel):

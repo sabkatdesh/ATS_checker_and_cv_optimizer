@@ -43,3 +43,14 @@ class RenderExtras(BaseModel):
     personal_details: PersonalDetails | None = None
     grants: list[GrantEntry] = Field(default_factory=list, max_length=20)
     teaching: list[TeachingEntry] = Field(default_factory=list, max_length=30)
+
+
+def extras_from_profile(profile: dict[str, object] | None) -> RenderExtras | None:
+    """The saved render extras of a profile, or None when absent or no longer valid."""
+    raw = (profile or {}).get("render_extras")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return RenderExtras.model_validate(raw)
+    except ValueError:
+        return None

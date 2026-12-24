@@ -3,7 +3,14 @@ class FakePdfRenderer:
     raise_on_render: Exception | None = None
 
     def render(
-        self, cv_data, template_id="classic", accent_color="#4361ee", bangla=False, domain=None
+        self,
+        cv_data,
+        template_id="classic",
+        accent_color=None,
+        bangla=False,
+        domain=None,
+        extras=None,
+        photo_data_uri=None,
     ) -> bytes:
         type(self).calls.append(
             (
