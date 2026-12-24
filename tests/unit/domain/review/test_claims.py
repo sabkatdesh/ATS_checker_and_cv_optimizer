@@ -41,11 +41,32 @@ def test_rejecting_or_removing_the_line_resolves_it():
         assert open_hard([claim]) == 0
 
 
-def test_keeping_or_removing_the_claim_itself():
+def test_keeping_a_claim():
     [claim] = _views()
-    for choice in ("kept", "removed"):
-        [after] = _views(ReviewState(claims={claim.id: choice}))
-        assert (after.id, after.state) == (claim.id, choice)
+    [after] = _views(ReviewState(claims={claim.id: "kept"}))
+    assert (after.id, after.state) == (claim.id, "kept")
+
+
+def test_removed_counts_only_while_the_words_are_gone():
+    [claim] = _views()
+    state = ReviewState(claims={claim.id: "removed"})
+    [still_there] = _views(state)
+    assert still_there.state == "open"
+    state.lines = review(**{claim.line_id: "rejected"}).lines
+    [gone] = _views(state)
+    assert gone.state == "removed"
+
+
+def test_a_degree_claim_points_at_the_degree_line():
+    education = [{"degree": "PhD", "field_of_study": "Physics", "institution": "Dhaka University"}]
+    cv = rewritten(education=education)
+    evidence = build_evidence(source(), None)
+    flagged, _ = find_unsupported(evidence, cv)
+    report = TrustReport(status="fail", unsupported_claims=flagged)
+    lines = build_lines(source(), cv)
+    claims = view_claims(report, evidence, cv, lines, ReviewState())
+    degree = next(c for c in claims if c.kind == "degree")
+    assert degree.line_id == line(cv, "PhD").id
 
 
 def test_a_number_typed_by_the_person_is_from_you():

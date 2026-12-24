@@ -158,6 +158,10 @@ class SessionRepo(Protocol):
         """update() only while the row is still in expected_status; True when written."""
         ...
 
+    def update_if_rev(self, user_id: str, session_id: str, rev: int, /, **fields: Any) -> bool:
+        """update() only while the row's review_rev is still `rev`; True when written."""
+        ...
+
     def transition(
         self,
         user_id: str,

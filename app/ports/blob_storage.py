@@ -30,7 +30,11 @@ class BlobStorage(Protocol):
         """The object's bytes; StorageError when it cannot be read."""
         ...
 
-    def signed_url(self, bucket: str, path: str, ttl_s: int) -> str: ...
+    def signed_url(
+        self, bucket: str, path: str, ttl_s: int, *, download_name: str | None = None
+    ) -> str:
+        """With download_name the browser saves the file under that name."""
+        ...
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         """Remove every object under prefix; returns the number removed.
@@ -46,7 +50,13 @@ def render_path(user_id: str, session_id: str, kind: Literal["cv", "cover_letter
 
 
 def signed_url_for_user(
-    storage: BlobStorage, user_id: str, bucket: str, path: str, ttl_s: int
+    storage: BlobStorage,
+    user_id: str,
+    bucket: str,
+    path: str,
+    ttl_s: int,
+    *,
+    download_name: str | None = None,
 ) -> str:
     """Sign only objects inside the caller's own prefix; '.' and '..' segments are refused."""
     prefix = f"{user_id}/"
@@ -54,4 +64,4 @@ def signed_url_for_user(
     segments = rest.split("/")
     if not rest or any(seg in ("", ".", "..") for seg in segments):
         raise StorageError("Storage path is not owned by this user")
-    return storage.signed_url(bucket, path, ttl_s)
+    return storage.signed_url(bucket, path, ttl_s, download_name=download_name)

@@ -60,10 +60,16 @@ class SupabaseBlobStorage:
             raise StorageError("Storage download failed")
         return data
 
-    def signed_url(self, bucket: str, path: str, ttl_s: int) -> str:
-        res = self._call(
-            "signing", lambda: self._client.storage.from_(bucket).create_signed_url(path, ttl_s)
-        )
+    def signed_url(
+        self, bucket: str, path: str, ttl_s: int, *, download_name: str | None = None
+    ) -> str:
+        def sign() -> Any:
+            api = self._client.storage.from_(bucket)
+            if download_name is None:
+                return api.create_signed_url(path, ttl_s)
+            return api.create_signed_url(path, ttl_s, {"download": download_name})
+
+        res = self._call("signing", sign)
         url = res.get("signedURL") or res.get("signedUrl") or res.get("signed_url")
         if not isinstance(url, str) or not url:
             raise StorageError("Storage signing failed")

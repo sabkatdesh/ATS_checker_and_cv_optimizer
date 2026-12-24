@@ -181,8 +181,17 @@ class PgSessionRepo:
     ) -> bool:
         return self._write(user_id, session_id, expected_status, fields)
 
+    def update_if_rev(self, user_id: str, session_id: str, rev: int, /, **fields: Any) -> bool:
+        return self._write(user_id, session_id, None, fields, rev=rev)
+
     def _write(
-        self, user_id: str, session_id: str, expected_status: str | None, fields: JsonDict
+        self,
+        user_id: str,
+        session_id: str,
+        expected_status: str | None,
+        fields: JsonDict,
+        *,
+        rev: int | None = None,
     ) -> bool:
         check_update_columns(fields)
         if not fields or not is_uuid(session_id):
@@ -201,6 +210,9 @@ class PgSessionRepo:
         if expected_status is not None:
             sql += " and status = %(expected_status)s"
             params["expected_status"] = expected_status
+        if rev is not None:
+            sql += " and review_rev = %(expected_rev)s"
+            params["expected_rev"] = rev
         with map_db_errors(), self._pool.connection() as conn:
             cur = conn.execute(sql, params)
         return bool(cur.rowcount == 1)

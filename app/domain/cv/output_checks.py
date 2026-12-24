@@ -143,7 +143,7 @@ def remove_foreign_contacts(
     return cleaned, count + len(reset)
 
 
-def _strip_markup_text(text: str) -> str:
+def strip_markup_text(text: str) -> str:
     text = _HTML_TAG.sub("", text)
     text = _HEADER.sub("", text)
     text = _BOLD.sub(lambda m: m.group(1) or m.group(2), text)
@@ -154,4 +154,4 @@ def _strip_markup_text(text: str) -> str:
 
 def strip_markup[M: BaseModel](output: M) -> M:
     """Drop HTML tags and markdown emphasis, headers and backticks from every string field."""
-    return map_strings(output, _strip_markup_text)
+    return map_strings(output, strip_markup_text)

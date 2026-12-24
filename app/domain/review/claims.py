@@ -46,7 +46,17 @@ def _find_line(claim: UnsupportedClaim, lines: list[Line], review: ReviewState) 
             text = f" {normalise_text(text_of(line))} "
             if padded in text or (cut and f" {quote}" in text):
                 return line
-    return None
+    # "PhD Physics" is two fields: take the changed line whose words the claim contains
+    return next(
+        (
+            x
+            for x in here
+            if x.state in ("changed", "added")
+            and (words := normalise_text((x.after or "").split(" at ")[0]))
+            and f" {words} " in padded
+        ),
+        None,
+    )
 
 
 def view_claims(
@@ -69,10 +79,11 @@ def view_claims(
         judged = claim.layer == "judge"
         present = _quote(claim) in all_text if judged else ident in current
         state: ClaimState
-        if ident in review.claims:
-            state = review.claims[ident]
-        elif not present:
-            state = "resolved"
+        said = review.claims.get(ident)
+        if said == "kept":
+            state = "kept"
+        elif not present:  # "removed" holds only while the words are gone: undo reopens it
+            state = "removed" if said == "removed" else "resolved"
         else:
             state = "from_you" if edited else "open"
         return ClaimView(

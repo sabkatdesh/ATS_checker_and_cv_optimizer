@@ -47,7 +47,8 @@ def _greedy(scored: list[tuple[float, int, int]], taken: dict[int, int]) -> None
 
 
 def pair_entries(section: str, source: list[Any], rewritten: list[Any]) -> dict[int, int]:
-    """Rewritten index -> source index: by name first, then by equal dates."""
+    """Rewritten index -> source index: by name, then equal dates, then the organisation alone,
+    so a changed degree or title still shows as a change that can be undone."""
 
     def name_score(a: Any, s: Any) -> float:
         return token_set_ratio(" ".join(entry_name(section, a)), " ".join(entry_name(section, s)))
@@ -55,9 +56,13 @@ def pair_entries(section: str, source: list[Any], rewritten: list[Any]) -> dict[
     def same_dates(a: Any, s: Any) -> float:
         return float(_dates(a) == _dates(s) and any(_dates(a)))
 
+    def organisation(a: Any, s: Any) -> float:
+        return token_set_ratio(entry_name(section, a)[0], entry_name(section, s)[0])
+
     rules: list[tuple[Callable[[Any, Any], float], float]] = [
         (name_score, ENTRY_MATCH),
         (same_dates, 1),
+        (organisation, ENTRY_MATCH),
     ]
     taken: dict[int, int] = {}
     for score, floor in rules:

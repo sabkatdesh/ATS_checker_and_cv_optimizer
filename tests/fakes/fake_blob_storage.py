@@ -19,9 +19,12 @@ class FakeBlobStorage:
             raise StorageError("Storage download failed")
         return self.objects[(bucket, path)][0]
 
-    def signed_url(self, bucket: str, path: str, ttl_s: int) -> str:
+    def signed_url(
+        self, bucket: str, path: str, ttl_s: int, *, download_name: str | None = None
+    ) -> str:
         self.signed.append((bucket, path, ttl_s))
-        return f"https://signed.test/{bucket}/{path}?ttl={ttl_s}"
+        url = f"https://signed.test/{bucket}/{path}?ttl={ttl_s}"
+        return url if download_name is None else f"{url}&download={download_name}"
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         base = prefix.rstrip("/")

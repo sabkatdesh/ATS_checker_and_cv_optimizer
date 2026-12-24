@@ -125,10 +125,18 @@ def preview(
         c, user_id, session, template, accent, locale, watermark=not is_paid(session, template)
     )
     record = c.render_service.get_or_render(user_id, session.id, req)
-    return to_preview(c, user_id, record)
+    current = template_id == session.template_id and not record.watermarked
+    if current and record.id != session.current_render_id:
+        c.sessions.update_if_rev(
+            user_id, session.id, session.review_rev, current_render_id=record.id
+        )
+    return to_preview(c, user_id, record, blocked=session.open_claims > 0)
 
 
-def to_preview(c: Container, user_id: str, record: RenderRecord) -> Preview:
+def to_preview(
+    c: Container, user_id: str, record: RenderRecord, *, blocked: bool = False
+) -> Preview:
+    """`blocked` withholds the PDF link while a hard claim is undecided."""
     ttl = c.settings.storage.signed_url_ttl_s
 
     def sign(path: str) -> str:
@@ -140,7 +148,7 @@ def to_preview(c: Container, user_id: str, record: RenderRecord) -> Preview:
         page_count=record.page_count,
         pages=[sign(p) for p in record.page_paths],
         thumbnail_url=sign(record.thumbnail_path),
-        pdf_url=sign(record.pdf_path) if record.pdf_path else None,
+        pdf_url=sign(record.pdf_path) if record.pdf_path and not blocked else None,
         watermarked=record.watermarked,
         warnings=record.warnings,
         cached=record.cached,

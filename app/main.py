@@ -18,6 +18,7 @@ from app.api.routers import (
     photos,
     previews,
     profiles,
+    results,
     sessions,
     sessions_credits,
     templates,
@@ -68,6 +69,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(profiles.router)
     app.include_router(photos.router)
     app.include_router(previews.router)
+    app.include_router(results.router)
     app.include_router(templates.router)
     app.include_router(user_settings.router)
     app.include_router(billing.router)

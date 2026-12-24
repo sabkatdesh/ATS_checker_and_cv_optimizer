@@ -15,6 +15,7 @@ from app.ports.repositories import COVER_LETTER_RENDER
 from app.services.evidence import evidence_from, jd_fields, source_profile
 from app.services.finalize_cv import CvRender, render_cv
 from app.services.generation import DEEP_PASSES
+from app.services.review import open_claims_at_finish
 
 logger = logging.getLogger(__name__)
 PDF = "application/pdf"
@@ -154,6 +155,7 @@ def prepare_finish(
         paid = c.pricing.tiers[session.paid_tier or DEFAULT_TIER]
         undelivered += paid - c.pricing.tiers[DEFAULT_TIER]
     evidence = evidence_from(result)
+    open_claims = open_claims_at_finish(snapshot, tailored, result.get("trust_report"), evidence)
     fields = {
         **post,
         "jd_domain": domain,
@@ -169,6 +171,7 @@ def prepare_finish(
         "ai_cv": tailored,  # kept as written; review decisions never change it
         "score_before": ats_score_of(result.get("ats_before")),
         "evidence": evidence.model_dump(mode="json") if evidence else None,
+        "open_claims": open_claims,
     }
     if cv.fallback:
         fields["paid_tier"] = DEFAULT_TIER

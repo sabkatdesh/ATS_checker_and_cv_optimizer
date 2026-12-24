@@ -179,6 +179,15 @@ class MemorySessionRepo:
         row.update(fields)
         return True
 
+    def update_if_rev(self, user_id: str, session_id: str, rev: int, /, **fields: Any) -> bool:
+        self._enter("update_if_rev", (user_id, session_id, rev), fields)
+        check_update_columns(fields)
+        row = self._owned(user_id, session_id)
+        if row is None or int(row.get("review_rev") or 0) != rev:
+            return False
+        row.update(fields)
+        return True
+
     def transition(
         self,
         user_id: str,

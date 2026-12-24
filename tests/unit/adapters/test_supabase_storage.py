@@ -36,6 +36,16 @@ def test_signed_url_uses_ttl():
     bucket.create_signed_url.assert_called_once_with("u/s/cv.pdf", 600)
 
 
+def test_signed_url_can_name_the_download():
+    store, bucket = _store()
+    bucket.create_signed_url.return_value = {"signedURL": "https://x/y?token=t"}
+    assert (
+        store.signed_url("renders", "u/s/cv.pdf", 600, download_name="CV.pdf")
+        == "https://x/y?token=t"
+    )
+    bucket.create_signed_url.assert_called_once_with("u/s/cv.pdf", 600, {"download": "CV.pdf"})
+
+
 def test_signed_url_refuses_foreign_prefix():
     fake = FakeBlobStorage()
     with pytest.raises(StorageError):

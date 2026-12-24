@@ -49,7 +49,8 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "semantic_score": scores.get("semantic_score"),
         "improvement_score": scores.get("improvement_score"),
         "eligibility_score": scores.get("eligibility_score"),
-        "pdf_url": signed_pdf_url(c, user_id, row.pdf_path),
+        # no link while a hard claim is undecided
+        "pdf_url": None if row.open_claims else signed_pdf_url(c, user_id, row.pdf_path),
         "template_id": row.template_id,
         "domain": row.jd_domain,
         "cover_letter_requested": bool(row.options.get("cover_letter")),
