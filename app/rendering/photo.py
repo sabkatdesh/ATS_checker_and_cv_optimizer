@@ -102,14 +102,11 @@ def process_photo(
     img = _flatten(img)
     w, h = img.size
     if crop is not None:
-        img = img.crop(
-            (
-                round(crop.x * w),
-                round(crop.y * h),
-                round((crop.x + crop.w) * w),
-                round((crop.y + crop.h) * h),
-            )
-        )
+        left, top = round(crop.x * w), round(crop.y * h)
+        right, bottom = round((crop.x + crop.w) * w), round((crop.y + crop.h) * h)
+        if min(right - left, bottom - top) < MIN_SIDE:
+            raise PhotoRejected("PHOTO_TOO_SMALL")  # a sliver, or a crop too small to print
+        img = img.crop((left, top, right, bottom))
     side = min(img.size)
     left, top = (img.width - side) // 2, (img.height - side) // 2
     img = img.crop((left, top, left + side, top + side))

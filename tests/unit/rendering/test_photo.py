@@ -143,3 +143,11 @@ def test_rejection_messages_never_echo_content() -> None:
     with pytest.raises(PhotoRejected) as err:
         process_photo(b"%PDF-secret-name.jpg" + b"0" * 100)
     assert "secret" not in str(err.value)
+
+
+def test_a_sliver_crop_is_rejected_not_crashed() -> None:
+    buf = io.BytesIO()
+    Image.new("RGB", (4000, 4000), (200, 200, 200)).save(buf, "PNG")
+    with pytest.raises(PhotoRejected) as err:
+        process_photo(buf.getvalue(), crop=CropBox(0.5, 0.5, 1e-5, 1e-5))
+    assert err.value.code == "PHOTO_TOO_SMALL"

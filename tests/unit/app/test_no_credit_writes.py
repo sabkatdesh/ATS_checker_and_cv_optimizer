@@ -60,7 +60,7 @@ def test_render_path_and_storage_writers_use_the_user_root():
     writers = [
         _rel(p)
         for p in _py_files("app")
-        if re.search(r"\.(put|upload)\(", p.read_text("utf-8"))
+        if re.search(r"\.(put|upload)[(,]", p.read_text("utf-8"))
         and not _rel(p).startswith("app/adapters/storage/")
     ]
     # The finalize service (via render_path) and the photo service (via photo_path) write blobs;

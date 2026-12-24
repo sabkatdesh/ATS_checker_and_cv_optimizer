@@ -12,9 +12,11 @@ from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
 from app.api.idempotency import run_idempotent, run_idempotent_async
 from app.api.routers.jobs import cancel_status
+from app.api.routers.previews import render_errors
 from app.api.schemas.sessions import SwitchTemplateRequest
 from app.container import Container
 from app.domain.jobs.errors import JobNotCancellable
+from app.rendering.overflow import RenderTooLong
 from app.services.job_cancel import request_cancel
 from app.services.template_switch import (
     RenderFailed,
@@ -109,6 +111,8 @@ def _switch(
             "Cannot re-render",
             "This CV cannot be rendered again. Start a new generation.",
         ) from None
+    except RenderTooLong as exc:
+        raise render_errors(exc) from None
     except RenderFailed:
         raise AppError(
             "RENDER_FAILED",

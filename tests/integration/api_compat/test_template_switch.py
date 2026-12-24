@@ -48,6 +48,12 @@ def _charges(backend):
     return [-r["delta_balance"] for r in backend.credits.ledger_rows if r["kind"] == "tier_upgrade"]
 
 
+# A switch first renders the watermarked preview (to fail before charging); only the clean
+# render is the paid one.
+def _clean(ready):
+    return [c for c in ready.render_service.calls if not c[2].watermark]
+
+
 def test_an_upgrade_charges_the_difference_and_renders_the_new_template(client, ready):
     sid = _session(ready, cover_letter_text="letter")
     r = _switch(client, sid, "premium-one")
@@ -64,7 +70,7 @@ def test_an_upgrade_charges_the_difference_and_renders_the_new_template(client, 
         "succeeded",
     )
     assert ready.renders.rows[row["current_render_id"]]["template_id"] == "premium-one"
-    ((user, session, req),) = ready.render_service.calls
+    ((user, session, req),) = _clean(ready)
     assert (user, session) == (USER_A, sid)
     assert (req.cv, req.template_id, req.accent, req.locale, req.watermark) == (
         CV,
@@ -108,7 +114,7 @@ def test_a_replayed_key_charges_and_renders_once(client, ready):
     second = _switch(client, sid, "premium-one", headers)
     assert (second.status_code, second.json()) == (200, first.json())
     assert _charges(ready) == [4]
-    assert len(ready.render_service.calls) == 1
+    assert len(_clean(ready)) == 1
     other = _switch(client, sid, "designed-one", headers)
     assert (other.status_code, other.json()["code"]) == (422, "IDEMPOTENCY_MISMATCH")
 
@@ -130,7 +136,7 @@ def test_a_low_balance_is_refused_and_nothing_changes(client, ready):
     assert _charges(ready) == []
     assert ready.sessions.raw(sid)["paid_tier"] == "standard"
     assert ready.sessions.raw(sid)["template_id"] == "classic"
-    assert ready.render_service.calls == []
+    assert _clean(ready) == []
 
 
 @pytest.mark.parametrize(
@@ -142,7 +148,7 @@ def test_only_a_succeeded_session_can_switch(client, ready, status):
     r = _switch(client, sid, "classic")
     assert (r.status_code, r.json()["code"]) == (409, "SESSION_NOT_FINISHED")
     assert _charges(ready) == []
-    assert ready.render_service.calls == []
+    assert _clean(ready) == []
 
 
 def test_a_session_without_a_stored_cv_cannot_be_re_rendered(client, ready):
@@ -231,3 +237,14 @@ def test_concurrent_upgrades_charge_only_up_to_the_highest_tier(client, ready, a
     assert sum(_charges(ready)) == 4
     assert ready.credits.balance(USER_A) == (96, 0)
     assert ready.sessions.raw(sid)["paid_tier"] == "premium"
+
+
+def test_a_cv_too_long_to_render_is_refused_before_any_charge(client, ready):
+    from app.rendering.overflow import RenderTooLong
+
+    sid = _session(ready)
+    ready.render_service.error = RenderTooLong(7)
+    r = _switch(client, sid, "premium-one")
+    assert (r.status_code, r.json()["code"]) == (422, "RENDER_TOO_LONG")
+    assert _charges(ready) == []
+    assert ready.sessions.raw(sid)["paid_tier"] == "standard"

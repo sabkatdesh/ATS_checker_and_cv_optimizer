@@ -24,6 +24,8 @@ _ATTACH = (
 _DETACH = (
     "update public.master_profiles set photo_id = null where user_id = %(user_id)s and is_default"
 )
+# One writer per user at a time, so two uploads cannot both see the same previous photo.
+_LOCK = "select pg_advisory_xact_lock(hashtextextended(%(user_id)s, 0))"
 _DELETE = "delete from public.photos where id = %(id)s and user_id = %(user_id)s"
 
 
@@ -38,6 +40,7 @@ class PgPhotoRepo:
 
     def replace(self, user_id: str, photo: JsonDict) -> JsonDict | None:
         with map_db_errors(), self._pool.connection() as conn:
+            conn.execute(_LOCK, {"user_id": user_id})
             previous = conn.execute(_CURRENT, {"user_id": user_id}).fetchone()
             conn.execute(_INSERT, {**photo, "user_id": user_id})
             conn.execute(_ATTACH, {"user_id": user_id, "id": photo["id"], "empty": Jsonb({})})
@@ -47,6 +50,7 @@ class PgPhotoRepo:
 
     def clear(self, user_id: str) -> JsonDict | None:
         with map_db_errors(), self._pool.connection() as conn:
+            conn.execute(_LOCK, {"user_id": user_id})
             previous = conn.execute(_CURRENT, {"user_id": user_id}).fetchone()
             if not previous:
                 return None

@@ -51,6 +51,15 @@ def switch_template(c: Container, user_id: str, session_id: str, template_id: st
     if template is None:
         raise UnknownTemplate(template_id)
     service = c.credits_service
+    # A CV too long for any page budget fails here, before anything is charged. The watermarked
+    # render is the one the user just previewed, so it is normally a cache hit.
+    try:
+        probe = render_request(c, user_id, session, template, None, None, watermark=True)
+        c.render_service.get_or_render(user_id, session.id, probe)
+    except RenderTooLong:
+        raise
+    except Exception:  # noqa: S110 - anything else surfaces again, typed, in the real render
+        pass
     upgrade = service.upgrade(user_id, session.id, str(template["tier"]))
     chosen = str(template["id"])
     try:

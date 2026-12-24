@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -69,7 +70,8 @@ async def upload_photo(
             raise PhotoRejected("PHOTO_TYPE")
         raw = await upload.read(MAX_BYTES + 1)
         crop = _crop({k: str(v) for k, v in form.items() if k in _CROP_FIELDS})
-        return c.photos.upload(user_id, raw, crop)
+        # Decoding and storage are blocking work: keep them off the event loop.
+        return await asyncio.to_thread(c.photos.upload, user_id, raw, crop)
     except PhotoRejected as exc:
         raise _rejected(exc.code) from None
     except (ValueError, KeyError):  # malformed multipart
