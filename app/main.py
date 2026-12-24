@@ -14,6 +14,7 @@ from app.api.routers import (
     jd,
     job_events,
     jobs,
+    letter_jobs,
     payments,
     photos,
     previews,
@@ -77,6 +78,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(sessions.router)
     app.include_router(sessions_credits.router)
     app.include_router(cover_letters.router)
+    app.include_router(letter_jobs.router)
     app.include_router(jobs.router)
     app.include_router(job_events.router)
     return app

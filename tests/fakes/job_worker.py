@@ -18,6 +18,7 @@ from app.pipeline.runner import JobRunner
 from app.ports.jobs import JobRow
 from app.ports.queue import Handlers
 from app.workers.run_gate import RunGate
+from app.workers.tasks.cover_letter import cover_letter
 from app.workers.tasks.enforce_cancel import enforce_cancel
 from app.workers.tasks.generate import generate
 from app.workers.tasks.import_profile import import_profile
@@ -34,6 +35,7 @@ def worker_handlers(c: Container, *, cooperative_cancel: bool = True) -> Handler
             "generate": generate,
             "resume": resume,
             "resume_cover_letter": resume_cover_letter,
+            "cover_letter": cover_letter,
             "import_profile": import_profile,
             "enforce_cancel": enforce_cancel,
         }
@@ -48,6 +50,7 @@ def worker_handlers(c: Container, *, cooperative_cancel: bool = True) -> Handler
         "generate": runner("generate"),
         "resume": runner("resume"),
         "resume_cover_letter": runner("resume_cover_letter"),
+        "cover_letter": cover_letter,
         "import_profile": import_profile,
         "enforce_cancel": enforce_cancel,
     }

@@ -95,6 +95,15 @@ def _bind(name: str, fn: NodeFn, deps: PipelineDeps) -> BoundNode:
     return node
 
 
+def build_letter_graph(deps: PipelineDeps) -> StateGraph:
+    """Only the letter node, for a letter ordered after the CV was finished."""
+    workflow = StateGraph(PipelineState)
+    workflow.add_node("cover_letter", _bind("cover_letter", cover_letter, deps))
+    workflow.add_edge(START, "cover_letter")
+    workflow.add_edge("cover_letter", END)
+    return workflow
+
+
 def build_state_graph(deps: PipelineDeps) -> StateGraph:
     """The uncompiled graph; PipelineService compiles it with each run's checkpointer."""
     workflow = StateGraph(PipelineState)

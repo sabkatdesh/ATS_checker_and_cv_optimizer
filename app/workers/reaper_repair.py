@@ -24,6 +24,7 @@ from app.services.job_finish import (
     finish_session_ended,
     persisted_progress,
 )
+from app.services.job_settle import LETTER, settle_letter
 from app.services.settlement import settle_session
 from app.services.terminal import drop_checkpoints, finish_session
 from app.workers.reaper_rules import each
@@ -106,13 +107,29 @@ async def _settle_orphan(c: Container, job: JobRow) -> str | None:
 
 
 def _settle(c: Container, job: JobRow) -> str | None:
+    if job.kind == LETTER:
+        return "settled" if settle_letter(c, job, _letter_ending(c, job)) else None
     if job.session_id is None:
         return None
     outcome, progress, undelivered = _ending(c, job)
     captured = settle_session(
-        c, job.user_id, job.session_id, outcome, progress, undelivered=undelivered
+        c,
+        job.user_id,
+        job.session_id,
+        outcome,
+        progress,
+        undelivered=undelivered,
+        reservation_id=job.reservation_id,
     )
     return None if captured is None else "settled"
+
+
+def _letter_ending(c: Container, job: JobRow) -> Outcome:
+    if job.status != "succeeded" or job.error_code is not None:
+        return "failed"
+    session = c.sessions.get(job.user_id, str(job.session_id))
+    delivered = session is not None and session.cover_letter_text is not None
+    return "succeeded" if delivered else "failed"
 
 
 def _ending(c: Container, job: JobRow) -> tuple[Outcome, Progress, int]:

@@ -1,7 +1,9 @@
 from collections.abc import Callable, Coroutine, Mapping
 from typing import Any, Literal, Protocol
 
-TaskName = Literal["generate", "resume", "resume_cover_letter", "import_profile", "enforce_cancel"]
+TaskName = Literal[
+    "generate", "resume", "resume_cover_letter", "cover_letter", "import_profile", "enforce_cancel"
+]
 
 # A worker function as Arq calls it: (ctx, job_id, enqueue_seq). ctx["job_id"] is the arq id.
 TaskHandler = Callable[[dict[str, Any], str, int], Coroutine[Any, Any, object]]

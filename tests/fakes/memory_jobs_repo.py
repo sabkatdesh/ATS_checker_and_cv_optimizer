@@ -47,6 +47,12 @@ class MemoryJobsRepo:
                 return r
         return None
 
+    def letter_for_session(self, user_id: str, session_id: str) -> JobRow | None:
+        for r in reversed(list(self.rows.values())):  # insertion order = age
+            if (r.user_id, r.session_id, r.kind) == (user_id, session_id, "cover_letter"):
+                return r
+        return None
+
     def get_any(self, job_id: str) -> JobRow | None:
         return self.rows.get(job_id)
 

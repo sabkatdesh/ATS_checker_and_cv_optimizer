@@ -66,6 +66,11 @@ class PgJobsRepo:
     def for_session(self, user_id: str, session_id: str) -> JobRow | None:
         return self._one(q.FOR_SESSION, (user_id, session_id)) if is_uuid(session_id) else None
 
+    def letter_for_session(self, user_id: str, session_id: str) -> JobRow | None:
+        if not is_uuid(session_id):
+            return None
+        return self._one(q.LETTER_FOR_SESSION, (user_id, session_id))
+
     def get_any(self, job_id: str) -> JobRow | None:
         return self._one(q.GET_ANY, (job_id,)) if is_uuid(job_id) else None
 

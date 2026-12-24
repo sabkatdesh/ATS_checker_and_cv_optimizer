@@ -45,6 +45,12 @@ class FakePipeline:
         self.threads.add(thread_id)
         return self.result
 
+    async def aletter(
+        self, run_id: str, state: Any, *, hooks: Any = None, cancel: Any = None
+    ) -> dict:
+        self._enter("aletter", (run_id,), {"state": state})
+        return self.result
+
     def get_state(self, thread_id: str) -> dict:
         self._enter("get_state", (thread_id,), {})
         waiting = self.paused.get(thread_id, self.next_nodes)

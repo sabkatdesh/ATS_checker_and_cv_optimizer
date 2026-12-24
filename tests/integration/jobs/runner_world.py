@@ -11,7 +11,7 @@ from app.domain.match.schemas import Eligibility
 from app.domain.questions.schemas import GapQuestion, GapQuestions
 from app.domain.trust.judge import JudgeFindings
 from app.pipeline.checkpointer import MemoryCheckpointerFactory
-from app.pipeline.graph import build_state_graph
+from app.pipeline.graph import build_letter_graph, build_state_graph
 from app.pipeline.runner import JobRunner
 from app.pipeline.service import PipelineService
 from app.ports.credits import NewSession
@@ -52,9 +52,11 @@ def world(steps: dict[str, list[Outcome]], clock=None) -> tuple[FakeBackend, Con
     backend = FakeBackend(clock=clock or FrozenClock())
     backend.master_profiles.upsert_default(USER_A, persona_profile())
     fund(backend, USER_A, 100)
-    _, deps = deps_for(steps)
+    backend.gateway, deps = deps_for(steps)
     checkpoints = MemoryCheckpointerFactory()
-    pipeline = PipelineService(build_state_graph(deps), deps.runs, checkpoints)
+    pipeline = PipelineService(
+        build_state_graph(deps), deps.runs, checkpoints, build_letter_graph(deps)
+    )
     c = Container(
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),

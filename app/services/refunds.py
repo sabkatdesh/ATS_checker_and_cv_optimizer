@@ -7,6 +7,7 @@ from app.domain.jobs.status import TERMINAL
 from app.ports.credits import ReservationRow
 from app.ports.jobs import JobRow
 from app.services.job_finish import persisted_progress
+from app.services.job_settle import LETTER
 
 
 def _reservation(c: Container, job: JobRow) -> ReservationRow | None:
@@ -21,6 +22,8 @@ def refund_now(c: Container, job: JobRow) -> RefundData | None:
     held = _reservation(c, job)
     if job.status in TERMINAL or held is None or held.status != "held":
         return None
+    if job.kind == LETTER:  # nothing is delivered before the end
+        return RefundData(captured=0, released=held.amount)
     kept = capture_amount(held.amount, "cancelled", persisted_progress(job), c.pricing.refunds)
     return RefundData(captured=kept, released=held.amount - kept)
 

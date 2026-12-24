@@ -81,6 +81,7 @@ def test_status_maps_the_row_to_the_legacy_shape(client, backend):
         "expires_at": None,
         "title": None,
         "company": None,
+        "letter_job": None,
         "refund": None,
         "warnings": [],
         "open_claims": 0,

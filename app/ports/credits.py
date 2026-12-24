@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from app.ports.jobs import JobRow
 from app.ports.repositories import JsonDict
 
 
@@ -150,6 +151,14 @@ class GenerationStartRepo(Protocol):
 
     def count_today(self, user_id: str, day_start_utc: datetime) -> int:
         """The user's sessions created since `day_start_utc`; failed ones do not count."""
+        ...
+
+
+class LetterStartRepo(Protocol):
+    def start(self, job: JobRow, amount: int, per_hour: int) -> Started:
+        """In one transaction under the user's lock: the hourly limit, a hold of `amount` and
+        the letter job. Raises CreationRateLimited, LetterInProgress and the credit errors;
+        then nothing is written."""
         ...
 
 

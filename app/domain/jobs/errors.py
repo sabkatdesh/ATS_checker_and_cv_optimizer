@@ -21,6 +21,10 @@ class CreationRateLimited(Exception):  # noqa: N818 - the name is part of the st
         self.retry_after_s = retry_after_s
 
 
+class LetterInProgress(Exception):  # noqa: N818 - maps to LETTER_IN_PROGRESS
+    """A letter for this session is already queued, running or stopping."""
+
+
 class JobNotFound(Exception):  # noqa: N818 - maps to JOB_NOT_FOUND
     """No such job for this user (another user's job is not found either, never forbidden)."""
 

@@ -75,6 +75,7 @@ def _reloaded(c: Container, row: SessionRow, job: JobRow | None) -> JsonDict:
             events = c.job_events.after(job.id, 0, _MAX_EVENTS)
             asked = next((e.payload for e in reversed(events) if e.type == "question"), {})
     return {
+        "letter_job": _letter_job(c, row),
         "questions": list(asked.get("questions") or []),
         "expires_at": asked.get("expires_at") or expires_at,
         "title": row.jd_title,
@@ -82,6 +83,21 @@ def _reloaded(c: Container, row: SessionRow, job: JobRow | None) -> JsonDict:
         "refund": refund.model_dump() if refund is not None else None,
         "warnings": list((row.pipeline_summary or {}).get("warnings") or []),
         "open_claims": row.open_claims,
+    }
+
+
+def _letter_job(c: Container, row: SessionRow) -> JsonDict | None:
+    """The newest letter order of a finished CV, with what it cost once it has ended."""
+    if row.status != "succeeded":
+        return None
+    job = c.jobs.letter_for_session(row.user_id, row.id)
+    if job is None:
+        return None
+    refund = settled_refund(c, job)
+    return {
+        "id": job.id,
+        "status": job.status,
+        "refund": refund.model_dump() if refund is not None else None,
     }
 
 

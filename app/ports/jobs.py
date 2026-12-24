@@ -83,6 +83,10 @@ class JobsRepo(Protocol):
     # user-scoped
     def get(self, user_id: str, job_id: str) -> JobRow | None: ...
     def for_session(self, user_id: str, session_id: str) -> JobRow | None: ...
+    def letter_for_session(self, user_id: str, session_id: str) -> JobRow | None:
+        """The newest cover letter job of this user's session."""
+        ...
+
     def request_cancel(
         self, user_id: str, job_id: str, now: datetime, *, new_only: bool = False
     ) -> JobRow | None:

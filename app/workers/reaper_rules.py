@@ -52,6 +52,8 @@ def task_for(job: JobRow) -> TaskName:
     """The task the job was on: a pending reply in `input` names its resume."""
     if job.kind == "import_profile":
         return "import_profile"
+    if job.kind == "cover_letter":
+        return "cover_letter"
     reply = job.input or {}
     if "reply" in reply:
         return "resume"

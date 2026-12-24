@@ -39,7 +39,8 @@ from app.ports.jobs import REFUND_ORDER, JobRow
 from app.ports.repositories import JsonDict
 from app.services.finalize import SessionFinish
 from app.services.job_events import emit
-from app.services.settlement import settle_session
+from app.services.job_settle import LETTER, settle_job
+from app.services.letter_finish import finish_letter
 from app.services.terminal import finish_session
 
 _log = structlog.get_logger("jobs")
@@ -62,20 +63,6 @@ def persisted_progress(row: JobRow) -> Progress:
     return cast(Progress, value) if value in REFUND_ORDER else "not_analysed"
 
 
-def _settle(
-    c: Container, row: JobRow, outcome: Outcome, progress: Progress, undelivered: int
-) -> RefundData | None:
-    if row.session_id is None:
-        return None
-    reservation = c.credit_ops.open_reservation(row.user_id, row.session_id)
-    captured = settle_session(
-        c, row.user_id, row.session_id, outcome, progress, undelivered=undelivered
-    )
-    if captured is None or reservation is None:
-        return None
-    return RefundData(captured=captured, released=reservation.amount - captured)
-
-
 def _mirror_and_settle(
     c: Container,
     row: JobRow,
@@ -92,6 +79,8 @@ def _mirror_and_settle(
     settlement, which the job's CAS already awarded to this finisher. A success whose session
     write is lost never reached the user, so nothing is captured: if the write failed, the
     session is failed when it still can be; if the session had already ended, it stands."""
+    if row.kind == LETTER:  # its session stays succeeded
+        return finish_letter(c, row, outcome, fields)
     delivered = row.session_id is None
     if row.session_id is not None:
         session = None
@@ -114,7 +103,7 @@ def _mirror_and_settle(
     if outcome in ("succeeded", "ineligible") and not delivered:
         _log.warning("job.delivery_lost", job_id=row.id)
         outcome = "failed"
-    return _settle(c, row, outcome, progress, undelivered), delivered
+    return settle_job(c, row, outcome, progress, undelivered), delivered
 
 
 def _fail_undelivered(c: Container, row: JobRow, expected: str | None) -> None:
@@ -251,7 +240,7 @@ async def finish_session_ended(c: Container, job: JobRow) -> bool:
     row = await _transition(c, job, "cancel", error_code=SESSION_ENDED)
     if row is None or row.status != "cancelled":
         return False
-    refund = await asyncio.to_thread(_settle, c, row, "failed", persisted_progress(row), 0)
+    refund = await asyncio.to_thread(settle_job, c, row, "failed", persisted_progress(row))
     await _emit(c, job.id, "error", _error(SESSION_ENDED, refund))
     return True
 

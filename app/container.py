@@ -26,7 +26,7 @@ from app.container_jobs import JobPorts, JobsWiring
 from app.container_render import RenderWiring
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
-from app.pipeline.graph import build_state_graph
+from app.pipeline.graph import build_letter_graph, build_state_graph
 from app.pipeline.prompts.loader import PromptLibrary
 from app.pipeline.service import PipelineService
 from app.ports.auth import TokenVerifier
@@ -80,7 +80,8 @@ def _default_pipeline(
     checkpoints: CheckpointerFactory,
 ) -> PipelineRunner:
     deps = PipelineDeps(gateway=gateway, prompts=prompts, settings=settings.pipeline)
-    return PipelineService(build_state_graph(deps), deps.runs, checkpoints)
+    graph, letter = build_state_graph(deps), build_letter_graph(deps)
+    return PipelineService(graph, deps.runs, checkpoints, letter)
 
 
 def _default_checkpointer(

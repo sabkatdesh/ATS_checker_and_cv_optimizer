@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from app.pipeline.hooks import NodeHooks
-    from app.pipeline.state import RunOptions
+    from app.pipeline.state import PipelineState, RunOptions
     from app.pipeline.summary import SessionSummary
     from app.ports.llm import CancelToken
 
@@ -78,6 +78,17 @@ class PipelineRunner(Protocol):
         cancel: "CancelToken | None" = None,
     ) -> JsonDict:
         """Finish a run paused at the letter options without the letter."""
+        ...
+
+    async def aletter(
+        self,
+        run_id: str,
+        state: "PipelineState",
+        *,
+        hooks: "NodeHooks | None" = None,
+        cancel: "CancelToken | None" = None,
+    ) -> JsonDict:
+        """Write only a cover letter from a finished run's CV and job post."""
         ...
 
     async def acontinue(

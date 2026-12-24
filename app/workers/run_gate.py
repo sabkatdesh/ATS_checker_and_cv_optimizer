@@ -1,4 +1,4 @@
-"""How many heavy runs (generate, resume, resume_cover_letter, import_profile) go at once.
+"""How many heavy runs (the pipeline, letter and import tasks) go at once.
 
 Arq gets one slot more than `max_runs`, so the reaper cron and enforce_cancel always find one.
 That only holds if a run waiting for its turn does not sit in a slot: with every run slot taken

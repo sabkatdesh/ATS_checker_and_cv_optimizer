@@ -31,6 +31,7 @@ def test_worker_settings_registers_functions():
     kw = mod.worker_kwargs(_settings())
     names = sorted(f.name for f in kw["functions"])
     assert names == [
+        "cover_letter",
         "enforce_cancel",
         "generate",
         "import_profile",
@@ -69,7 +70,14 @@ def test_worker_settings_follow_queue_settings():
 
 def test_worker_builds_an_arq_worker_without_connecting():
     worker = Worker(**mod.worker_kwargs(_settings()))
-    tasks = {"generate", "resume", "resume_cover_letter", "import_profile", "enforce_cancel"}
+    tasks = {
+        "generate",
+        "resume",
+        "resume_cover_letter",
+        "cover_letter",
+        "import_profile",
+        "enforce_cancel",
+    }
     assert set(worker.functions) == tasks | {"cron:reap"}
     assert worker.allow_abort_jobs is True
 

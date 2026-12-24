@@ -14,6 +14,7 @@ import structlog
 from app.adapters.clock import SystemClock
 from app.adapters.db.job_events_repo import PgJobEventsRepo
 from app.adapters.db.jobs_repo import PgJobsRepo
+from app.adapters.db.letter_start_repo import PgLetterStartRepo
 from app.adapters.progress.memory_bus import MemoryBus
 from app.adapters.progress.redis_bus import RedisBus
 from app.adapters.queue.arq_queue import ArqQueue
@@ -22,6 +23,7 @@ from app.adapters.ratelimit.memory_limiter import MemoryLimiter
 from app.adapters.ratelimit.redis_limiter import RedisLimiter
 from app.config.settings import AppSettings
 from app.ports.clock import Clock
+from app.ports.credits import LetterStartRepo
 from app.ports.jobs import JobEventsRepo, JobsRepo
 from app.ports.progress import ProgressBus
 from app.ports.queue import JobQueue
@@ -47,6 +49,7 @@ class JobPorts:
     limiter: RateLimiter | None = None
     clock: Clock | None = None
     render_pool: RenderPool | None = None  # set by the worker; None renders in process
+    letter_start: LetterStartRepo | None = None
 
 
 class JobsWiring:
@@ -67,6 +70,7 @@ class JobsWiring:
         self._queue, self._jobs, self._job_events = p.queue, p.jobs, p.job_events
         self._bus, self._limiter = p.bus, p.limiter
         self._render_pool = p.render_pool
+        self._letter_start = p.letter_start
 
     @property
     def queue(self) -> JobQueue:
@@ -108,6 +112,13 @@ class JobsWiring:
             if self._jobs is None:
                 self._jobs = PgJobsRepo(self.pool)
             return self._jobs
+
+    @property
+    def letter_start(self) -> LetterStartRepo:
+        with self._lock:
+            if self._letter_start is None:
+                self._letter_start = PgLetterStartRepo(self.pool)
+            return self._letter_start
 
     @property
     def job_events(self) -> JobEventsRepo:

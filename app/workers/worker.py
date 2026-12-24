@@ -34,6 +34,7 @@ from app.workers.reaper import reap
 from app.workers.restart import keep_running, run_worker
 from app.workers.run_gate import MAX_TRIES, RunGate
 from app.workers.shutdown import graceful_shutdown
+from app.workers.tasks.cover_letter import cover_letter
 from app.workers.tasks.enforce_cancel import enforce_cancel
 from app.workers.tasks.generate import generate
 from app.workers.tasks.import_profile import import_profile
@@ -41,7 +42,7 @@ from app.workers.tasks.resume import resume, resume_cover_letter
 
 _log = structlog.get_logger("worker")
 
-RUNS = (generate, resume, resume_cover_letter, import_profile)  # through the RunGate
+RUNS = (generate, resume, resume_cover_letter, cover_letter, import_profile)  # through the RunGate
 CRON_JOBS = (cron(reap, second=0),)  # every minute
 
 

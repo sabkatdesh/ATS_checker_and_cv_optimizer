@@ -35,6 +35,7 @@ from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_generation_start import MemoryGenerationStart
 from tests.fakes.memory_idempotency import MemoryIdempotencyStore
 from tests.fakes.memory_jobs_repo import MemoryJobEventsRepo, MemoryJobsRepo
+from tests.fakes.memory_letter_start import MemoryLetterStart
 from tests.fakes.memory_payments import MemoryPaymentRepo
 from tests.fakes.memory_repos import (
     MemoryCreditRepo,
@@ -156,6 +157,7 @@ class FakeBackend:
                 bus=MemoryBus(self.clock),
                 limiter=MemoryLimiter(self.clock),
                 clock=self.clock,
+                letter_start=MemoryLetterStart(self.credit_ops, self.jobs),
             ),
         }
 

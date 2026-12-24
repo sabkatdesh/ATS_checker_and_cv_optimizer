@@ -50,7 +50,11 @@ def _answers(reply: Mapping[str, Any] | str | None) -> Command[Any]:
 
 class PipelineService:
     def __init__(
-        self, builder: StateGraph, runs: RunRegistry, checkpoints: CheckpointerFactory
+        self,
+        builder: StateGraph,
+        runs: RunRegistry,
+        checkpoints: CheckpointerFactory,
+        letter: StateGraph | None = None,
     ) -> None:
         """`runs` must be the registry the graph was built with (`deps.runs`).
 
@@ -61,6 +65,7 @@ class PipelineService:
         self._checkpoints = checkpoints
         self._graph = builder.compile(checkpointer=checkpoints.reader())
         self._runs = runs
+        self._letter = letter.compile() if letter is not None else None
         # A failed or cancelled node leaves no checkpoint write, so the outcome is kept here.
         self._failures: dict[str, ErrorCode] = {}
         self._cancelled: dict[str, Stage] = {}
@@ -145,6 +150,23 @@ class PipelineService:
     ) -> JsonDict:
         """Carry on from the last checkpoint (a job re-claimed after its worker died)."""
         return await self._ainvoke(None, thread_id, hooks, cancel)
+
+    async def aletter(
+        self,
+        run_id: str,
+        state: PipelineState,
+        *,
+        hooks: NodeHooks | None = None,
+        cancel: CancelToken | None = None,
+    ) -> JsonDict:
+        """Run only the letter node; nothing is checkpointed."""
+        if self._letter is None:
+            raise RuntimeError("this pipeline was built without the letter graph")
+        ctx = self._runs.open(run_id, hooks, cancel)
+        try:
+            return dict(await self._letter.ainvoke(state, _config(run_id)))
+        finally:
+            self._runs.close(ctx)
 
     def has_checkpoint(self, thread_id: str) -> bool:
         return bool(self._graph.get_state(_config(thread_id)).values)

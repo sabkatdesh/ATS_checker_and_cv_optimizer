@@ -18,6 +18,10 @@ _SELECT = f"select {COLUMNS} from public.jobs j"
 
 GET = f"{_SELECT} where j.user_id = %s and j.id = %s"
 FOR_SESSION = f"{_SELECT} where j.user_id = %s and j.session_id = %s and j.kind = 'generate'"
+LETTER_FOR_SESSION = (
+    f"{_SELECT} where j.user_id = %s and j.session_id = %s and j.kind = 'cover_letter' "
+    "order by j.created_at desc limit 1"
+)
 GET_ANY = f"{_SELECT} where j.id = %s"
 
 INSERT = (
