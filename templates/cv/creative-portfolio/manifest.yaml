@@ -1,0 +1,52 @@
+id: creative-portfolio
+version: 1
+sort_order: 10
+name: Creative Portfolio
+name_bn: ক্রিয়েটিভ পোর্টফোলিও
+description: Bold accent sidebar, round photo, portfolio links and project cards.
+tier: premium
+ats_safe: false
+columns: 2
+photo: optional
+photo_shape: circle
+max_pages: 2
+recommended_domains:
+- creative
+section_order:
+- summary
+- experience
+- projects
+- education
+- awards
+- licenses
+- trade_qualifications
+- clinical_practice
+- publications
+- grants
+- teaching
+- volunteering
+sidebar_sections:
+- skills
+- languages
+- certifications
+fonts:
+  latin: Inter
+  latin_heading: Fraunces
+  bengali: NotoSansBengali
+accent:
+  default: '#C2410C'
+  palette:
+  - '#C2410C'
+  - '#BE185D'
+  - '#6D28D9'
+  - '#0F766E'
+  - '#1D4ED8'
+  - '#A16207'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: false
+title_overrides: {}

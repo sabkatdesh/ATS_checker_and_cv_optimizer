@@ -1,0 +1,52 @@
+id: tech-sidebar
+version: 1
+sort_order: 6
+name: Tech Sidebar
+name_bn: টেক সাইডবার
+description: Dark sidebar for skills and tools, project emphasis, chips.
+tier: designed
+ats_safe: false
+columns: 2
+photo: none
+photo_shape: null
+max_pages: 2
+recommended_domains:
+- tech
+section_order:
+- summary
+- experience
+- projects
+- education
+- awards
+- licenses
+- trade_qualifications
+- clinical_practice
+- publications
+- grants
+- teaching
+- volunteering
+sidebar_sections:
+- skills
+- languages
+- certifications
+fonts:
+  latin: Inter
+  latin_heading: InterTight
+  bengali: NotoSansBengali
+accent:
+  default: '#2563EB'
+  palette:
+  - '#2563EB'
+  - '#0E7490'
+  - '#7C3AED'
+  - '#BE185D'
+  - '#B45309'
+  - '#15803D'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: false
+title_overrides: {}

@@ -1,0 +1,53 @@
+id: bangla-first
+version: 1
+sort_order: 12
+name: Bangla-First
+name_bn: বাংলা-ফার্স্ট
+description: Bengali typography leads; bilingual section headings; optional photo.
+tier: premium
+ats_safe: false
+columns: 1
+photo: optional
+photo_shape: portrait_4_5
+max_pages: 2
+recommended_domains:
+- general
+- education
+section_order:
+- summary
+- experience
+- education
+- certifications
+- skills
+- licenses
+- trade_qualifications
+- clinical_practice
+- projects
+- awards
+- volunteering
+- publications
+- grants
+- teaching
+- languages
+sidebar_sections: []
+fonts:
+  latin: HindSiliguri
+  latin_heading: NotoSerifBengali
+  bengali: HindSiliguri
+accent:
+  default: '#0B6B3A'
+  palette:
+  - '#0B6B3A'
+  - '#8B1E3F'
+  - '#1E3A8A'
+  - '#7C2D12'
+  - '#134E4A'
+  - '#4C1D95'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: true
+title_overrides: {}

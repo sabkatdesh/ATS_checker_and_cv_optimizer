@@ -1,0 +1,53 @@
+id: elegant
+version: 1
+sort_order: 11
+name: Elegant
+name_bn: এলিগ্যান্ট
+description: Soft serif, centred header with a round photo, centred section titles.
+tier: premium
+ats_safe: false
+columns: 1
+photo: optional
+photo_shape: circle
+max_pages: 2
+recommended_domains:
+- general
+- creative
+section_order:
+- summary
+- experience
+- education
+- skills
+- certifications
+- licenses
+- trade_qualifications
+- clinical_practice
+- projects
+- awards
+- volunteering
+- publications
+- grants
+- teaching
+- languages
+sidebar_sections: []
+fonts:
+  latin: SourceSerif
+  latin_heading: Fraunces
+  bengali: NotoSerifBengali
+accent:
+  default: '#8A5A44'
+  palette:
+  - '#8A5A44'
+  - '#7A3E54'
+  - '#3F5D50'
+  - '#4A4E69'
+  - '#7C5E10'
+  - '#5C4033'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: false
+title_overrides: {}

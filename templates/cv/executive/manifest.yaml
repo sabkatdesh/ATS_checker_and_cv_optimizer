@@ -1,0 +1,54 @@
+id: executive
+version: 1
+sort_order: 5
+name: Executive
+name_bn: এক্সিকিউটিভ
+description: Full-width name band, summary-led, serif display headings.
+tier: designed
+ats_safe: false
+columns: 1
+photo: none
+photo_shape: null
+max_pages: 2
+recommended_domains:
+- finance
+- legal
+- general
+section_order:
+- summary
+- experience
+- education
+- awards
+- skills
+- certifications
+- licenses
+- trade_qualifications
+- clinical_practice
+- projects
+- publications
+- grants
+- teaching
+- volunteering
+- languages
+sidebar_sections: []
+fonts:
+  latin: Inter
+  latin_heading: Fraunces
+  bengali: NotoSansBengali
+accent:
+  default: '#0F2A43'
+  palette:
+  - '#0F2A43'
+  - '#3B1F2B'
+  - '#14342B'
+  - '#2B2B2B'
+  - '#1B3A6B'
+  - '#4A2C0A'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: false
+title_overrides: {}

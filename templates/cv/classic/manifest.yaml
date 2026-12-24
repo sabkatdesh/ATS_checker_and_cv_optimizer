@@ -1,0 +1,54 @@
+id: classic
+version: 1
+sort_order: 1
+name: Classic
+name_bn: ক্লাসিক
+description: Serif headings, centred name, rule lines.
+tier: standard
+ats_safe: true
+columns: 1
+photo: none
+photo_shape: null
+max_pages: 2
+recommended_domains:
+- finance
+- legal
+- general
+section_order:
+- summary
+- experience
+- education
+- skills
+- certifications
+- licenses
+- trade_qualifications
+- clinical_practice
+- projects
+- awards
+- volunteering
+- publications
+- grants
+- teaching
+- languages
+sidebar_sections: []
+fonts:
+  latin: SourceSerif
+  latin_heading: SourceSerifDisplay
+  bengali: NotoSerifBengali
+accent:
+  default: '#1F3A5F'
+  palette:
+  - '#1F3A5F'
+  - '#14532D'
+  - '#7A1F2B'
+  - '#3F3F46'
+  - '#1E40AF'
+  - '#5B2A86'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: false
+title_overrides: {}

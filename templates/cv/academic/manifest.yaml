@@ -1,0 +1,53 @@
+id: academic
+version: 1
+sort_order: 4
+name: Academic
+name_bn: অ্যাকাডেমিক
+description: Publications, grants and teaching with numbered lists; running header and page numbers.
+tier: standard
+ats_safe: true
+columns: 1
+photo: none
+photo_shape: null
+max_pages: 4
+recommended_domains:
+- education
+- medical
+section_order:
+- summary
+- education
+- experience
+- publications
+- grants
+- teaching
+- projects
+- awards
+- certifications
+- licenses
+- trade_qualifications
+- clinical_practice
+- skills
+- volunteering
+- languages
+sidebar_sections: []
+fonts:
+  latin: SourceSerif
+  latin_heading: SourceSerifDisplay
+  bengali: NotoSerifBengali
+accent:
+  default: '#7A1F2B'
+  palette:
+  - '#7A1F2B'
+  - '#1F3A5F'
+  - '#14532D'
+  - '#3F3F46'
+  - '#5B2A86'
+  - '#9A3412'
+compact_steps:
+- font_scale: 0.96
+  spacing_scale: 0.9
+- font_scale: 0.92
+  spacing_scale: 0.8
+supports_bangla: true
+bilingual_headings: false
+title_overrides: {}

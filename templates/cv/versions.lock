@@ -1,0 +1,54 @@
+{
+ "renderer_version": "m8.1",
+ "shared_sha256": "9b97bc24bc1c6802eaea850fd7d5cd96e3f51d0b07b14fe00a72c939f22cdd5f",
+ "templates": {
+  "academic": {
+   "sha256": "2ec9005316ca377101485635ec5b00e295081aa77dcbd0a6abeae21189e9f370",
+   "version": 1
+  },
+  "bangla-first": {
+   "sha256": "bc3e91c8fc31a2f6f15f5bcbfed5043fada2e3b4e6ce48b0a44bba76e2aa3173",
+   "version": 1
+  },
+  "bd-corporate-photo": {
+   "sha256": "4bf135608a53ddb6563fb9da21255a461e7e6f42eb20350712cacb0f2c8ca457",
+   "version": 1
+  },
+  "classic": {
+   "sha256": "143d17d3070726a772c9bb2800564a446ecf41eeec8d464f9aa3d8787c235f3e",
+   "version": 1
+  },
+  "clinical": {
+   "sha256": "0cd2fa5a82b83c070781fe72412cecb6c3de58e1cb794b21ab9e8b562419c9f3",
+   "version": 1
+  },
+  "compact": {
+   "sha256": "c8a86fb813bc5d4450d414526a060f811377ab5585f651047d824f7bcf451b8a",
+   "version": 1
+  },
+  "creative-portfolio": {
+   "sha256": "f74d5e25eb7d9e690f1c88a7155405c5dca7ba699b2b4ae3f4861674153604d8",
+   "version": 1
+  },
+  "elegant": {
+   "sha256": "ce1b60ce67fc798b7d0c9b8e3a0cede43a5304220c0494564a4bff0c08b97dab",
+   "version": 1
+  },
+  "executive": {
+   "sha256": "a997701c8187f41bc9ce003aa99135b6733aeec81e5a713d2e23b7b40b2be4a1",
+   "version": 1
+  },
+  "modern-minimal": {
+   "sha256": "a138030b290cc8602b7cf92a65e284c2574812f6fb0fa7100d30c5b2eae7994e",
+   "version": 1
+  },
+  "skills-first": {
+   "sha256": "a2710f549ed41b47e0eda3fa779d09007f7d1d39f04c5cdd3360494943f72631",
+   "version": 1
+  },
+  "tech-sidebar": {
+   "sha256": "975c1394c72470d77bc0ad650bd8a4aad35baf9f67f8f2f38f86f5423fc7a959",
+   "version": 1
+  }
+ }
+}
