@@ -14,12 +14,18 @@ class FakeRenderService:
         self.calls: list[tuple[str, str, RenderRequest]] = []
         self.error: Exception | None = None
         self.fail: dict[str, Exception] = {}  # by template id
+        self.fail_once: dict[str, Exception] = {}  # by template id, raised one time
+        self.fail_clean: Exception | None = None  # only for renders without a watermark
         self.pages = 2
         self.warnings: list[str] = []
 
     def get_or_render(self, user_id: str, session_id: str, req: RenderRequest) -> RenderRecord:
         self.calls.append((user_id, session_id, req))
-        error = self.fail.get(req.template_id, self.error)
+        error = self.fail_once.pop(req.template_id, None) or self.fail.get(
+            req.template_id, self.error
+        )
+        if error is None and not req.watermark:
+            error = self.fail_clean
         if error is not None:
             raise error
         key = _key(session_id, req)

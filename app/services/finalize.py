@@ -94,8 +94,11 @@ def prepare_finish(
         if isinstance(structured_cv, BaseModel)
         else structured_cv
     )
+    snapshot = source_profile(session, live)  # the look and the letter are as at Start
+    accent = session.accent or snapshot.get("accent_color")
+    locale = session.locale or ("bn" if snapshot.get("bangla_mode") else "en")
     cv = (
-        render_cv(c, user_id, thread_id, session, tailored, live)
+        render_cv(c, user_id, thread_id, session, tailored, live, accent, locale)
         if tailored
         else CvRender(False, session.template_id or "classic")
     )
@@ -115,9 +118,8 @@ def prepare_finish(
     letter_delivered = False
     cl_result = result.get("cover_letter")
     if cl_result:
-        profile = source_profile(session, live)  # the letter's words are as at Start
         try:
-            candidate_name = profile.get("full_name", "")
+            candidate_name = snapshot.get("full_name", "")
             options = result.get("options")
             tone = (options.cover_letter_tone if options else None) or "formal"
 
@@ -126,7 +128,7 @@ def prepare_finish(
                 cl_data=cl_result,
                 tone=tone,
                 candidate_name=candidate_name,
-                bangla=bool(profile.get("bangla_mode", False)),
+                bangla=bool(snapshot.get("bangla_mode", False)),
             )
             # Plain text version — stored so frontend can show editable draft
             draft = cl_service.to_plain_text(cl_result, candidate_name)
@@ -154,6 +156,8 @@ def prepare_finish(
         "score_breakdown": scores,
         "current_render_id": cv.render_id,
         "undelivered_credits": undelivered,
+        "accent": cv.accent,
+        "locale": cv.locale,
         "cover_letter_text": cover_letter_text,
         "tailored_cv": tailored,
         "ai_cv": tailored,  # kept as written; review decisions never change it

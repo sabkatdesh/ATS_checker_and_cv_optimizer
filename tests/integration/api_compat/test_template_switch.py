@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 
+from app.ports.blob_storage import StorageError
 from app.services.template_switch import switch_template
 from tests.fakes.backend import auth_header, fund, start_headers
 from tests.fakes.fake_auth import TOKEN_B, USER_A
@@ -174,26 +175,31 @@ def test_another_users_session_is_not_found(client, ready):
     assert _charges(ready) == []
 
 
-@pytest.mark.parametrize("broken", ["renderer", "storage"])
+@pytest.mark.parametrize("broken", [RuntimeError("boom"), StorageError("put failed")])
 def test_a_failed_render_is_retried_without_a_second_charge(client, ready, broken):
     sid = _session(ready)
     headers = start_headers()
-    if broken == "renderer":
-        ready.render_service.error = RuntimeError("boom")
-    else:
-        ready.storage.fail_put = True
+    ready.render_service.fail_clean = broken  # the preview worked; the paid render did not
     r = _switch(client, sid, "premium-one", headers)
     assert (r.status_code, r.json()["code"]) == (502, "RENDER_FAILED")
     row = ready.sessions.raw(sid)
     assert (row["paid_tier"], row["template_id"]) == ("premium", "classic")
     assert row.get("current_render_id") is None
 
-    ready.render_service.error = None
-    ready.storage.fail_put = False
+    ready.render_service.fail_clean = None
     retry = _switch(client, sid, "premium-one", headers)
     assert (retry.status_code, retry.json()["charged"]) == (200, 0)
     assert _charges(ready) == [4]
     assert ready.sessions.raw(sid)["template_id"] == "premium-one"
+
+
+def test_a_template_that_cannot_render_this_cv_is_never_charged(client, ready):
+    sid = _session(ready)
+    ready.render_service.fail["premium-one"] = RuntimeError("boom")
+    r = _switch(client, sid, "premium-one")
+    assert (r.status_code, r.json()["code"]) == (502, "RENDER_FAILED")
+    assert _charges(ready) == [] and ready.credits.balance(USER_A) == (100, 0)
+    assert ready.sessions.raw(sid)["paid_tier"] == "standard"
 
 
 def test_a_ledger_key_used_for_something_else_is_a_conflict(client, ready):

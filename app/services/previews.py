@@ -73,7 +73,8 @@ def build_request(
         accent=accent or profile.get("accent_color"),
         watermark=watermark,
         extras=extras_from_profile(profile),
-        photo=c.photos.payload(user_id) if template.get("photo") else None,
+        # a clean PDF is the product: an unreadable photo fails it rather than being dropped
+        photo=c.photos.payload(user_id, strict=not watermark) if template.get("photo") else None,
     )
 
 
@@ -88,11 +89,14 @@ def render_request(
     watermark: bool,
 ) -> RenderRequest:
     """A finished session's stored CV, in the look it was made with unless another is asked."""
+    profile = c.master_profiles.get_default(user_id) or {}
+    if session.locale is not None:  # the look was recorded: the profile's accent is not it
+        profile = {**profile, "accent_color": None}
     return build_request(
         c,
         user_id,
         cv=dict(session.tailored_cv or {}),
-        profile=c.master_profiles.get_default(user_id) or {},
+        profile=profile,
         template=template,
         accent=accent or session.accent,
         locale=locale or session.locale,

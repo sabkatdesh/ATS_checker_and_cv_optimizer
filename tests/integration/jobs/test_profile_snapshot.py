@@ -53,8 +53,7 @@ def test_run_uses_profile_as_it_was_at_start(monkeypatch):
     monkeypatch.setattr(c.pipeline, "arun", spy)
     run(c, job)
     assert [p["full_name"] for p in seen] == ["Rafi Example"]
-    # The page's look comes from the profile as it is now, so it matches the preview.
-    assert backend.render_service.calls[0][2].accent == NOW
+    assert backend.render_service.calls[0][2].accent == THEN  # the PDF too, not only the model
 
 
 def test_finish_saves_title_company_scores_and_evidence():

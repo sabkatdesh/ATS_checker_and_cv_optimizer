@@ -73,9 +73,9 @@ class PhotoService:
         except StorageError:
             _log.warning("photo_object_not_removed", photo_id=photo_id)
 
-    def payload(self, user_id: str) -> PhotoPayload | None:
+    def payload(self, user_id: str, *, strict: bool = False) -> PhotoPayload | None:
         """The photo as the renderer needs it (hash plus an inline data URI), or None. A photo
-        that cannot be read is left out rather than failing the render."""
+        that cannot be read is left out, unless `strict` (then StorageError is raised)."""
         row = self._repo.current(user_id)
         if row is None:
             return None
@@ -83,5 +83,7 @@ class PhotoService:
             data = self._storage.get(PHOTOS_BUCKET, str(row["storage_path"]))
         except StorageError:
             _log.warning("photo_unreadable", photo_id=str(row["id"]))
+            if strict:
+                raise
             return None
         return PhotoPayload(str(row["sha256"]), photo_data_uri(data))

@@ -8,6 +8,7 @@ from app.adapters.db.errors import DbConflict, DbUnavailable
 from app.container import Container
 from app.domain.credits.errors import UnknownTemplate
 from app.domain.credits.pricing import DEFAULT_TIER
+from app.ports.blob_storage import StorageError
 from app.rendering.overflow import RenderTooLong
 from app.services.previews import (
     RerenderUnavailable,
@@ -30,7 +31,7 @@ __all__ = [
 
 
 class RenderFailed(Exception):
-    """The tier stays paid, so trying again costs nothing."""
+    """Raised before the charge, or after it with the tier staying paid: a retry is free."""
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,14 @@ class SwitchResult:
     paid_tier: str
     charged: int
     balance: int
+
+
+def _failed(session_id: str, exc: Exception) -> RenderFailed:
+    """Logs the type only: the message can carry CV text."""
+    _log.error(
+        "template_switch.render_failed", session_id=session_id, error_type=type(exc).__name__
+    )
+    return RenderFailed()
 
 
 def switch_template(c: Container, user_id: str, session_id: str, template_id: str) -> SwitchResult:
@@ -51,15 +60,17 @@ def switch_template(c: Container, user_id: str, session_id: str, template_id: st
     if template is None:
         raise UnknownTemplate(template_id)
     service = c.credits_service
-    # A CV too long for any page budget fails here, before anything is charged. The watermarked
-    # render is the one the user just previewed, so it is normally a cache hit.
+    # A template that cannot render this CV fails here, before anything is charged. The
+    # watermarked render is the one the user just previewed, so it is normally a cache hit.
     try:
         probe = render_request(c, user_id, session, template, None, None, watermark=True)
         c.render_service.get_or_render(user_id, session.id, probe)
-    except RenderTooLong:
+    except (RenderTooLong, UnknownTemplate):
         raise
-    except Exception:  # noqa: S110 - anything else surfaces again, typed, in the real render
+    except (DbConflict, DbUnavailable, StorageError):  # surfaces again in the real render
         pass
+    except Exception as exc:
+        raise _failed(session.id, exc) from None
     upgrade = service.upgrade(user_id, session.id, str(template["tier"]))
     chosen = str(template["id"])
     try:
@@ -67,11 +78,8 @@ def switch_template(c: Container, user_id: str, session_id: str, template_id: st
         record = c.render_service.get_or_render(user_id, session.id, req)
     except (DbConflict, DbUnavailable, RenderTooLong, UnknownTemplate):
         raise
-    except Exception as exc:  # the message can carry CV text: log the type only
-        _log.error(
-            "template_switch.render_failed", session_id=session.id, error_type=type(exc).__name__
-        )
-        raise RenderFailed from None
+    except Exception as exc:
+        raise _failed(session.id, exc) from None
     c.sessions.update(user_id, session.id, template_id=chosen, current_render_id=record.id)
     return SwitchResult(
         template_id=chosen,
