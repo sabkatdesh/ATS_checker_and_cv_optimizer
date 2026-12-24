@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { ApiClient, RequestOptions } from './client.ts';
 import * as c from './contract.ts';
+import * as r from './resultContract.ts';
 import { ApiError, type ApiResult } from './errors.ts';
 
 export function createApi(client: ApiClient) {
@@ -10,6 +11,7 @@ export function createApi(client: ApiClient) {
     client.request({ method: 'POST', path, schema, body, ...more });
   const data = <T>(promise: Promise<{ data: T }>) => promise.then((r) => r.data);
   const once = { idempotent: true };
+  const at = (threadId: string, rest: string) => `/sessions/${encodeURIComponent(threadId)}${rest}`;
 
   return {
     /** A path the API serves (a template thumbnail) as a URL the page can load. */
@@ -21,6 +23,22 @@ export function createApi(client: ApiClient) {
       client.request({ method: 'GET', path: `/profile/import/${jobId}/result`, schema: c.importResult }),
 
     getSessions: () => get('/sessions', c.sessionList).then((r) => r.sessions),
+    getSessionPage: (cursor?: string | null) =>
+      get(`/sessions?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, c.sessionList),
+
+    checkJd: (text: string) => data(post('/jd/check', r.jdCheck, { text })),
+    extractJd: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return data(post('/jd/extract', r.jdFile, form));
+    },
+    getResult: (threadId: string) => get(at(threadId, '/result'), r.result),
+    saveReview: (threadId: string, body: { rev: number; lines?: Record<string, unknown>; claims?: Record<string, string | null> }) =>
+      client.request({ method: 'PATCH', path: at(threadId, '/review'), schema: r.result, body }).then((x) => x.data),
+    getDownload: (threadId: string, kind: 'cv' | 'cover_letter') => get(at(threadId, `/download?kind=${kind}`), r.download),
+    generateLetter: (threadId: string, body: { tone: string; length: string; quoted_price: number }) =>
+      data(post(at(threadId, '/cover-letter/generate'), r.letterOrder, body, once)),
+    getJob: (jobId: string) => get(`/jobs/${encodeURIComponent(jobId)}`, c.jobState),
     startSession: (body: Record<string, unknown>) => data(post('/sessions/start', c.sessionStarted, body, once)),
     getStatus: (threadId: string) => get(`/sessions/${encodeURIComponent(threadId)}/status`, c.sessionState),
     reply: (threadId: string, body: { answers: Record<string, string> } | { skipped: true } | { user_qna: string }) =>
@@ -28,15 +46,15 @@ export function createApi(client: ApiClient) {
     coverLetterOptions: (threadId: string, tone: string, length: string) =>
       data(post(`/sessions/${encodeURIComponent(threadId)}/cover-letter-options`, c.resumed, { tone, length }, once)),
     saveCoverLetter: (threadId: string, text: string) =>
-      data(post(`/sessions/${encodeURIComponent(threadId)}/cover-letter`, c.message, { text })),
+      data(post(at(threadId, '/cover-letter'), r.letterSaved, { text })),
     cancelJob: (jobId: string) => post(`/jobs/${encodeURIComponent(jobId)}/cancel`, c.jobCancel, undefined, once),
     cancelSession: (threadId: string) =>
       post(`/sessions/${encodeURIComponent(threadId)}/cancel`, c.sessionCancel, undefined, once),
 
     previewSession: (threadId: string, body: { template_id: string; accent?: string; locale?: string }, signal?: AbortSignal) =>
       data(post(`/sessions/${encodeURIComponent(threadId)}/preview`, c.preview, body, { signal })),
-    switchTemplate: (threadId: string, templateId: string) =>
-      data(post(`/sessions/${encodeURIComponent(threadId)}/template`, c.switchResult, { template_id: templateId }, once)),
+    switchTemplate: (threadId: string, templateId: string, look: { accent?: string; locale?: string } = {}) =>
+      data(post(at(threadId, '/template'), c.switchResult, { template_id: templateId, ...look }, once)),
 
     getPhoto: () =>
       client.request({ method: 'GET', path: '/profile/photo', schema: c.photoInfo })
@@ -57,8 +75,9 @@ export function createApi(client: ApiClient) {
     getBalance: () => get('/billing/balance', c.balance),
     getLedger: (cursor?: string | null) =>
       get(`/billing/ledger${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, c.ledger),
-    getQuote: ({ templateId, coverLetter }: { templateId?: string; coverLetter: boolean }) => {
+    getQuote: ({ templateId, coverLetter, deepTailoring }: { templateId?: string; coverLetter: boolean; deepTailoring?: boolean }) => {
       const query = new URLSearchParams({ cover_letter: String(coverLetter) });
+      if (deepTailoring) query.set('deep_tailoring', 'true');
       if (templateId) query.set('template_id', templateId);
       return get(`/billing/price-quote?${query}`, c.quote);
     },

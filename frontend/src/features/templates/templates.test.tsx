@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { ServicesContext } from '../../app/context';
+import { loadNamespace } from '../../i18n/lazy';
 import { template } from '../../api/contract';
 import { templates } from '../../mocks/fixtures';
 import { sampleJd } from '../../mocks/fixtures';
@@ -14,6 +15,7 @@ import { usePreview } from './hooks/usePreview';
 import { sortByFit, TemplateGallery } from './TemplateGallery';
 
 const all = templates.map((t) => template.parse(t));
+beforeAll(() => loadNamespace('templates'));
 const services = (api: object) => ({ api }) as never;
 
 function wrap(api: object) {

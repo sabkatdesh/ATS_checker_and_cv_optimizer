@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { RouterProvider } from 'react-router';
 import type { createBrowserRouter } from 'react-router';
 import { AuthProvider } from '../auth/AuthProvider';
+import { Announcer } from '../components/Announcer';
 import { OfflineBanner } from '../components/state/OfflineBanner';
 import { ServicesContext } from './context';
 import { DEFAULT_FLAGS, FlagsContext, type Flags } from './flags';
@@ -22,8 +23,10 @@ export function App({ router, services, flags }: Props) {
       <QueryClientProvider client={queries}>
         <AuthProvider>
           <FlagsContext value={{ ...DEFAULT_FLAGS, ...flags }}>
-            <OfflineBanner />
-            <RouterProvider router={router} />
+            <Announcer>
+              <OfflineBanner />
+              <RouterProvider router={router} />
+            </Announcer>
           </FlagsContext>
         </AuthProvider>
       </QueryClientProvider>

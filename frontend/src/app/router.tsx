@@ -1,5 +1,6 @@
 import { lazy, Suspense, useContext } from 'react';
 import type { RouteObject } from 'react-router';
+import { withStrings } from '../i18n/lazy';
 import { NotFound, RouteError } from './errors';
 import { FlagsContext } from './flags';
 import { RootGate } from './guards';
@@ -30,11 +31,11 @@ export const routes: RouteObject[] = [
         errorElement: <RouteError />,
         children: [
           { index: true, lazy: () => import('../features/home/HomePage') },
-          { path: 'new', lazy: () => import('../features/generate/NewCvPage') },
-          { path: 'sessions/:id', lazy: () => import('../features/session/SessionPage') },
+          { path: 'new', lazy: withStrings(() => import('../features/generate/NewCvPage'), 'templates') },
+          { path: 'sessions/:id', lazy: withStrings(() => import('../features/session/SessionPage'), 'templates') },
           { path: 'history', lazy: () => import('../features/history/HistoryPage') },
           { path: 'cover-letters/:id?', lazy: () => import('../features/letters/CoverLetterPage') },
-          { path: 'profile', lazy: () => import('../features/profile/ProfilePage') },
+          { path: 'profile', lazy: withStrings(() => import('../features/profile/ProfilePage'), 'profile', 'templates') },
           { path: 'credits', lazy: () => import('../features/credits/CreditsPage') },
           { path: 'settings', lazy: () => import('../features/settings/SettingsPage') },
           { path: 'jobs', element: <Jobs /> },

@@ -51,10 +51,18 @@ const sessionFields = {
   cover_letter_text: z.string().nullish(),
   cover_letter_pdf_url: z.string().nullish(),
   created_at: z.string().nullish(),
+  title: z.string().nullish(),
+  company: z.string().nullish(),
+  open_claims: z.number().nullish(),
+  thumbnail_url: z.string().nullish(),
 };
 export const session = z.object(sessionFields);
 export type Session = z.infer<typeof session>;
-export const sessionList = z.object({ sessions: z.array(session) });
+export const sessionList = z.object({ sessions: z.array(session), next_cursor: z.string().nullish() });
+
+export const refund = z.object({ captured: z.number(), released: z.number() });
+export const question = z.object({ id: z.string(), text: z.string(), hint: z.string().nullish() });
+const letterJob = z.object({ id: z.string(), status: z.string(), refund: refund.nullish() });
 
 export const sessionState = z.object({
   ...sessionFields,
@@ -63,6 +71,11 @@ export const sessionState = z.object({
   gaps: list(z.string()),
   cover_letter_tone: z.string().nullish(),
   cover_letter_length: z.string().nullish(),
+  questions: list(question),
+  expires_at: z.string().nullish(),
+  refund: refund.nullish(),
+  warnings: list(z.string()),
+  letter_job: letterJob.nullish(),
   pipeline: z.looseObject({
     ats_before: z.unknown(), ats_after: z.unknown(), warnings: z.unknown(),
     error_code: z.string().nullish(),
@@ -73,9 +86,12 @@ export type SessionState = z.infer<typeof sessionState>;
 export const jobState = z.looseObject({
   id: z.string(), status: z.string(), stage: z.string().nullish(), pct: z.number().nullish(),
   events: z.array(z.object({ seq: z.number(), type: z.string(), data: z.looseObject({}) })).optional(),
+  refund_now: refund.nullish(),
+  error_code: z.string().nullish(),
+  session_id: z.string().nullish(),
+  kind: z.string().nullish(),
 });
 
-export const refund = z.object({ captured: z.number(), released: z.number() });
 export const jobCancel = z.object({ job_id: z.string(), status: z.string(), refund: refund.nullish() });
 export const sessionCancel = z.looseObject({ status: z.string(), credits_returned: z.number().nullish() });
 

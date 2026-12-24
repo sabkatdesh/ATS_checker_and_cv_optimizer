@@ -13,7 +13,7 @@ export interface ApiDeps {
 }
 
 export interface RequestOptions<T> {
-  method: 'GET' | 'POST' | 'DELETE';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   schema: z.ZodType<T>;
   body?: unknown;

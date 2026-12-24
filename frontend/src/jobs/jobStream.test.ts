@@ -49,7 +49,7 @@ it('reopens after a new sign-in from the last event, never going backwards', asy
   }) as typeof fetch;
   const services = { getToken: async () => 't', apiUrl: 'http://api.test', fetchImpl } as never;
   let signIn: (status: string) => void = () => {};
-  const wrapper = ({ children }: { children: ReactNode }) => {
+  const Wrapper = ({ children }: { children: ReactNode }) => {
     const [status, setStatus] = useState('signed-in');
     signIn = setStatus;
     return createElement(
@@ -58,7 +58,7 @@ it('reopens after a new sign-in from the last event, never going backwards', asy
       createElement(AuthContext.Provider, { value: { status, userId: 'u' } as never }, children),
     );
   };
-  const view = renderHook(() => useJobProgress('j'), { wrapper });
+  const view = renderHook(() => useJobProgress('j'), { wrapper: Wrapper });
   await waitFor(() => expect(view.result.current.pct).toBe(70));
 
   await waitFor(() => expect(view.result.current.connection).toBe('offline'), { timeout: 4000 });
