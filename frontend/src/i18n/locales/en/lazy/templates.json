@@ -12,7 +12,6 @@
     "photo": "Photo",
     "columns_one": "1 column",
     "columns_other": "{{count}} columns",
-    "pages": "Up to {{count}} pages",
     "fits": "Suits your field",
     "thumbAlt": "{{name}} template, first page"
   },
@@ -27,7 +26,6 @@
     "updating": "Updating the preview…",
     "failed": "The preview could not be updated. Showing the last version.",
     "failedFirst": "The preview could not be made. Please try again.",
-    "busy": "Previews are busy. Retrying shortly.",
     "watermarked": "Preview only. Switch to this template to get the PDF.",
     "warning": "This CV runs to {{count}} pages. Most employers read two. Remove older entries in Changes."
   },
@@ -40,7 +38,6 @@
     "confirm": "Use this template",
     "confirmPaid": "Use this template (+{{count}} credits)",
     "cancel": "Cancel",
-    "done": "Switched to {{name}}.",
     "short": "You need {{missing}} more credits. A cheaper template may fit.",
     "failed": "The new PDF could not be made. You have not been charged again; try once more.",
     "balance": "Balance: {{count}}"

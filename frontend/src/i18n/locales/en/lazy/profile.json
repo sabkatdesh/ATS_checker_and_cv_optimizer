@@ -5,7 +5,7 @@
   "add": "Add",
   "remove": "Remove",
   "bangla": "Write my CVs in Bangla",
-  "defaults": { "title": "New CV defaults", "template": "Default template", "accent": "Accent colour" },
+  "defaults": { "title": "New CV defaults", "template": "Default template" },
   "domains": { "general": "General", "tech": "Technology", "medical": "Medical / Healthcare", "education": "Education / Academic", "trades": "Trades / Technical", "finance": "Finance / Accounting", "legal": "Legal", "creative": "Creative / Design" },
   "skills": { "title": "Skills", "hint": "Separate with commas", "hard_skills": "Professional skills", "tools": "Tools", "frameworks": "Frameworks", "cloud_platforms": "Cloud platforms", "soft_skills": "People skills" },
   "sections": { "experience": "Experience", "education": "Education", "certifications": "Certifications", "projects": "Projects", "licenses": "Licences and registrations", "clinical_practice": "Clinical practice", "trade_qualifications": "Trade qualifications", "publications": "Publications", "awards": "Awards" },

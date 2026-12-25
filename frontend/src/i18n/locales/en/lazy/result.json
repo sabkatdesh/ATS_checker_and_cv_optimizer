@@ -25,7 +25,6 @@
   },
   "download": {
     "cv": "Download CV",
-    "letter": "Download letter",
     "check_one": "Check {{count}} item first",
     "check_other": "Check {{count}} items first",
     "locked": "Download opens once you keep or remove each one."
