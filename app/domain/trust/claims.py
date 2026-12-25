@@ -111,12 +111,14 @@ def _section_claims(cv: UniversalCVStructured, section: SectionName) -> Iterator
 
 def extract_claims(cv: UniversalCVStructured) -> list[Claim]:
     """Every checkable claim in reading order, without duplicates or empty names."""
-    seen: set[tuple[str, str, str, str | None, bool]] = set()
+    seen: set[tuple[str, str, str, str | None, bool, str]] = set()
     claims: list[Claim] = []
     for section in SECTIONS:
         for claim in _section_claims(cv, section):
             # tenure is part of the identity: "4 years" must not hide "4 teams" in one entry
-            ident = (claim.kind, claim.norm, claim.section, claim.entry_key, claim.tenure)
+            # a number also keeps its line: each line that states it is decided on its own
+            line = claim.text if claim.kind == "number" else ""
+            ident = (claim.kind, claim.norm, claim.section, claim.entry_key, claim.tenure, line)
             if claim.norm and ident not in seen:
                 seen.add(ident)
                 claims.append(claim)

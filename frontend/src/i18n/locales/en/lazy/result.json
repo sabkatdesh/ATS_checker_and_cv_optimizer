@@ -35,7 +35,10 @@
     "cv": "Download CV",
     "check_one": "Check {{count}} item first",
     "check_other": "Check {{count}} items first",
-    "locked": "Download opens once you keep or remove each one."
+    "locked": "Download opens once you keep or remove each one.",
+    "saving": "Saving your changes…",
+    "unsaved": "Your changes aren’t saved yet, so a download would miss them.",
+    "retry": "Try again"
   },
   "notice": {
     "fallback": "Made with Classic instead.",

@@ -97,3 +97,33 @@ it.each([
   expect(screen.getByText(words)).toBeInTheDocument();
 });
 
+
+async function decideThenPreview(options: Parameters<typeof renderApp>[1]) {
+  const t = await renderApp('/new', { as: 'happy', ...options });
+  await walkTo(t.user, 'price');
+  await t.user.click(await startButton());
+  await t.user.click(await screen.findByRole('tab', { name: /Changes/ }, { timeout: 6000 }));
+  await t.user.click(screen.getAllByRole('button', { name: 'Use original' })[0]!);
+  await t.user.click(screen.getByRole('tab', { name: 'Preview' }));
+  return t;
+}
+
+it('does not hand out a file while a decision is still being saved', async () => {
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await decideThenPreview({ delayApi: (path) => (path.endsWith('/review') ? held : undefined) });
+  expect(await download()).toBeDisabled();
+  expect(screen.getByText('Saving your changes…')).toBeInTheDocument();
+  release();
+  await waitFor(async () => expect(await download()).toBeEnabled(), { timeout: 4000 });
+}, 20000);
+
+it('says so when a decision could not be saved, and lets it be sent again', async () => {
+  let offline = true;
+  const t = await decideThenPreview({ offlineApi: (path) => offline && path.endsWith('/review') });
+  expect(await screen.findByText(/Your changes aren’t saved yet/, {}, { timeout: 4000 })).toBeInTheDocument();
+  expect(await download()).toBeDisabled();
+  offline = false;
+  await t.user.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(async () => expect(await download()).toBeEnabled(), { timeout: 4000 });
+}, 20000);

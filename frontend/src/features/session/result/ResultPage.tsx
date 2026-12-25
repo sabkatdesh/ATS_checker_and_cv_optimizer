@@ -90,7 +90,9 @@ export function ResultPage({ session }: { session: SessionState }) {
                       </div>
                       {!previewing && (
                         <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] -mx-4 border-t border-hairline bg-surface-1 px-4 py-3 md:bottom-0 lg:static lg:col-start-2 lg:row-start-1 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
-                          <DownloadButton sessionId={id} kind="cv" label={t('download.cv')} open={result.trust.open_hard} onCheck={() => check(result)} />
+                          <DownloadButton sessionId={id} kind="cv" label={t('download.cv')} open={result.trust.open_hard} onCheck={() => check(result)}
+                            unsaved={review.unsaved && review.failure ? 'failed' : review.unsaved || save.isPending ? 'saving' : undefined}
+                            onRetry={review.retry} />
                         </div>
                       )}
                     </div>

@@ -71,3 +71,18 @@ def test_restoring_a_summary_longer_than_the_model_limit():
 
     assert current.professional_summary == long
     assert RewrittenCV.restored(current.model_dump()).professional_summary == long
+
+
+def test_two_lines_inventing_the_same_number_each_need_a_decision():
+    source = UniversalCVStructured.model_validate(_data(JUNIOR))
+    both = {**JUNIOR, "responsibilities": ["Cut costs by 40%", "Raised sales by 40%"]}
+    output = RewrittenCV.model_validate(_data(both))
+    evidence = build_evidence(source, None)
+    flagged, _ = find_unsupported(evidence, output)
+    report = TrustReport(status="fail", unsupported_claims=flagged)
+    lines = build_lines(source, output)
+
+    claims = view_claims(report, evidence, output, lines, ReviewState())
+
+    assert len(claims) == 2
+    assert len({c.id for c in claims}) == len({c.line_id for c in claims}) == 2
