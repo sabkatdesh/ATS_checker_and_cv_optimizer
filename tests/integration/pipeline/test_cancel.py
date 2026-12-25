@@ -34,7 +34,7 @@ from app.pipeline.state import RunOptions
 from app.services.job_cancel import request_cancel
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import answer, run_generation
 from tests.pipeline.helpers import deps_for, persona_cv, persona_jd_text, persona_profile, tech_jd
 from tests.pipeline.scripted_gateway import Hang, Outcome, ScriptedGateway
@@ -224,7 +224,6 @@ def _container(script: dict[str, list[Outcome]]) -> Container:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=PipelineService(build_state_graph(deps), deps.runs, MemoryCheckpointerFactory()),
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
 

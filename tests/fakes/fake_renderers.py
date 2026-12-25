@@ -1,34 +1,3 @@
-class FakePdfRenderer:
-    calls: list = []
-    raise_on_render: Exception | None = None
-
-    def render(
-        self,
-        cv_data,
-        template_id="classic",
-        accent_color=None,
-        bangla=False,
-        domain=None,
-        extras=None,
-        photo_data_uri=None,
-    ) -> bytes:
-        type(self).calls.append(
-            (
-                "render",
-                (cv_data,),
-                {
-                    "template_id": template_id,
-                    "accent_color": accent_color,
-                    "bangla": bangla,
-                    "domain": domain,
-                },
-            )
-        )
-        if type(self).raise_on_render is not None:
-            raise type(self).raise_on_render
-        return b"%PDF-fake-cv"
-
-
 class FakeCoverLetterRenderer:
     calls: list = []
     raise_on_render: Exception | None = None

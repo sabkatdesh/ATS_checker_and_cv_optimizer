@@ -119,18 +119,19 @@ def test_container_renders_in_process_without_pool_and_pooled_with_one():
     from app.config.settings import AppSettings
     from app.container import Container
     from app.container_jobs import JobPorts
-    from app.rendering.pooled import PooledCoverLetterRenderer, PooledPdfRenderer
+    from app.rendering.pooled import PooledCoverLetterRenderer
 
     class Fake:
-        def render(self, **_: object) -> bytes:
-            return b"direct"
+        def to_plain_text(self, *_: object) -> str:
+            return "direct"
 
-    plain = Container(AppSettings(), pdf_factory=Fake)  # type: ignore[arg-type]
-    assert isinstance(plain.make_pdf_renderer(), Fake)
+    plain = Container(AppSettings(), cover_letter_factory=Fake)  # type: ignore[arg-type]
+    assert isinstance(plain.make_cover_letter_renderer(), Fake)
     pool = RenderPool(max_workers=1)
     try:
-        pooled = Container(AppSettings(), pdf_factory=Fake, job_ports=JobPorts(render_pool=pool))  # type: ignore[arg-type]
-        assert isinstance(pooled.make_pdf_renderer(), PooledPdfRenderer)
+        pooled = Container(
+            AppSettings(), cover_letter_factory=Fake, job_ports=JobPorts(render_pool=pool)
+        )  # type: ignore[arg-type]
         assert isinstance(pooled.make_cover_letter_renderer(), PooledCoverLetterRenderer)
         letter = pooled.make_cover_letter_renderer()
         assert letter.to_plain_text({"salutation": "Hi", "sign_off": "Bye"}, "Ann").endswith("Ann")

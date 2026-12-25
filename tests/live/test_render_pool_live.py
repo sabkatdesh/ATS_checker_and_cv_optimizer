@@ -4,8 +4,10 @@ import time
 
 from app.adapters.llm.fake import DEFAULT_DIR
 from app.domain.cv.cover_letter import CoverLetterStructured
-from app.rendering.pooled import PooledCoverLetterRenderer, PooledPdfRenderer
+from app.rendering.pooled import PooledCoverLetterRenderer
 from app.rendering.process_pool import RenderPool
+from app.rendering.render_job import RenderJobInput, run_render_job
+from app.rendering.view_model import build_view
 from tests.integration.jobs.runner_world import draft
 
 
@@ -16,7 +18,9 @@ def test_a_cv_and_a_letter_through_the_pool(live) -> None:
     )
     try:
         began = time.monotonic()
-        cv_pdf = PooledPdfRenderer(pool).render(draft(), template_id="classic", domain="tech")
+        view = build_view(draft().model_dump(mode="json"), "en", None)
+        job = RenderJobInput("classic", view, "en", "#1f4e79", None, watermark=False)
+        cv_pdf = pool.render(run_render_job, job).pdf
         first_s = time.monotonic() - began
         letters = PooledCoverLetterRenderer(pool)
         letter_pdf = letters.render_to_pdf(letter, tone="formal", candidate_name="Jane Example")

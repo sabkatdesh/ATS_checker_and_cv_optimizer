@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.config.settings import AppSettings
 from app.container import Container
-from tests.fakes.fake_renderers import FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -44,13 +44,13 @@ def test_overrides_are_used():
         storage=storage,  # type: ignore[arg-type]
         auth=auth,  # type: ignore[arg-type]
         pipeline=pipeline,  # type: ignore[arg-type]
-        pdf_factory=FakePdfRenderer,
+        cover_letter_factory=FakeCoverLetterRenderer,
     )
     assert c.storage is storage
     assert c.auth is auth
     assert c.pipeline is pipeline
     assert not hasattr(c, "runner")  # generations run on the worker (M6), not in the API
-    assert isinstance(c.make_pdf_renderer(), FakePdfRenderer)
+    assert isinstance(c.make_cover_letter_renderer(), FakeCoverLetterRenderer)
 
 
 def test_lazy_storage_built_once_across_threads(monkeypatch):
@@ -77,9 +77,9 @@ def test_lazy_storage_built_once_across_threads(monkeypatch):
     assert len({id(r) for r in results}) == 1
 
 
-def test_make_pdf_renderer_returns_new_instance_each_call():
-    c = Container(AppSettings(_env_file=None), pdf_factory=FakePdfRenderer)
-    assert c.make_pdf_renderer() is not c.make_pdf_renderer()
+def test_make_cover_letter_renderer_returns_new_instance_each_call():
+    c = Container(AppSettings(_env_file=None), cover_letter_factory=FakeCoverLetterRenderer)
+    assert c.make_cover_letter_renderer() is not c.make_cover_letter_renderer()
 
 
 def test_builder_reading_another_property_does_not_deadlock(monkeypatch):

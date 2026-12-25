@@ -15,7 +15,7 @@ from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
 from app.ports.photos import PhotoRepo
 from app.ports.pipeline import PipelineRunner
-from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
+from app.ports.rendering import CoverLetterRenderer
 from app.ports.repositories import (
     CreditReadRepo,
     GuardRepo,
@@ -30,7 +30,7 @@ from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_payment_provider import FakePaymentProvider
 from tests.fakes.fake_pipeline import FakePipeline
 from tests.fakes.fake_render_service import FakeRenderService
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.memory_credit_ops import MemoryCreditOps
 from tests.fakes.memory_generation_start import MemoryGenerationStart
 from tests.fakes.memory_idempotency import MemoryIdempotencyStore
@@ -53,7 +53,6 @@ from tests.pipeline.scripted_gateway import ScriptedGateway
 _auth: TokenVerifier = FakeAuth()
 _pipeline: PipelineRunner = FakePipeline()
 _llm: LLMGateway = ScriptedGateway({})
-_pdf: CvPdfRenderer = FakePdfRenderer()
 _cover_letter: CoverLetterRenderer = FakeCoverLetterRenderer()
 _profiles: ProfileRepo = MemoryProfileRepo()
 _master: MasterProfileRepo = MemoryMasterProfileRepo()

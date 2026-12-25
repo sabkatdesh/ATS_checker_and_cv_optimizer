@@ -15,7 +15,7 @@ from app.pipeline.service import PipelineService
 from app.ports.llm_errors import LLMOutputInvalid, LLMRefused
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import answer, run_generation
 from tests.pipeline.helpers import deps_for, persona_profile, tech_jd
 from tests.pipeline.scripted_gateway import Outcome
@@ -31,7 +31,6 @@ def _container(script: dict[str, list[Outcome]]) -> Container:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=PipelineService(build_state_graph(deps), deps.runs, MemoryCheckpointerFactory()),
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
 

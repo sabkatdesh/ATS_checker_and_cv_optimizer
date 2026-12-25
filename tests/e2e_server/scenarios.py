@@ -1,5 +1,5 @@
 """The fake model, steered by a marker in what it is sent: [e2e:slow], [e2e:llm-fails],
-[e2e:unsupported]. Without one it answers with the canned replies."""
+[e2e:unsupported], [e2e:long]. Without one it answers with the canned replies."""
 
 import asyncio
 import json
@@ -11,6 +11,7 @@ from app.ports.llm import CancelToken
 from app.ports.llm_errors import LLMBadRequest
 
 UNSUPPORTED = "Cut infrastructure costs by 87% in one quarter."
+UNBROKEN_TITLE = "Seniorplatformengineer" * 4
 
 
 def _marked(wire: WireRequest, name: str) -> bool:
@@ -27,7 +28,21 @@ class ScenarioTransport(FakeTransport):
         done = await super().send(wire, cancel)
         if _marked(wire, "unsupported"):
             done = _add_claim(done)
+        if _marked(wire, "long"):
+            done = _long_title(done)
         return done
+
+
+def _long_title(done: RawCompletion) -> RawCompletion:
+    """An 80-character job title with no place to break."""
+    try:
+        data: dict[str, Any] = json.loads(done.text)
+    except ValueError:
+        return done
+    if not isinstance(data, dict) or "job_title" not in data:
+        return done
+    data["job_title"] = UNBROKEN_TITLE[:80]
+    return RawCompletion(json.dumps(data), done.stop, done.raw_stop_reason, done.usage)
 
 
 def _add_claim(done: RawCompletion) -> RawCompletion:

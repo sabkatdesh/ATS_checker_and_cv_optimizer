@@ -19,7 +19,7 @@ from app.ports.jobs import JobRow
 from app.services.job_start import start_generation
 from tests.fakes.backend import FakeBackend, fund
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.frozen_clock import FrozenClock
 from tests.pipeline.helpers import deps_for, persona_cv, persona_jd_text, persona_profile, tech_jd
 from tests.pipeline.scripted_gateway import Outcome
@@ -47,8 +47,6 @@ def script(questions: bool = False, **extra: list[Outcome]) -> dict[str, list[Ou
 
 
 def world(steps: dict[str, list[Outcome]], clock=None) -> tuple[FakeBackend, Container]:
-    FakePdfRenderer.calls.clear()
-    FakePdfRenderer.raise_on_render = None
     backend = FakeBackend(clock=clock or FrozenClock())
     backend.master_profiles.upsert_default(USER_A, persona_profile())
     fund(backend, USER_A, 100)
@@ -63,7 +61,6 @@ def world(steps: dict[str, list[Outcome]], clock=None) -> tuple[FakeBackend, Con
         pipeline=pipeline,
         checkpointer=checkpoints,
         llm=backend.llm,
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
     return backend, c

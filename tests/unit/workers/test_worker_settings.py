@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from app.config.queue_settings import QueueSettings, RedisSettings
 from app.config.settings import AppSettings, ConfigError
-from app.rendering.pooled import PooledCoverLetterRenderer, PooledPdfRenderer
+from app.rendering.pooled import PooledCoverLetterRenderer
 from app.rendering.process_pool import RenderFailed
 from app.workers import worker as mod
 from app.workers.reaper import reap
@@ -110,7 +110,6 @@ def test_startup_renders_through_a_pool_that_shutdown_closes():
     ctx: dict = {"settings": settings}
     asyncio.run(mod.on_startup(ctx))
     pool = ctx["render_pool"]
-    assert isinstance(ctx["c"].make_pdf_renderer(), PooledPdfRenderer)
     assert isinstance(ctx["c"].make_cover_letter_renderer(), PooledCoverLetterRenderer)
     assert (pool._max_workers, pool._timeout_s) == (3, 7)  # noqa: SLF001
     asyncio.run(mod.on_shutdown(ctx))

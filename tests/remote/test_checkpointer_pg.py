@@ -10,7 +10,7 @@ from app.container import Container
 from app.domain.common import uuid7
 from app.domain.cv.rewrite import RewrittenCV
 from app.pipeline.state import RunOptions
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.integration.test_pipeline_offline_fake import JD, _profile
 from tests.remote._helpers import Conn, insert_checkpoint_rows, insert_session, lg_counts, scalar
 from tests.remote._rest import Rest
@@ -25,7 +25,6 @@ def _container(dsn: str) -> Container:
     )
     return Container(
         settings,
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
 

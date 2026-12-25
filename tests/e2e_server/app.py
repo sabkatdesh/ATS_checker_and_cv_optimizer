@@ -83,6 +83,11 @@ def build() -> FastAPI:
             profile = json.loads(_PROFILE.read_text("utf-8"))
             if scenario in MARKED:  # the model sees the profile, so the marker reaches it
                 profile["summary"] = f"{profile.get('summary', '')} [e2e:{scenario}]"
+            if scenario == "long":  # a 60-character name and Bangla, to stress narrow screens
+                profile["full_name"] = (
+                    "Mohammad Abdullah Al Mamun Chowdhury Siddiquee Rahman Sarker"
+                )
+                profile["summary"] = "আমি পাঁচ বছর ধরে পেমেন্ট পাইপলাইন চালু রাখছি। " * 3
             backend.master_profiles.upsert_default(uid, profile)
 
     app = create_app(container)

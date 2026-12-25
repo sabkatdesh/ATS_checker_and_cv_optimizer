@@ -11,7 +11,7 @@ from app.pipeline.errors import PipelineCancelled, PipelineStepFailed
 from app.pipeline.summary import SessionSummary
 from tests.fakes.backend import FakeBackend, backend_with_session
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import answer, run_generation
 
 TID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a06"
@@ -51,7 +51,6 @@ def _container(log: list, error: Exception | None = None) -> tuple[Container, Fa
         **backend.repos(),
         pipeline=backend.pipeline,
         checkpointer=_Factory(log, error),
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
     return c, backend

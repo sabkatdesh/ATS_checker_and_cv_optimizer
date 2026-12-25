@@ -16,7 +16,7 @@ from app.pipeline.state import RunOptions
 from app.services.profile_import import import_profile
 from tests.fakes.backend import FakeBackend, auth_header, fund, start_headers
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import JobClient
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
@@ -57,7 +57,6 @@ def container() -> Container:
     return Container(
         AppSettings(_env_file=None, env="test", llm={"default_provider": "fake"}),
         **backend.repos(),
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
 

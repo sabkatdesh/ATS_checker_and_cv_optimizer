@@ -25,7 +25,6 @@ from app.ports.credits import NewSession
 from tests.fakes.fake_blob_storage import FakeBlobStorage
 from tests.fakes.fake_pipeline import FakePipeline
 from tests.fakes.fake_render_service import FakeRenderService
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.remote._env import RemoteEnv
 from tests.remote._helpers import Conn, scalar
 
@@ -105,7 +104,6 @@ def app_container(pool: ConnectionPool, env: RemoteEnv, **overrides: Any) -> Con
         "templates": PgTemplateRepo(pool),  # the m5test-* rows live in the database
         "pipeline": FakePipeline(),
         "storage": FakeBlobStorage(),
-        "pdf_factory": FakePdfRenderer,
         "checkpointer": PostgresCheckpointerFactory(env.db_dsn, pool),
     }
     c = Container(AppSettings(_env_file=None, env="test"), **(defaults | overrides))

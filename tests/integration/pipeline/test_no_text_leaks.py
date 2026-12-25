@@ -20,7 +20,7 @@ from app.pipeline.state import RunOptions
 from app.ports.llm_errors import LLMOutputInvalid
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import answer, run_generation
 from tests.pipeline.helpers import deps_for, legacy_profile, persona_cv, tech_jd
 from tests.pipeline.scripted_gateway import Outcome
@@ -66,7 +66,6 @@ def test_full_run_leaks_no_text(caplog: pytest.LogCaptureFixture) -> None:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=PipelineService(build_state_graph(deps), deps.runs, MemoryCheckpointerFactory()),
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
     with caplog.at_level(logging.DEBUG), capture_logs() as logs:

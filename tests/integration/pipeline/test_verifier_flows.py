@@ -20,7 +20,7 @@ from app.services.finalize import prepare_finish
 from app.services.job_finish import finish_succeeded
 from tests.fakes.backend import backend_with_session, legacy_status_of
 from tests.fakes.fake_auth import USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import seed_job
 from tests.pipeline.helpers import (
     deps_for,
@@ -107,7 +107,6 @@ def _pdf_container(svc: PipelineService) -> tuple[Container, JobRow]:
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=svc,
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
     return c, seed_job(backend, USER_A, T1, "running")

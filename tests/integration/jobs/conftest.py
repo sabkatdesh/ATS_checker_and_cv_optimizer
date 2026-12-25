@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.fakes.fake_renderers import FakePdfRenderer
 from tests.fakes.sentry_capture import captured_sentry
 from tests.integration.jobs.privacy_world import Leaks
 
@@ -30,4 +29,3 @@ def leaks(monkeypatch, capfd):
     with captured_sentry(monkeypatch) as (settings, sent):
         assert settings.sentry_dsn is not None
         yield Leaks(log, sent, settings.sentry_dsn, lambda: "".join(capfd.readouterr()))
-    FakePdfRenderer.raise_on_render = None

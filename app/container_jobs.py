@@ -28,8 +28,8 @@ from app.ports.jobs import JobEventsRepo, JobsRepo
 from app.ports.progress import ProgressBus
 from app.ports.queue import JobQueue
 from app.ports.rate_limit import RateLimiter
-from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
-from app.rendering.pooled import PooledCoverLetterRenderer, PooledPdfRenderer
+from app.ports.rendering import CoverLetterRenderer
+from app.rendering.pooled import PooledCoverLetterRenderer
 from app.rendering.process_pool import RenderPool
 
 if TYPE_CHECKING:
@@ -141,12 +141,6 @@ class JobsWiring:
                 await close()
             except Exception as exc:
                 _log.warning("jobs.close_failed", client=name, error_type=type(exc).__name__)
-
-    def pooled_pdf(self, factory: Callable[[], CvPdfRenderer]) -> CvPdfRenderer:
-        """The CV renderer: through the kill-able pool when one is set, else the factory's."""
-        if self._render_pool is None:
-            return factory()
-        return PooledPdfRenderer(self._render_pool)
 
     def pooled_cover_letter(
         self, factory: Callable[[], CoverLetterRenderer]

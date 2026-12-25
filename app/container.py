@@ -37,7 +37,7 @@ from app.ports.idempotency import IdempotencyStore
 from app.ports.llm import LLMGateway
 from app.ports.photos import PhotoRepo
 from app.ports.pipeline import PipelineRunner
-from app.ports.rendering import CoverLetterRenderer, CvPdfRenderer
+from app.ports.rendering import CoverLetterRenderer
 from app.ports.repositories import (
     CreditReadRepo,
     GuardRepo,
@@ -59,12 +59,6 @@ def _default_storage(settings: AppSettings, supabase: Callable[[], SupabaseClien
 
 def _default_auth(settings: AppSettings, supabase: Callable[[], SupabaseClient]) -> TokenVerifier:
     return build_token_verifier(settings.auth, settings.supabase_url)
-
-
-def _default_pdf() -> CvPdfRenderer:
-    from app.rendering.cv_pdf import PDFGenerator
-
-    return PDFGenerator()
 
 
 def _default_cover_letter() -> CoverLetterRenderer:
@@ -98,7 +92,6 @@ class Container(CreditsWiring, JobsWiring, RenderWiring):
         auth: TokenVerifier | None = None,
         storage: BlobStorage | None = None,
         pipeline: PipelineRunner | None = None,
-        pdf_factory: Callable[[], CvPdfRenderer] | None = None,
         cover_letter_factory: Callable[[], CoverLetterRenderer] | None = None,
         llm: LLMGateway | None = None,
         embeddings: EmbeddingProvider | None = None,
@@ -147,7 +140,6 @@ class Container(CreditsWiring, JobsWiring, RenderWiring):
         self.prompts = PromptLibrary()
         self.usage_sink: UsageSink = usage_sink if usage_sink is not None else MemoryUsageSink()
         self._llm_stack = LlmStack(settings, self.usage_sink)
-        self._pdf_factory = pdf_factory or _default_pdf
         self._cover_letter_factory = cover_letter_factory or _default_cover_letter
 
     def _supabase_client(self) -> SupabaseClient:
@@ -281,9 +273,6 @@ class Container(CreditsWiring, JobsWiring, RenderWiring):
         if pool is not None:
             pool.close()
         self.close_render()
-
-    def make_pdf_renderer(self) -> CvPdfRenderer:
-        return self.pooled_pdf(self._pdf_factory)
 
     def make_cover_letter_renderer(self) -> CoverLetterRenderer:
         return self.pooled_cover_letter(self._cover_letter_factory)

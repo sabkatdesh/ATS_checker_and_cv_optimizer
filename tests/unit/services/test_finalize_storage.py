@@ -8,7 +8,7 @@ from app.main import create_app
 from app.services.finalize import prepare_finish
 from tests.fakes.backend import FakeBackend, backend_with_session
 from tests.fakes.fake_auth import TOKEN_A, USER_A
-from tests.fakes.fake_renderers import FakeCoverLetterRenderer, FakePdfRenderer
+from tests.fakes.fake_renderers import FakeCoverLetterRenderer
 from tests.fakes.job_worker import run_generation
 
 TID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a05"
@@ -22,7 +22,6 @@ def _container(backend: FakeBackend | None = None) -> tuple[Container, FakeBacke
         AppSettings(_env_file=None, env="test"),
         **backend.repos(),
         pipeline=backend.pipeline,
-        pdf_factory=FakePdfRenderer,
         cover_letter_factory=FakeCoverLetterRenderer,
     )
     return c, backend
