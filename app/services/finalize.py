@@ -155,7 +155,8 @@ def prepare_finish(
         paid = c.pricing.tiers[session.paid_tier or DEFAULT_TIER]
         undelivered += paid - c.pricing.tiers[DEFAULT_TIER]
     evidence = evidence_from(result)
-    open_claims = open_claims_at_finish(snapshot, tailored, result.get("trust_report"), evidence)
+    report = result.get("trust_report")
+    open_claims = open_claims_at_finish(snapshot, tailored, report, evidence)
     fields = {
         **post,
         "jd_domain": domain,
@@ -172,6 +173,8 @@ def prepare_finish(
         "score_before": ats_score_of(result.get("ats_before")),
         "evidence": evidence.model_dump(mode="json") if evidence else None,
         "open_claims": open_claims,
+        # The lock needs its reasons even when the run summary cannot be archived.
+        "trust_report": report.model_dump(mode="json") if report else None,
     }
     if cv.fallback:
         fields["paid_tier"] = DEFAULT_TIER

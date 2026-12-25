@@ -83,7 +83,7 @@ def _state(c: Container, job: JobRow) -> PipelineState | None:
     )
     return {
         "session_id": session.id,
-        "tailored_cv": RewrittenCV.model_validate(session.tailored_cv),
+        "tailored_cv": RewrittenCV.restored(session.tailored_cv),
         "jd": evidence.jd,
         "source_cv": profile_to_universal_cv(source_profile(session, live)).cv,
         "options": options,

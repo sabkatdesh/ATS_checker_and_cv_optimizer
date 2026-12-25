@@ -69,6 +69,7 @@ def test_finish_saves_title_company_scores_and_evidence():
     assert evidence.jd.job_title == jd.job_title and evidence.ats is not None
     assert evidence.answers is None or evidence.answers.is_empty  # nothing was asked
     assert row["ai_cv"] == row["tailored_cv"] and row["ai_cv"]
+    assert row["trust_report"]["status"]
 
 
 def test_evidence_keeps_the_answers():

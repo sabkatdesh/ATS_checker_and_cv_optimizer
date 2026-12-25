@@ -90,4 +90,4 @@ def apply_review(
         gone = out.dropped.get(section, set())
         kept = [e for i, e in enumerate(data[section]) if i not in gone]
         data[section] = kept + [src[section][i] for i in out.restored.get(section, [])]
-    return RewrittenCV.model_validate(data)
+    return RewrittenCV.restored(data)

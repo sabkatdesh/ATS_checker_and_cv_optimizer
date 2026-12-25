@@ -28,6 +28,7 @@ from app.container import Container
 from app.domain.sessions.status import legacy_status
 from app.ports.jobs import JobRow
 from app.ports.repositories import JsonDict, SessionRow
+from app.services.job_settle import handover_status
 from app.services.pdf_links import signed_pdf_url
 from app.services.refunds import settled_refund
 
@@ -96,7 +97,7 @@ def _letter_job(c: Container, row: SessionRow) -> JsonDict | None:
     refund = settled_refund(c, job)
     return {
         "id": job.id,
-        "status": job.status,
+        "status": handover_status(c, job, row.cover_letter_text is not None),
         "refund": refund.model_dump() if refund is not None else None,
     }
 

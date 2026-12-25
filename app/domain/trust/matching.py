@@ -122,23 +122,46 @@ def _pair_score(out: list[Claim], src: list[Claim]) -> tuple[int, int]:
     return (role, 0) if not out_org and not src_org else (0, 0)
 
 
+def _start_and_end(entry: list[Claim]) -> dict[str, str]:
+    return {c.norm.split(":")[0]: c.norm for c in entry if c.kind == "date"}
+
+
+def _paired(outputs: list[list[Claim]], sources: list[list[Claim]]) -> dict[int, list[Claim]]:
+    """Output position -> its source entry, one to one: the same organisation, then the exact
+    role, then the most equal dates. Two roles at one employer must not both take the first."""
+    scored = []
+    for i, out in enumerate(outputs):
+        for j, src in enumerate(sources):
+            anchor, role = _pair_score(out, src)
+            if out[0].section != src[0].section or anchor < NAME_MATCH:
+                continue
+            same = len(_start_and_end(out).items() & _start_and_end(src).items())
+            scored.append(((anchor, _names(out)[1] == _names(src)[1], same, role), i, j))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    taken: dict[int, int] = {}
+    for _, i, j in scored:
+        if i not in taken and j not in taken.values():
+            taken[i] = j
+    for _, i, j in scored:  # an entry split in two still compares with its best match
+        taken.setdefault(i, j)
+    return {i: sources[j] for i, j in taken.items()}
+
+
 def _date_claims(
     out_entries: dict[str, list[Claim]], src_entries: dict[str, list[Claim]]
 ) -> tuple[list[UnsupportedClaim], int]:
     flagged: list[UnsupportedClaim] = []
     supported = 0
-    for entry in out_entries.values():
-        section = entry[0].section
-        candidates = [e for e in src_entries.values() if e[0].section == section]
-        scored = [(_pair_score(entry, src), src) for src in candidates]
-        scored = [(score, src) for score, src in scored if score[0] >= NAME_MATCH]
-        if not scored:
+    outputs = list(out_entries.values())
+    paired = _paired(outputs, list(src_entries.values()))
+    for position, entry in enumerate(outputs):
+        source = paired.get(position)
+        if source is None:
             continue  # unmatched entry: its organisation claim is already checked
-        source = max(scored, key=lambda pair: pair[0])[1]
-        source_dates = {c.norm.split(":")[0]: c for c in source if c.kind == "date"}
+        source_dates = _start_and_end(source)
         label = next((name for name in _names(entry) if name), "")
         for claim in (c for c in entry if c.kind == "date"):
-            if source_dates.get(claim.norm.split(":")[0], claim).norm == claim.norm:
+            if source_dates.get(claim.norm.split(":")[0], claim.norm) == claim.norm:
                 supported += 1
                 continue
             text = f"{label}: {claim.text}" if label else claim.text

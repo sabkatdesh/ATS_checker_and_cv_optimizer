@@ -100,7 +100,7 @@ def open_claims_at_finish(
     if cv is None or report is None or evidence is None:
         return 0
     source = profile_to_universal_cv(profile).cv
-    ai = RewrittenCV.model_validate(cv)
+    ai = RewrittenCV.restored(cv)
     lines = build_lines(source, ai)
     return open_hard(_claims(source, ai, lines, ReviewState(), report, evidence))
 
@@ -109,7 +109,7 @@ def load(c: Container, user_id: str, session_id: str) -> Reviewed:
     session = finished_session(c, user_id, session_id)
     evidence = load_evidence(session)
     try:
-        ai = RewrittenCV.model_validate(session.ai_cv or session.tailored_cv)
+        ai = RewrittenCV.restored(session.ai_cv or session.tailored_cv)
     except ValidationError:
         raise RerenderUnavailable from None
     if evidence is None:
@@ -117,7 +117,7 @@ def load(c: Container, user_id: str, session_id: str) -> Reviewed:
     else:
         live = {} if session.source_cv else c.master_profiles.get_default(user_id) or {}
         source = profile_to_universal_cv(source_profile(session, live)).cv
-    stored = (session.pipeline_summary or {}).get("trust_report")
+    stored = session.trust_report or (session.pipeline_summary or {}).get("trust_report")
     report = TrustReport.model_validate(stored) if stored else None
     state = ReviewState.model_validate(session.accepted_changes or {})
     return _derive(session, source, ai, state, report, evidence)
@@ -198,7 +198,8 @@ def save(
     fields: JsonDict = {
         "accepted_changes": state.model_dump(mode="json"),
         "tailored_cv": after.current.model_dump(mode="json"),
-        "open_claims": open_hard(after.claims),
+        # With no report there is nothing to judge by: the lock stays as it was.
+        "open_claims": open_hard(after.claims) if before.report else session.open_claims,
         "review_rev": rev + 1,
     }
     if session.ai_cv is None:

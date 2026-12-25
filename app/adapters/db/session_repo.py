@@ -33,7 +33,8 @@ _LIGHT = (
     "order by c.created_at desc limit 1) as cover_letter_pdf_path"
 )
 _HEAVY = _LIGHT + (
-    ", s.source_cv, s.tailored_cv, s.pipeline_summary, s.ai_cv, s.evidence, s.accepted_changes"
+    ", s.source_cv, s.tailored_cv, s.pipeline_summary, s.trust_report, s.ai_cv, s.evidence, "
+    "s.accepted_changes"
 )
 _FROM = (
     "from public.cv_sessions s left join public.renders r "
@@ -80,6 +81,7 @@ def _row(r: JsonDict) -> SessionRow:
         score_after=r.get("score_after"),
         score_breakdown=r.get("score_breakdown"),
         tailored_cv=r.get("tailored_cv"),
+        trust_report=r.get("trust_report"),
         cover_letter_text=r.get("cover_letter_text"),
         current_render_id=r.get("current_render_id"),
         pipeline_summary=r.get("pipeline_summary"),

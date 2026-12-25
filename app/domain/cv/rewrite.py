@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Self
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
 from app.domain.cv.sections import SectionName
 from app.domain.cv.universal_cv import UniversalCVStructured
@@ -40,9 +40,17 @@ class RewrittenCV(UniversalCVStructured):
     change_log: list[ChangeLogEntry] = Field(default_factory=list)
     gaps_unaddressed: list[str] = Field(default_factory=list)
 
+    @classmethod
+    def restored(cls, data: Any) -> Self:
+        """A CV that may hold the person's own words again, which have no length cap: the
+        caps are for what a model writes."""
+        return cls.model_validate(data, context={"person_text": True})
+
     @model_validator(mode="after")
-    def _cap_strings(self) -> Self:
+    def _cap_strings(self, info: ValidationInfo) -> Self:
         """Messages name the field path only, never the text (they reach the repair prompt)."""
+        if info.context and info.context.get("person_text"):
+            return self
         if len(self.professional_summary or "") > MAX_SUMMARY_CHARS:
             raise ValueError(f"professional_summary is longer than {MAX_SUMMARY_CHARS} characters")
         for path, text in iter_strings(self, skip=("change_log",)):

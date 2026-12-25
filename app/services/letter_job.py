@@ -5,9 +5,11 @@ from dataclasses import dataclass
 
 from app.container import Container
 from app.domain.common import uuid7
+from app.domain.jobs.errors import LetterInProgress
 from app.ports.jobs import FIRST_SEQ, JobRow
 from app.ports.repositories import SessionRow
 from app.services.evidence import load_evidence
+from app.services.job_settle import handover_status
 from app.services.job_start import abandon_job, enqueue_error_code
 
 
@@ -44,6 +46,10 @@ async def start_letter(
     price = c.pricing.options.cover_letter
     if quoted_price != price:
         raise PriceChanged(price)
+    latest = await asyncio.to_thread(c.jobs.letter_for_session, user_id, session.id)
+    if latest is not None and latest.status == "succeeded":
+        if await asyncio.to_thread(handover_status, c, latest, False) == "running":
+            raise LetterInProgress
     await c.queue.ping()
     now = c.job_clock.now()
     job = JobRow(

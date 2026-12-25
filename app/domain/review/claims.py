@@ -32,9 +32,21 @@ def _find_line(claim: UnsupportedClaim, lines: list[Line], review: ReviewState) 
     here = [x for x in lines if x.section == claim.section]
     if claim.kind == "date":  # "Acme: start 2020-01"
         label, _, rest = claim.text.rpartition(": ")
-        field, wanted = f"{rest.split(' ')[0]}_date", normalise_text(label)
+        which, _, value = rest.partition(" ")
+        field, wanted = f"{which}_date", normalise_text(label)
+        month = "" if value in ("none", "present") else value
+        # Only a changed line that holds the claimed date: removing an unchanged one would
+        # blank a correct date on another role at the same employer.
         return next(
-            (x for x in here if x.field == field and wanted in normalise_text(x.label)), None
+            (
+                x
+                for x in here
+                if x.field == field
+                and x.state != "unchanged"
+                and wanted in normalise_text(x.label)
+                and (x.after or "").startswith(month)
+            ),
+            None,
         )
     quote = _quote(claim)
     if not quote:

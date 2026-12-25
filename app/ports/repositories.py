@@ -106,6 +106,7 @@ class SessionRow:
     score_after: int | None = None
     score_breakdown: JsonDict | None = None
     tailored_cv: JsonDict | None = None
+    trust_report: JsonDict | None = None
     cover_letter_text: str | None = None
     current_render_id: str | None = None
     pipeline_summary: JsonDict | None = None

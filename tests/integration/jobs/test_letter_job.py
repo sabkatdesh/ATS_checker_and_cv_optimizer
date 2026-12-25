@@ -1,6 +1,7 @@
 """A letter ordered for a finished CV: its own job, hold and refund."""
 
 import asyncio
+from dataclasses import replace
 
 from app.adapters.llm.fake import DEFAULT_DIR
 from app.domain.cv.cover_letter import CoverLetterStructured
@@ -210,3 +211,34 @@ def test_the_generate_runner_never_takes_a_letter_job():
     seq = c.jobs.get_any(job_id).enqueue_seq
     asyncio.run(LetterRunner(c).run(job_id, seq + 5))  # a stale delivery
     assert c.jobs.get_any(job_id).status == "queued"
+
+
+def _job_done_but_not_handed_over(backend, c, client, sid) -> str:
+    """The job is marked succeeded a moment before its letter is saved and its hold settled."""
+    job_id = order(client, sid).json()["job_id"]
+    c.jobs.rows[job_id] = replace(c.jobs.rows[job_id], status="succeeded")
+    return job_id
+
+
+def test_no_second_letter_is_sold_while_the_first_is_being_handed_over():
+    backend, c, client, sid = setup()
+    before, _ = balance(backend)
+    _job_done_but_not_handed_over(backend, c, client, sid)
+
+    again = order(client, sid, key="order-key-2")
+
+    assert again.status_code == 409 and again.json()["code"] == "LETTER_IN_PROGRESS"
+    assert balance(backend) == (before, PRICE)
+    assert status(client, sid)["letter_job"]["status"] == "running"
+
+
+def test_a_letter_that_could_not_be_handed_over_shows_as_failed_with_its_refund():
+    backend, c, client, sid = setup()
+    job_id = _job_done_but_not_handed_over(backend, c, client, sid)
+    held = c.jobs.rows[job_id].reservation_id
+    c.credit_ops.settle(held, 0, f"settle:{held}")
+
+    shown = status(client, sid)["letter_job"]
+
+    assert shown["status"] == "failed"
+    assert shown["refund"] == {"captured": 0, "released": PRICE}

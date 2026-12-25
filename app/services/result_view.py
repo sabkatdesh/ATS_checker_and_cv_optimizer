@@ -84,6 +84,7 @@ def result_view(reviewed: Reviewed) -> dict[str, Any]:
         "counts": _counts(reviewed),
         "trust": _trust(reviewed),
         "warnings": list(summary.get("warnings") or []),
-        "can_download": open_hard(reviewed.claims) == 0,
+        "can_download": open_hard(reviewed.claims) == 0
+        and (reviewed.report is not None or not reviewed.session.open_claims),
         "letter": {"text": text, "has_pdf": bool(session.cover_letter_pdf_path)} if text else None,
     }

@@ -34,6 +34,17 @@ def settle_job(
     return RefundData(captured=captured, released=held.amount - captured)
 
 
+def handover_status(c: Container, job: JobRow, has_text: bool) -> str:
+    """A letter job reads `succeeded` a moment before its letter is saved. Until the hold is
+    settled it is still being written; with the hold returned and no letter, it failed."""
+    if job.status != "succeeded" or has_text or job.reservation_id is None:
+        return job.status
+    held = c.credit_ops.reservation(job.user_id, job.reservation_id)
+    if held is None:
+        return job.status
+    return "running" if held.status == "held" else "failed"
+
+
 def settle_letter(c: Container, job: JobRow, outcome: Outcome) -> RefundData | None:
     """All of the price for a delivered letter, none of it otherwise. Never raises."""
     if job.reservation_id is None:
