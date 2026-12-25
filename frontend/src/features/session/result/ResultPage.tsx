@@ -72,7 +72,7 @@ export function ResultPage({ session }: { session: SessionState }) {
                   id: 'preview',
                   label: t('tabs.preview'),
                   content: (
-                    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+                    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start">
                       <div className="flex min-w-0 flex-col gap-3 lg:row-span-2">
                         <p className="m-0 text-sm font-semibold">
                           {t('chip.changes', { count: changes })}
