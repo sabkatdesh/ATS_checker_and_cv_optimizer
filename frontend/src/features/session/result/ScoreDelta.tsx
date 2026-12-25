@@ -5,6 +5,12 @@ import { Badge, Card } from '../../../components/ui/misc';
 export function ScoreDelta({ score, fit }: { score: Result['score']; fit?: number | null }) {
   const { t } = useTranslation('result');
   const current = score.current ?? score.after;
+  const before = score.before;
+  const words = () => {
+    if (before == null || current == null) return t('score.outOf');
+    if (current === before) return t('score.same');
+    return t(current > before ? 'score.upFrom' : 'score.downFrom', { before });
+  };
   return (
     <Card className="flex flex-col gap-2">
       <h2 className="m-0 text-xl font-semibold">{t('score.title')}</h2>
@@ -16,7 +22,7 @@ export function ScoreDelta({ score, fit }: { score: Result['score']; fit?: numbe
       ) : (
         <p className="m-0 flex flex-wrap items-baseline gap-3">
           <span className="text-5xl leading-none font-semibold tabular-nums">{current}</span>
-          <span className="text-muted">{score.before != null ? t('score.upFrom', { before: score.before }) : t('score.outOf')}</span>
+          <span className="text-muted">{words()}</span>
         </p>
       )}
       {score.missing.length > 0 && (

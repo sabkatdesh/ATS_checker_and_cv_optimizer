@@ -5,6 +5,8 @@
     "title": "Match score",
     "outOf": "of 100",
     "upFrom": "of 100, up from {{before}}",
+    "downFrom": "of 100, down from {{before}}",
+    "same": "of 100, the same as before",
     "missing": "Still missing:",
     "none": "We don’t score this type of job. We checked the match instead.",
     "fit": "Fit for this role: {{score}} out of 100"
@@ -18,6 +20,12 @@
   "claim": {
     "open": { "hard": "Check this", "soft": "Worth a look" },
     "state": { "open": "Check this", "kept": "You confirmed this", "removed": "Removed", "from_you": "From you", "resolved": "Resolved" },
+    "why": {
+      "not_in_source": "This is not in your CV or answers.",
+      "number_not_in_source": "This number is not in your CV or answers.",
+      "date_changed": "This date differs from your CV.",
+      "inflated": "This says more than your CV and answers do."
+    },
     "keep": "Keep, it’s true",
     "remove": "Remove",
     "edit": "Edit",

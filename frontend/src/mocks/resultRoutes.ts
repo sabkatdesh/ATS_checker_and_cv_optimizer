@@ -34,7 +34,7 @@ export function resultOf(run: Run, scenario: string) {
     const choice = review.claims.c1;
     const edited = review.lines['l-added'];
     const state = choice ?? (edited?.decision === 'edited' ? 'from_you' : edited ? 'resolved' : 'open');
-    return [{ id: 'c1', kind: 'number', reason: 'We found no number like this in what you told us.', text: 'Cut processing costs by 40%', section: 'work_experience', severity: 'hard', line_id: 'l-added', state }];
+    return [{ id: 'c1', kind: 'number', reason: 'number_not_in_source', text: '40 in: Cut processing costs by 40%', section: 'work_experience', severity: 'hard', line_id: 'l-added', state }];
   })() : [];
   const open = claim.filter((c) => c.state === 'open').length;
   const applies = scenario !== 'nurse';

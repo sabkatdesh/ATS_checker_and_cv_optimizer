@@ -1,4 +1,6 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { loadNamespace } from '../../../i18n/lazy';
+import { ScoreDelta } from './ScoreDelta';
 import { renderApp } from '../../../test/renderApp';
 import { startButton, walkTo } from '../../wizard/steps';
 
@@ -76,3 +78,22 @@ it('advises on a long CV and reloads an expired page image once', async () => {
   await act(() => new Promise((done) => setTimeout(done, 50)));
   expect(previews()).toBe(before + 1);
 }, 20000);
+
+it('says what was found and why in plain words, not internal codes', async () => {
+  await finished('unsupported');
+  const card = await claimCard();
+  expect(card).toHaveTextContent('“Cut processing costs by 40%”');
+  expect(card).toHaveTextContent('This number is not in your CV or answers.');
+  expect(card).not.toHaveTextContent(/number_not_in_source|40 in:/);
+}, 15000);
+
+it.each([
+  [58, 81, 'of 100, up from 58'],
+  [81, 81, 'of 100, the same as before'],
+  [90, 81, 'of 100, down from 90'],
+])('words a score that moved from %i to %i', async (before, current, words) => {
+  await loadNamespace('result');
+  render(<ScoreDelta score={{ applies: true, before, after: current, current, breakdown: {}, missing: [] }} />);
+  expect(screen.getByText(words)).toBeInTheDocument();
+});
+

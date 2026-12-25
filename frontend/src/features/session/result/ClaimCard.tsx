@@ -5,6 +5,12 @@ import { Button } from '../../../components/ui/button';
 import { Badge, Card } from '../../../components/ui/misc';
 import { UserText } from '../../../components/UserText';
 
+const WHY = ['not_in_source', 'number_not_in_source', 'date_changed', 'inflated'] as const;
+const why = (reason: string) => WHY.find((known) => known === reason) ?? 'not_in_source';
+
+/** A number claim arrives as "40 in: the bullet"; only the bullet is the person's to read. */
+const quoted = ({ kind, text }: Claim) => (kind === 'number' ? text.replace(/^.*? in: /, '') : text);
+
 interface Props {
   claim: Claim;
   busy: boolean;
@@ -27,9 +33,9 @@ export function ClaimCard({ claim, busy, onChoose, onEdit }: Props) {
           </span>
         </p>
         <p className="m-0">
-          “<UserText>{claim.text}</UserText>”
+          “<UserText>{quoted(claim)}</UserText>”
         </p>
-        <p className="m-0 text-sm text-muted">{claim.reason}</p>
+        <p className="m-0 text-sm text-muted">{t(`claim.why.${why(claim.reason)}`)}</p>
         <div className="flex flex-wrap gap-2">
           {open ? (
             <>
