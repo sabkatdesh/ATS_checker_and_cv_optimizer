@@ -423,3 +423,12 @@ We are committed to providing a welcoming and inclusive environment for all cont
 ---
 
 **Happy contributing! 🚀**
+
+## Running the app and the browser tests
+
+- API: `uv run uvicorn app.main:app --reload --port 8010`
+- Web app: `cd frontend && npm run dev` (port 5180, proxies `/api` to port 8010)
+- Without an API: `npm run mock`, then `API_PROXY_TARGET=http://localhost:4190 npm run dev`
+- Browser tests against the mock: `npx playwright test`
+- Browser tests against the real API with a fake model and in-memory storage:
+  `npx playwright test -c playwright.real.config.ts`

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { go, sidewaysScroll, signIn, startCv } from './helpers';
+import { go, JD, sidewaysScroll, signIn, startCv } from './helpers';
 
 test('nothing scrolls sideways on a narrow phone with long Bengali text', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -32,12 +32,20 @@ test('a CV can be started with the keyboard alone', async ({ page }) => {
   await signIn(page);
   await go(page, '/new', 'New CV');
   await page.getByLabel('Job post').focus();
-  await page.keyboard.insertText('Senior Relationship Manager for SME and retail banking. Manage a loan portfolio and KYC.');
-  const make = page.getByRole('button', { name: /Make my CV for/ });
-  for (let i = 0; i < 8 && !(await make.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
-  await expect(make).toBeFocused();
-  expect(await make.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
-  await page.keyboard.press('Enter');
+  await page.keyboard.insertText(JD);
+  const press = async (name: string | RegExp) => {
+    const button = page.getByRole('button', { name });
+    await expect(button).toBeEnabled();
+    for (let i = 0; i < 40 && !(await button.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+    await page.keyboard.press('Enter');
+  };
+  for (const heading of ['Your CV', 'Look', 'Price']) {
+    await press('Next');
+    await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
+  }
+  await press(/^Make my CV.*credits/);
   await expect(page).toHaveURL(/\/sessions\//);
 });
 

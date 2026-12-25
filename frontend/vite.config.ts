@@ -8,7 +8,7 @@ import { securityHeaders } from './build/csp.ts';
 
 const proxy = {
   '/api': {
-    target: process.env.API_PROXY_TARGET ?? 'http://localhost:4190',
+    target: process.env.API_PROXY_TARGET ?? 'http://localhost:8010',
     changeOrigin: true,
     rewrite: (path: string) => path.replace(/^\/api/, ''),
   },

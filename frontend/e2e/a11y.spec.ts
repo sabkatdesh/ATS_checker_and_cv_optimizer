@@ -41,7 +41,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByLabel(/loan portfolio/).fill('About 20 crore', { timeout: 20_000 });
       await expectNoSeriousViolations(page, `${scheme} questions`);
       await page.getByRole('button', { name: 'Send answers' }).click();
-      await expect(page.getByRole('link', { name: 'Download CV' })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Download CV' })).toBeVisible({ timeout: 30_000 });
       await expectNoSeriousViolations(page, `${scheme} result`);
     });
   });

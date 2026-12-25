@@ -21,10 +21,21 @@ export async function go(page: Page, path: string, heading: string | RegExp) {
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
 }
 
-export async function startCv(page: Page) {
+/** Walks the four steps of the wizard and stops with the price on screen. */
+export async function toPrice(page: Page, jd = JD) {
   await go(page, '/new', 'New CV');
-  await page.getByLabel('Job post').fill(JD);
-  await page.getByRole('button', { name: /Make my CV for/ }).click();
+  await page.getByLabel('Job post').fill(jd);
+  for (const step of ['Your CV', 'Look', 'Price']) {
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: step })).toBeVisible();
+  }
+}
+
+export const startButton = (page: Page) => page.getByRole('button', { name: /^Make my CV.*credits/ });
+
+export async function startCv(page: Page, jd = JD) {
+  await toPrice(page, jd);
+  await startButton(page).click();
 }
 
 export async function expectNoSeriousViolations(page: Page, where: string) {

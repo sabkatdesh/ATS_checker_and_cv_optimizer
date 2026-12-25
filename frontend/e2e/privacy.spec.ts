@@ -17,7 +17,7 @@ test('a full session leaves no CV, job post or token where it should not be', as
 
   const email = await signIn(page);
   await startCv(page);
-  await expect(page.getByRole('link', { name: 'Download CV' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Download CV' })).toBeVisible({ timeout: 30_000 });
   await go(page, '/profile', 'Profile');
   await expect(page.getByLabel('Full name')).toHaveValue('Nusrat Jahan');
 

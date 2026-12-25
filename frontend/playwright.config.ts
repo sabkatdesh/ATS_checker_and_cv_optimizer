@@ -7,6 +7,7 @@ const channel = process.env.CI ? undefined : 'msedge';
 
 export default defineConfig({
   testDir: 'e2e',
+  testIgnore: 'real/**',
   timeout: 60_000,
   fullyParallel: true,
   // More browsers than this exhaust a small laptop and fail for no reason.
@@ -20,6 +21,6 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'node src/mocks/http.ts', url: 'http://localhost:4190/templates', reuseExistingServer: !process.env.CI, env: { MOCK_STEP_MS: '150' } },
-    { command: 'npm run build && npm run preview', url: 'http://localhost:4180', reuseExistingServer: false, env, timeout: 180_000 },
+    { command: 'npm run build && npm run preview', url: 'http://localhost:4180', reuseExistingServer: false, env: { ...env, API_PROXY_TARGET: 'http://localhost:4190' }, timeout: 180_000 },
   ],
 });

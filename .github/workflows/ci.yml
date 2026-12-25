@@ -97,6 +97,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
+      # The same browser, against the real API, pipeline and renderer with a fake model.
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig
+      - run: uv sync --locked
+      - run: npx playwright test -c playwright.real.config.ts
       - run: npx -y @lhci/cli@0.15.1 autorun
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
@@ -104,5 +109,6 @@ jobs:
           name: frontend-reports
           path: |
             frontend/playwright-report
+            frontend/playwright-report-real
             frontend/.lighthouseci/reports
           retention-days: 7

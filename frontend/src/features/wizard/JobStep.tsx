@@ -67,7 +67,7 @@ export function JobStep({ wizard }: { wizard: Wizard }) {
           type="file"
           aria-label={t('job.upload')}
           tabIndex={-1}
-          className="sr-only"
+          className="hidden"
           accept=".pdf,.docx,.txt"
           onChange={(e) => {
             const file = e.target.files?.[0];

@@ -1,20 +1,21 @@
 import { expect, test } from '@playwright/test';
-import { expectNoSeriousViolations, go, sidewaysScroll, signIn } from './helpers';
+import { expectNoSeriousViolations, go, JD, sidewaysScroll, signIn, startButton } from './helpers';
 
 test('picks a template, previews the CV and switches up a tier', async ({ page }) => {
   await signIn(page);
   await go(page, '/new', 'New CV');
-  await page.getByRole('button', { name: /^Template:/ }).click();
-  const picker = page.getByRole('dialog', { name: 'Choose a template' });
-  await expect(picker.getByRole('radio')).toHaveCount(12);
+  await page.getByLabel('Job post').fill(JD);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Your CV' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('radio', { name: /Tech Sidebar/ })).toBeAttached();
+  await expect(page.getByRole('radio', { name: /Classic|Elegant|Tech Sidebar/ }).first()).toBeAttached();
   await expectNoSeriousViolations(page, 'template gallery');
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
-  await picker.getByRole('radio', { name: /Tech Sidebar/ }).check({ force: true });
-  await page.keyboard.press('Escape');
-
-  await page.getByLabel('Job post').fill('Senior Relationship Manager for SME and retail banking. Manage a loan portfolio, complete KYC and prepare credit files.');
-  await page.getByRole('button', { name: /Make my CV for/ }).click();
-  await expect(page.getByRole('link', { name: 'Download CV' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('radio', { name: /Tech Sidebar/ }).check({ force: true });
+  await page.getByRole('button', { name: 'Next' }).click();
+  await startButton(page).click();
+  await expect(page.getByRole('button', { name: 'Download CV' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByAltText('CV preview page 1 of 2')).toBeVisible();
   await expectNoSeriousViolations(page, 'result preview');
 

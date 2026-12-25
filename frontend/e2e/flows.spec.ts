@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { go, PASSWORD, signIn, startCv } from './helpers';
+import { go, PASSWORD, signIn, startCv, toPrice } from './helpers';
 
 test('sign in, make a CV, find it in history, sign out', async ({ page }) => {
   await signIn(page);
   await startCv(page);
-  await expect(page.getByRole('link', { name: 'Download CV' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Download CV' })).toBeVisible({ timeout: 30_000 });
   await go(page, '/history', 'History');
   await page.getByRole('button', { name: /Senior Relationship Manager/ }).click();
-  await expect(page.getByRole('link', { name: 'Download CV' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download CV' })).toBeVisible();
   await go(page, '/settings', 'Settings');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /right words/ })).toBeVisible();
@@ -18,14 +18,15 @@ test('stopping a run asks first and shows what came back', async ({ page }) => {
   await startCv(page);
   await expect(page.getByLabel(/loan portfolio/)).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Stop this CV' }).click();
-  await expect(page.getByText(/credits returned/)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('dialog').getByRole('button', { name: /Stop and get \d+ back/ }).click();
+  await expect(page.getByText(/credits returned/).first()).toBeVisible({ timeout: 20_000 });
 });
 
 test('too few credits is said in numbers', async ({ page }) => {
   await signIn(page, 'insufficient');
-  await startCv(page);
-  await expect(page.getByRole('alert')).toContainText('You need 8 credits, you have 3.');
+  await toPrice(page);
+  await expect(page.getByText('You need 5 more credits')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Make my CV/ })).toBeDisabled();
 });
 
 test('a reset request gets the same answer for any address', async ({ page }) => {
