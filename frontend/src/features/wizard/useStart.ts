@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../../api/errors';
 import { useServices } from '../../app/context';
@@ -23,6 +23,12 @@ export function useStart(wizard: Wizard) {
   const [failure, setFailure] = useState<unknown>(null);
   const [running, setRunning] = useState<string | null>(null);
   const sending = useRef(false);
+  // The newest CV when this form opened, so a tab that presses Start second still makes the same key.
+  const atOpen = useRef<Promise<string | null | undefined> | null>(null);
+  const newestSession = () => api.getSessions().then((list) => list[0]?.thread_id ?? null);
+  useEffect(() => {
+    if (userId) atOpen.current ??= newestSession().catch(() => undefined);
+  });
   const quote = useQuery({
     queryKey: ['quote', userId, form.picked, form.letter, form.deep],
     queryFn: () => api.getQuote({ templateId: form.picked ?? undefined, coverLetter: form.letter, deepTailoring: form.deep }),
@@ -63,8 +69,9 @@ export function useStart(wizard: Wizard) {
     };
     let newest: string | null | undefined;
     try {
-      newest = (await api.getSessions())[0]?.thread_id ?? null;
-      const started = await api.startSession(body, await startKey(userId, body, newest));
+      newest = await newestSession();
+      const seen = await atOpen.current;
+      const started = await api.startSession(body, await startKey(userId, body, seen === undefined ? newest : seen));
       open(started.thread_id, started.job_id);
     } catch (error) {
       // The answer can be lost after the run was made: look before reporting a failure.

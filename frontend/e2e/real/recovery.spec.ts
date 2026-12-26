@@ -14,6 +14,19 @@ test('the same form started in two tabs makes one CV', async ({ page, context })
   expect(await runs(page)).toBe(1);
 });
 
+test('a second tab pressing Start later opens the same CV', async ({ page, context }) => {
+  await signIn(page, 'slow');
+  const second = await context.newPage();
+  await toPrice(page, JD);
+  await toPrice(second, JD);
+  await startButton(page).click();
+  await expect(page).toHaveURL(/\/sessions\//, { timeout: 45_000 });
+  await startButton(second).click();
+  await expect(second).toHaveURL(new URL(page.url()).pathname, { timeout: 45_000 });
+  expect(await balance(page)).toBe(92);
+  expect(await runs(page)).toBe(1);
+});
+
 test('questions left too long expire, and only the analysis is kept', async ({ page }) => {
   const email = await signIn(page);
   await toPrice(page, JD);

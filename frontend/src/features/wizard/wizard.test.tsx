@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { sampleJd } from '../../mocks/fixtures';
 import { renderApp } from '../../test/renderApp';
+import { startKey } from './startKey';
 import { jdBox, next, startButton, step, walkTo } from './steps';
 
 const starts = (requests: string[]) => requests.filter((r) => r === 'POST /sessions/start');
@@ -58,6 +59,18 @@ it('sends one request for a double click, with a key made from the form', async 
   expect(starts(t.requests)).toHaveLength(1);
   expect(t.startKeys[0]).toMatch(/^[0-9a-f]{64}$/);
   expect(JSON.stringify(localStorage)).not.toContain('Relationship Manager for SME');
+});
+
+it('keeps one key when another tab starts first', async () => {
+  const t = await renderApp('/new', { as: 'happy' });
+  await walkTo(t.user, 'price');
+  const button = await startButton();
+  // The other tab's run lands before this one is pressed.
+  await t.services.api.startSession({ job_description: sampleJd }, 'other-tab');
+  await t.user.click(button);
+  await waitFor(() => expect(starts(t.requests)).toHaveLength(2));
+  const userId = (await t.services.supabase.auth.getSession()).data.session!.user.id;
+  expect(t.startKeys[1]).toBe(await startKey(userId, t.startBodies[1]!, null));
 });
 
 it('never starts without enough credits and offers what fits', async () => {
