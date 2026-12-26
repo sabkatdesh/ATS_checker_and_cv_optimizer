@@ -9,6 +9,9 @@ from app.domain.trust.normalise import normalise_text
 
 ENTRY_MATCH = 90
 ITEM_MATCH = 0.55
+# a short bullet rewritten long: this share of its words is still there, and at least two of them
+WORDS_KEPT = 0.6
+_FILLER = frozenset("a an and the of to in on for with at by as".split())
 
 # section -> (organisation field, title field)
 ENTRY_SECTIONS: dict[str, tuple[str | None, str]] = {
@@ -78,6 +81,17 @@ def pair_entries(section: str, source: list[Any], rewritten: list[Any]) -> dict[
     return taken
 
 
+def _words(text: str) -> frozenset[str]:
+    """Words that carry meaning, with plural endings and punctuation left off."""
+    words = (w.strip(".,;:!?()\"'").rstrip("s") for w in text.split())
+    return frozenset(w for w in words if w and w not in _FILLER)
+
+
+def _kept(source: frozenset[str], rewritten: frozenset[str]) -> float:
+    shared = len(source & rewritten)
+    return shared / len(source) if shared >= 2 else 0.0
+
+
 def pair_items(source: list[str], rewritten: list[str]) -> dict[int, int]:
     """Rewritten bullet index -> source bullet index, exact matches first."""
     left = [normalise_text(s) for s in source]
@@ -91,4 +105,14 @@ def pair_items(source: list[str], rewritten: list[str]) -> dict[int, int]:
     ]
     taken: dict[int, int] = {}
     _greedy(scored, taken)
+    # the leftovers: a long rewrite looks nothing like its short source letter by letter
+    _greedy(
+        [
+            (share, i, j)
+            for i, a in enumerate(right)
+            for j, s in enumerate(left)
+            if (share := _kept(_words(s), _words(a))) >= WORDS_KEPT
+        ],
+        taken,
+    )
     return taken
