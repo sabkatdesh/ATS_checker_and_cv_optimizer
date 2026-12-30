@@ -1,0 +1,8 @@
+*
+!app
+!templates
+!scripts/check_ledger.py
+!pyproject.toml
+!uv.lock
+**/__pycache__
+**/*.pyc

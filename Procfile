@@ -1,2 +1,2 @@
-web: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+web: python -m app.serve
 worker: python -m app.workers.worker
