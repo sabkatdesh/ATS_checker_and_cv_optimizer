@@ -29,6 +29,7 @@ from app.domain.sessions.status import legacy_status
 from app.ports.jobs import JobRow
 from app.ports.repositories import JsonDict, SessionRow
 from app.services.job_settle import handover_status
+from app.services.letter_review import open_letter_claims
 from app.services.pdf_links import signed_pdf_url
 from app.services.refunds import settled_refund
 
@@ -56,7 +57,7 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "domain": row.jd_domain,
         "cover_letter_requested": bool(row.options.get("cover_letter")),
         "cover_letter_text": row.cover_letter_text,
-        "cover_letter_pdf_url": signed_pdf_url(c, user_id, row.cover_letter_pdf_path),
+        "cover_letter_pdf_url": _letter_url(c, user_id, row),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "title": row.jd_title,
         "company": row.jd_company,
@@ -100,6 +101,13 @@ def _letter_job(c: Container, row: SessionRow) -> JsonDict | None:
         "status": handover_status(c, job, row.cover_letter_text is not None),
         "refund": refund.model_dump() if refund is not None else None,
     }
+
+
+def _letter_url(c: Container, user_id: str, row: SessionRow) -> str | None:
+    """No link while a statement in the letter is undecided."""
+    if not row.cover_letter_pdf_path or open_letter_claims(c, user_id, row):
+        return None
+    return signed_pdf_url(c, user_id, row.cover_letter_pdf_path)
 
 
 def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:

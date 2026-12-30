@@ -1,6 +1,7 @@
 // A small stand-in for the API and Supabase auth, used by tests, e2e runs and local demos.
 // The scenario comes from the sign-in email, so parallel users never share state.
 import * as c from '../api/contract.ts';
+import * as r from '../api/resultContract.ts';
 import { accountRoute, newAccount, type MockAccount } from './accountRoutes.ts';
 import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PRICE } from './fixtures.ts';
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
@@ -36,6 +37,10 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
   const imports = new Map<string, { read: boolean; userId: string; readyAt: number }>();
   const runs = createRuns(stepMs);
   let nextId = 0;
+  const confirmedLetters = new Set<string>();
+  // The "flagged" scenario has one statement to decide in its letter.
+  const flaggedClaims = (scenario: string, runId: string) =>
+    scenario === 'flagged' && !confirmedLetters.has(runId) ? [{ id: 'claim-1', sentence: 'I am applying for this role.', kind: 'skill', value: 'role' }] : [];
   const newId = (kind: string) => `${kind}-${++nextId}`;
 
   function userFor(email: string): User {
@@ -233,6 +238,13 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       if (action === 'cancel') {
         const released = stop(user, run);
         return released == null ? problem(409, 'JOB_NOT_CANCELLABLE') : reply(c.sessionCancel, { status: 'cancelled', credits_returned: released });
+      }
+      if (action === 'cover-letter' && parts[3] === 'check') {
+        return reply(r.letterCheck, { claims: flaggedClaims(scenario, run.id) });
+      }
+      if (action === 'cover-letter' && parts[3] === 'confirm') {
+        confirmedLetters.add(run.id);
+        return reply(r.letterCheck, { claims: [] });
       }
       if (action === 'cover-letter') {
         run.letter = body.text;

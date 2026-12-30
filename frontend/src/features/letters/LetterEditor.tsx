@@ -10,6 +10,7 @@ import { Field } from '../../components/ui/field';
 import { Textarea } from '../../components/ui/input';
 import { hasBengali } from '../../components/UserText';
 import { DownloadButton } from '../session/result/DownloadButton';
+import { LetterClaims } from './LetterClaims';
 import type { LetterDraft } from './useLetterDraft';
 
 const MAX = 6000;
@@ -70,6 +71,7 @@ export function LetterEditor({ session, draft, setDraft }: { session: SessionSta
       )}
       <Button size="lg" loading={busy} disabled={!text.trim()} onClick={() => void save()}>{t('save')}</Button>
       {draft !== null && <p className="m-0 text-sm text-muted">{t('saveFirst')}</p>}
+      <LetterClaims sessionId={id} text={stored} />
       <DownloadButton sessionId={id} kind="cover_letter" label={t('download')} />
     </div>
   );

@@ -16,3 +16,7 @@ class CoverLetterOrderRequest(BaseModel):
     tone: Literal["formal", "conversational"]
     length: Literal["short", "standard"]
     quoted_price: int
+
+
+class CoverLetterConfirmRequest(BaseModel):
+    ids: list[str] = Field(max_length=200)

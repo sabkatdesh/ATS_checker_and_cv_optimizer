@@ -61,7 +61,7 @@ def delete(authorization: str = Header(None), c: Container = Depends(get_contain
         )
     except account.ReauthRequired:
         detail = "Sign in again, then delete your account within 5 minutes."
-        raise AppError("REAUTH_REQUIRED", 401, "Sign in again", detail) from None
+        raise AppError("REAUTH_REQUIRED", 403, "Sign in again", detail) from None
     except account.JobRunning:
         detail = "Wait for your CV to finish, or stop it, then try again."
         raise AppError("JOB_ACTIVE", 409, "A CV is being made", detail) from None

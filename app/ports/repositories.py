@@ -70,6 +70,7 @@ SESSION_UPDATABLE = frozenset(
         "review_rev",
         "open_claims",
         "undelivered_credits",
+        "letter_confirmed",
     }
 )
 SESSION_JSON_COLUMNS = frozenset(
@@ -83,6 +84,7 @@ SESSION_JSON_COLUMNS = frozenset(
         "ai_cv",
         "evidence",
         "accepted_changes",
+        "letter_confirmed",
     }
 )
 # renders rows for the cover-letter PDF carry this template_id marker.
@@ -121,6 +123,7 @@ class SessionRow:
     locale: str | None = None
     ai_cv: JsonDict | None = None
     evidence: JsonDict | None = None
+    letter_confirmed: list[str] | None = None  # claim ids the person confirmed
     accepted_changes: JsonDict | None = None
     review_rev: int = 0
     open_claims: int = 0

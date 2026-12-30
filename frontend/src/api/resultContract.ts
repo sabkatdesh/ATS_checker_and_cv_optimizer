@@ -76,3 +76,7 @@ export const jdCheck = z.object({
 export const jdFile = z.object({ text: z.string(), source: z.string(), chars: z.number() });
 export const letterOrder = z.object({ job_id: z.string(), price: z.number(), balance: z.number() });
 export const letterSaved = z.looseObject({ has_pdf: z.boolean().nullish(), page_count: z.number().nullish() });
+
+export const letterCheck = z.object({
+  claims: z.array(z.object({ id: z.string(), sentence: z.string(), kind: z.enum(['number', 'skill']), value: z.string() })),
+});

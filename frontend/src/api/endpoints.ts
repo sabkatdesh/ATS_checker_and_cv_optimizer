@@ -53,6 +53,8 @@ export function createApi(client: ApiClient) {
       data(post(`/sessions/${encodeURIComponent(threadId)}/cover-letter-options`, c.resumed, { tone, length }, once)),
     saveCoverLetter: (threadId: string, text: string) =>
       data(post(at(threadId, '/cover-letter'), r.letterSaved, { text })),
+    checkLetter: (threadId: string) => get(at(threadId, '/cover-letter/check'), r.letterCheck),
+    confirmLetter: (threadId: string, ids: string[]) => data(post(at(threadId, '/cover-letter/confirm'), r.letterCheck, { ids })),
     cancelJob: (jobId: string) => post(`/jobs/${encodeURIComponent(jobId)}/cancel`, c.jobCancel, undefined, once),
     cancelSession: (threadId: string) =>
       post(`/sessions/${encodeURIComponent(threadId)}/cancel`, c.sessionCancel, undefined, once),
