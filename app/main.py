@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.body_limit import BodyLimitMiddleware
 from app.api.errors import install_error_handlers
 from app.api.middleware import RequestIdMiddleware
 from app.api.rate_limit import RateLimitMiddleware, warn_if_one_ip_bucket
@@ -26,9 +27,27 @@ from app.api.routers import (
     templates,
     user_settings,
 )
+from app.api.security_headers import SecurityHeadersMiddleware
 from app.container import Container, build_container
 from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
+
+CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+CORS_HEADERS = [
+    "Authorization",
+    "Content-Type",
+    "Idempotency-Key",
+    "Last-Event-ID",
+    "X-Device-Id",
+    "X-Request-ID",
+]
+
+
+def docs_urls(env: str) -> dict[str, str | None]:
+    """The API's own description is for developers: not served to the public."""
+    shown = env in ("dev", "test")
+    paths = {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {name: path if shown else None for name, path in paths.items()}
 
 
 def create_app(container: Container | None = None) -> FastAPI:
@@ -48,9 +67,17 @@ def create_app(container: Container | None = None) -> FastAPI:
             await container.aclose_job_clients()
             container.close()
 
-    app = FastAPI(title="CV Optimizer API", lifespan=lifespan)
+    urls = docs_urls(container.settings.env)
+    app = FastAPI(
+        title="CV Optimizer API",
+        lifespan=lifespan,
+        docs_url=urls["docs_url"],
+        redoc_url=urls["redoc_url"],
+        openapi_url=urls["openapi_url"],
+    )
     app.state.container = container
-    # Innermost of the three: preflights are not counted, and a 429 has its CORS headers and id.
+    app.add_middleware(BodyLimitMiddleware)
+    # Before CORS, so inside it: preflights are not counted, and a 429 has its CORS headers and id.
     app.add_middleware(
         RateLimitMiddleware,
         limiter=container.limiter,
@@ -60,10 +87,11 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=container.settings.api.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=CORS_METHODS,
+        allow_headers=CORS_HEADERS,
         expose_headers=["X-Request-ID", "Retry-After"],
     )
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(health.router)

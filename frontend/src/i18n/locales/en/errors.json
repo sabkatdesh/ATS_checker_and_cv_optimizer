@@ -21,6 +21,7 @@
   "ACCOUNT_CLOSING": "Your account is set to be deleted. Keep it to make new CVs.",
   "AGE_REQUIRED": "You must be 18 or older to use this service.",
   "EXPORT_LIMIT": "You can download your data twice a day. Try again tomorrow.",
+  "TOO_MANY_STREAMS": "Too many pages are following progress. Close one and try again.",
   "GENERATION_PAUSED": "New CVs are paused right now. Your credits are safe. Please try again tomorrow.",
   "QUEUE_UNAVAILABLE": "We cannot start new CVs right now. Please try again shortly.",
   "JOB_NOT_FOUND": "That generation no longer exists.",
