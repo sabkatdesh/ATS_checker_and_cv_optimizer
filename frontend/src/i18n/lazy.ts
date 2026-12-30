@@ -3,7 +3,7 @@ import i18n from './index.ts';
 
 const files = import.meta.glob<{ default: object }>('./locales/en/lazy/*.json');
 
-export type LazyNamespace = 'profile' | 'templates' | 'wizard' | 'live' | 'result' | 'review' | 'letter';
+export type LazyNamespace = 'profile' | 'templates' | 'wizard' | 'live' | 'result' | 'review' | 'letter' | 'account';
 
 export async function loadNamespace(ns: LazyNamespace) {
   if (i18n.hasResourceBundle('en', ns)) return;

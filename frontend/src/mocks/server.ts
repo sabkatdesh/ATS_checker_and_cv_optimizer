@@ -1,6 +1,7 @@
 // A small stand-in for the API and Supabase auth, used by tests, e2e runs and local demos.
 // The scenario comes from the sign-in email, so parallel users never share state.
 import * as c from '../api/contract.ts';
+import { accountRoute, newAccount, type MockAccount } from './accountRoutes.ts';
 import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PRICE } from './fixtures.ts';
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
 import { createRuns, type Run } from './runs.ts';
@@ -21,6 +22,7 @@ interface User {
   ledger: Record<string, unknown>[];
   sessions: Run[];
   claimed: boolean;
+  account: MockAccount;
   photo?: PhotoRecord | null;
 }
 
@@ -49,6 +51,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
         ledger: [{ id: 'welcome', amount: balance, type: 'bonus', description: 'Welcome credits', created_at: '2026-12-01T09:00:00+00:00' }],
         sessions: [],
         claimed: false,
+        account: newAccount(scenario),
       };
       users.set(email, user);
       if (scenario === 'past') user.sessions.push(...pastRuns());
@@ -164,6 +167,9 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
       job.read = true;
       return reply(c.importResult, { profile: importedCv });
     }
+
+    const accountReply = accountRoute(path, request.method, user.account, scenarioOf(user.email), user.email, reply, problem);
+    if (accountReply) return accountReply;
 
     if (path === '/billing/balance') {
       return reply(c.balance, { balance: user.balance, held: 0, total: user.balance, cost_per_cv: 8, buy_credits_live: false });

@@ -5,6 +5,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { FlagsContext } from '../../app/flags';
 import { useWide } from '../../app/useWide';
 import { useSignupBonus } from '../../auth/bonus';
+import { withStrings } from '../../i18n/lazy';
 import { cn } from '../cn';
 import { CreditBadge } from '../CreditBadge';
 import { Logo } from '../Logo';
@@ -12,6 +13,12 @@ import { NavLinkItem } from './NavLinkItem';
 import { NAV, NAV_ITEM } from './navItems';
 
 // The sheet brings the dialog library, so it is fetched only when someone opens it.
+// Its strings and code are fetched after the shell, so the first screen does not wait for them.
+const AccountNotices = lazy(async () => {
+  const load = withStrings(() => import('../../features/account/AccountNotices'), 'account');
+  return { default: (await load()).AccountNotices };
+});
+
 const MoreSheet = lazy(() => import('./MoreSheet').then((m) => ({ default: m.MoreSheet })));
 
 export function AppShell() {
@@ -64,6 +71,9 @@ export function AppShell() {
           <CreditBadge />
         </header>
         {bonus === 'pending_review' && <p role="status" className="m-0 px-4 py-2 text-center">{t('bonusPending')}</p>}
+        <Suspense fallback={null}>
+          <AccountNotices />
+        </Suspense>
         <main id="main">
           <Outlet />
         </main>

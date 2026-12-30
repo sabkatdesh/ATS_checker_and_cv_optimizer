@@ -8,6 +8,7 @@ import { Input } from '../../components/ui/input';
 import { useAuth } from '../auth';
 import { authErrorText } from '../authError';
 import { safeNext } from '../safeNext';
+import { Captcha } from '../Captcha';
 import { useTurnstile } from '../useTurnstile';
 import { AuthLayout, EmailField, Form } from './parts';
 
@@ -63,7 +64,7 @@ export function Component() {
         <Field label={t('password')} error={errors.password}>
           {(p) => <Input {...p} ref={passwordRef} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
-        <div ref={captchaBox} />
+        <Captcha attach={captchaBox} failed={captcha.failed} retry={captcha.retry} />
       </Form>
       <p className="m-0 flex flex-wrap justify-between gap-x-4">
         <Link to="/auth/reset" className="inline-flex min-h-11 items-center text-text">{t('signIn.forgot')}</Link>

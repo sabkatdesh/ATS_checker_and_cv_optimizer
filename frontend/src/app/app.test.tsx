@@ -86,6 +86,7 @@ it('asks a new account to check its email, without the address in the URL', asyn
   const t = await renderApp('/auth/sign-up');
   await t.user.type(await screen.findByLabelText('Email'), 'fresh@example.test');
   await t.user.type(screen.getByLabelText('Password'), PASSWORD);
+  await t.user.click(screen.getByRole('checkbox', { name: /18 or older/ }));
   await t.user.click(screen.getByRole('button', { name: 'Create account' }));
   expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
   expect(path(t)).toBe('/auth/verify');
@@ -176,4 +177,13 @@ it('survives a browser whose scrollTo returns a promise', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'History' })).toBeInTheDocument();
   expect(screen.queryByText('This screen stopped working')).not.toBeInTheDocument();
   spy.mockRestore();
+});
+
+it('creates no account without the age and terms box', async () => {
+  const t = await renderApp('/auth/sign-up');
+  await t.user.type(await screen.findByLabelText('Email'), 'fresh@example.test');
+  await t.user.type(screen.getByLabelText('Password'), PASSWORD);
+  await t.user.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Tick the box');
+  expect(path(t)).toBe('/auth/sign-up');
 });

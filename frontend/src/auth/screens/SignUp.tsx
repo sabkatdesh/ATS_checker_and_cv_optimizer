@@ -6,6 +6,7 @@ import { Field } from '../../components/ui/field';
 import { Input } from '../../components/ui/input';
 import { useAuth } from '../auth';
 import { authErrorText } from '../authError';
+import { Captcha } from '../Captcha';
 import { useTurnstile } from '../useTurnstile';
 import { AuthLayout, EmailField, Form } from './parts';
 import { GoogleButton } from './SignIn';
@@ -21,6 +22,7 @@ export function Component() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
@@ -32,6 +34,7 @@ export function Component() {
     setFailure(null);
     if (next.email) return emailRef.current?.focus();
     if (next.password) return passwordRef.current?.focus();
+    if (!agreed) return setFailure(t('consent.needed'));
     if (captcha.required && !captcha.token) return setFailure(t('captcha'));
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: callbackUrl, captchaToken: captcha.token } });
@@ -49,7 +52,15 @@ export function Component() {
         <Field label={t('password')} hint={t('passwordHint')} error={errors.password}>
           {(p) => <Input {...p} ref={passwordRef} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
-        <div ref={captchaBox} />
+        <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <input type="checkbox" className="mt-1 size-5 shrink-0 accent-accent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          {t('consent.label')}
+        </label>
+        <p className="m-0 flex flex-wrap gap-x-4">
+          <Link to="/legal/terms" target="_blank" className="inline-flex min-h-11 items-center text-text">{t('consent.terms')}</Link>
+          <Link to="/legal/privacy" target="_blank" className="inline-flex min-h-11 items-center text-text">{t('consent.privacy')}</Link>
+        </p>
+        <Captcha attach={captchaBox} failed={captcha.failed} retry={captcha.retry} />
       </Form>
       <Link to="/auth/sign-in" className="inline-flex min-h-11 items-center text-text">{t('signUp.signIn')}</Link>
     </AuthLayout>

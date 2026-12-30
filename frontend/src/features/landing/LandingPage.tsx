@@ -49,6 +49,11 @@ export function LandingPage() {
         <h2 className="m-0 mb-5 text-3xl font-semibold">{t('landing.close')}</h2>
         {create}
         <div className="mt-8 flex justify-center"><Logo size={40} /></div>
+        <nav aria-label="Legal pages" className="mt-6 flex flex-wrap justify-center gap-5">
+          {[['/legal/privacy', 'Privacy'], ['/legal/terms', 'Terms'], ['/legal/data', 'Your data']].map(([to, label]) => (
+            <Link key={to} to={to!} className="inline-flex min-h-11 items-center text-on-field">{label}</Link>
+          ))}
+        </nav>
       </footer>
     </div>
   );

@@ -69,7 +69,7 @@ def test_delete_then_keep() -> None:
 def test_delete_with_an_old_sign_in_is_refused() -> None:
     _, c = world(auth=Signed(age_s=3600))
     response = call(c, "POST", "/account/delete")
-    assert (response.status_code, response.json()["code"]) == (401, "REAUTH_REQUIRED")
+    assert (response.status_code, response.json()["code"]) == (403, "REAUTH_REQUIRED")
 
 
 def test_no_new_work_without_terms_or_while_closing() -> None:

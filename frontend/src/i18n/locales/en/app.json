@@ -45,6 +45,7 @@
     "light": "Light",
     "dark": "Dark",
     "account": "Account",
+    "privacy": "Privacy and terms",
     "password": "Change password",
     "signOut": "Sign out"
   },
