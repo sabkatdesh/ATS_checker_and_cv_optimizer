@@ -2,6 +2,7 @@
 
   uv run python scripts/check_env.py [--env-file .env]
   uv run python scripts/check_env.py --show-project-ref [--env-file .env]
+  uv run python scripts/check_env.py --strict [--env-file .env]
 
 The first form lists which names the app needs and does not find, which names it knows and
 does not find, and which names in the file nothing reads any more. The second prints only the
@@ -163,8 +164,25 @@ def project_ref_report(path: Path, environ: dict[str, str] | None = None) -> str
     )
 
 
+def strict_problems(path: Path) -> list[str]:
+    """What a deployed process would refuse to start with. Names and rules only."""
+    from app.config.deploy_checks import deploy_problems, worker_problems
+    from app.config.settings import AppSettings
+
+    bad = invalid_names(path)
+    if bad:
+        return [f"{name}: invalid" for name in bad]
+    settings = AppSettings(_env_file=str(path) if path.is_file() else None)
+    environ = dict(os.environ) | {name: "set" for name in env_file_names(path)}
+    return deploy_problems(settings) + worker_problems(settings, environ)
+
+
 def main(argv: list[str]) -> int:
     path = Path(argv[argv.index("--env-file") + 1]) if "--env-file" in argv else ROOT / ".env"
+    if "--strict" in argv:
+        problems = strict_problems(path)
+        print("\n".join(problems) or "no problems")  # noqa: T201
+        return 1 if problems else 0
     print(project_ref_report(path) if "--show-project-ref" in argv else report(path))  # noqa: T201
     return 0
 

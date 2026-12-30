@@ -15,6 +15,7 @@ Arq gets max_jobs + 1 slots: the gate keeps the extra one for the reaper and enf
 """
 
 import asyncio
+import os
 import sys
 from typing import Any
 
@@ -23,6 +24,7 @@ from arq import cron
 from arq.worker import func
 
 from app.adapters.queue.arq_queue import DEFAULT_QUEUE_NAME, make_arq_redis
+from app.config.deploy_checks import worker_problems
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container import Container
 from app.container_jobs import JobPorts
@@ -107,6 +109,9 @@ def worker_kwargs(settings: AppSettings, *, queue_name: str = DEFAULT_QUEUE_NAME
 def main() -> None:
     use_selector_loop()
     settings = load_settings()
+    missing = worker_problems(settings, os.environ)
+    if missing:
+        raise ConfigError("; ".join(missing))
     configure_logging(settings.obs)  # as the API does: redacted JSON, no exception text
     init_sentry(settings)
     keep_running(lambda: run_worker(worker_kwargs(settings)))
