@@ -12,7 +12,7 @@ from typing import Any
 
 import structlog
 
-from app.workers import reaper_repair, reaper_rules
+from app.workers import reaper_accounts, reaper_repair, reaper_rules
 
 _log = structlog.get_logger("reaper")
 
@@ -30,6 +30,7 @@ RULES: tuple[tuple[str, Callable[[dict[str, Any]], Awaitable[Counter[str]]]], ..
     ("results", reaper_repair.results),
     ("checkpoints", reaper_repair.checkpoints),
     ("renders", reaper_rules.renders),
+    ("accounts", reaper_accounts.accounts),
 )
 
 

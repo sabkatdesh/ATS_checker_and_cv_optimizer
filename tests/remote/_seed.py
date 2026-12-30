@@ -35,6 +35,7 @@ USER_LINK: dict[str, str] = {
     "idempotency_keys": "user_id = %(uid)s",
     "payment_intents": "user_id = %(uid)s",
     "audit_log": "actor = %(uid)s",
+    "data_exports": "user_id = %(uid)s",
 }
 # Tables with no user column: nothing of the user's can be left in them by construction.
 NO_USER_LINK = frozenset({"templates", "signup_guards", "payment_events", "feature_flags"})
@@ -75,6 +76,13 @@ def seed_user_rows(conn: Conn, uid: str) -> Seeded:
         (uid, f"{uid}/photo.png"),
     )
     f["photos"] = {"id": photo}
+    export = _ins(
+        conn,
+        "insert into public.data_exports (id, user_id, path) "
+        "values (gen_random_uuid(), %s, %s) returning id::text",
+        (uid, f"{uid}/export/cv-data.zip"),
+    )
+    f["data_exports"] = {"id": export}
     mp = _ins(
         conn,
         "insert into public.master_profiles (user_id, name) values (%s, 'm4test') "

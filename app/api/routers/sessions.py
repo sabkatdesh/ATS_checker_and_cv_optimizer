@@ -10,7 +10,7 @@ from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
 from app.api.idempotency import run_idempotent_async
 from app.api.schemas.sessions import HITLReplyRequest, StartSessionRequest
-from app.api.start_gate import ensure_can_start
+from app.api.start_gate import ensure_can_start, require_open_account
 from app.container import Container
 from app.domain.common import uuid7
 from app.domain.credits.errors import InsufficientCredits
@@ -122,6 +122,7 @@ def _priced_session(
         )
 
     context = c.credits_service.start_context(user_id)
+    require_open_account(context.account)
     profile = context.profile
     if not profile:
         raise AppError(

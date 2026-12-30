@@ -12,6 +12,14 @@ _MAX_TOKEN_CHARS = 8192
 _REQUIRED = ["exp", "sub", "aud", "iss"]
 
 
+def _signed_in_at(claims: dict[str, Any]) -> int | None:
+    methods = claims.get("amr")
+    if not isinstance(methods, list):
+        return None
+    times = [m.get("timestamp") for m in methods if isinstance(m, dict)]
+    return max((t for t in times if isinstance(t, int)), default=None)
+
+
 class JwksTokenVerifier:
     def __init__(
         self,
@@ -76,6 +84,6 @@ class JwksTokenVerifier:
             user_id=sub,
             email=email if isinstance(email, str) else None,
             is_admin=role == "admin",
-            auth_time=auth_time if isinstance(auth_time, int) else None,
+            auth_time=auth_time if isinstance(auth_time, int) else _signed_in_at(claims),
             aal=aal if isinstance(aal, str) else None,
         )

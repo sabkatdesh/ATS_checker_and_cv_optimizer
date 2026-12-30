@@ -13,6 +13,7 @@ from app.adapters.db.idempotency_repo import PgIdempotencyStore
 from app.adapters.db.jobs_repo import PgJobsRepo
 from app.config.settings import AppSettings
 from app.container import Container
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.fakes.backend import FakeBackend, start_headers
 from tests.fakes.counting_pool import CountingPool
@@ -20,8 +21,8 @@ from tests.integration.jobs.test_start import JD, PROFILE
 
 # claim the key, read what the start is priced with, start_generation(), store the reply
 START_BUDGET = 4
-# claim the key, create_limited_job(), store the reply
-IMPORT_BUDGET = 3
+# claim the key, read the account, create_limited_job(), store the reply
+IMPORT_BUDGET = 4
 
 
 def _answer(sql: str, params: Any) -> dict[str, Any] | None:
@@ -34,8 +35,12 @@ def _answer(sql: str, params: Any) -> dict[str, Any] | None:
             "cv_data": PROFILE,
             "has_profile": True,
             "never_paid": True,
+            "terms_version": TERMS_VERSION,
+            "delete_after": None,
             "tiers": {"classic": "standard"},
         }
+    if sql.startswith("select terms_version"):
+        return {"terms_version": TERMS_VERSION, "delete_after": None}
     if "public.start_generation(" in sql:
         return {"outcome": "started", "reservation": "r", "available": 92, "oldest": None}
     if "public.create_limited_job(" in sql:

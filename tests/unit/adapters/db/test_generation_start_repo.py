@@ -9,6 +9,7 @@ from app.adapters.db.errors import DbConflict
 from app.adapters.db.generation_start_repo import PgGenerationStartRepo
 from app.domain.credits.errors import DailyLimitReached, InsufficientCredits
 from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
+from app.ports.account import AccountRow
 from app.ports.credits import JobLimits, NewJob, NewSession, StartContext, Started
 from tests.fakes.recording_pool import RecordingConnection, RecordingPool, assert_user_scoped
 
@@ -148,10 +149,12 @@ def test_count_today_excludes_failed_sessions():
 
 
 def _context(**row) -> StartContext:
-    pool = RecordingPool(rows=[{"never_paid": True, "tiers": {"classic": "standard"}, **row}])
+    stored = {"never_paid": True, "tiers": {"classic": "standard"}}
+    stored |= {"terms_version": None, "delete_after": None, **row}
+    pool = RecordingPool(rows=[stored])
     found = PgGenerationStartRepo(pool).context(UID)
     ((sql, params),) = pool.log
-    assert params == {"user_id": UID} and sql.count("user_id = %(user_id)s") == 3
+    assert params == {"user_id": UID} and sql.count("user_id = %(user_id)s") == 5
     assert "where t.is_active" in sql
     return found
 
@@ -159,9 +162,11 @@ def _context(**row) -> StartContext:
 def test_context_is_one_read():
     found = _context(has_profile=True, cv_data={"full_name": "A", "user_id": "old"})
     profile = {"full_name": "A", "user_id": UID}
-    assert found == StartContext(profile, True, {"classic": "standard"})
+    assert found == StartContext(profile, True, {"classic": "standard"}, AccountRow())
 
 
 def test_context_without_a_profile_or_templates():
-    assert _context(has_profile=False, cv_data=None, tiers=None) == StartContext(None, True, {})
+    assert _context(has_profile=False, cv_data=None, tiers=None) == StartContext(
+        None, True, {}, AccountRow()
+    )
     assert _context(has_profile=True, cv_data=None).profile == {"user_id": UID}

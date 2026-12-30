@@ -13,6 +13,7 @@ from app.adapters.db.one_shot import autocommit
 from app.domain.credits.errors import DailyLimitReached
 from app.domain.jobs.errors import ConcurrencyLimited, CreationRateLimited
 from app.domain.jobs.status import CAP_COUNTED
+from app.ports.account import AccountRow
 from app.ports.credits import JobLimits, NewJob, NewSession, StartContext, Started
 from app.ports.jobs import FIRST_SEQ, JobRow
 from app.ports.repositories import JsonDict, is_uuid
@@ -28,6 +29,10 @@ _CONTEXT = (
     "where m.user_id = %(user_id)s and m.is_default) as has_profile, "
     "coalesce((select p.never_paid from public.profiles p "
     "where p.user_id = %(user_id)s), true) as never_paid, "
+    "(select p.terms_version from public.profiles p "
+    "where p.user_id = %(user_id)s) as terms_version, "
+    "(select p.delete_after from public.profiles p "
+    "where p.user_id = %(user_id)s) as delete_after, "
     "(select jsonb_object_agg(t.id, t.tier) from public.templates t where t.is_active) as tiers"
 )
 # Lock, limits, session, hold and job in one transaction: see the function.
@@ -90,7 +95,8 @@ class PgGenerationStartRepo:
         with map_db_errors(), autocommit(self._pool) as conn:
             row = conn.execute(_CONTEXT, {"user_id": user_id}).fetchone()
         profile = {**(row["cv_data"] or {}), "user_id": user_id} if row["has_profile"] else None
-        return StartContext(profile, bool(row["never_paid"]), dict(row["tiers"] or {}))
+        account = AccountRow(row["terms_version"], row["delete_after"])
+        return StartContext(profile, bool(row["never_paid"]), dict(row["tiers"] or {}), account)
 
     def start(
         self,

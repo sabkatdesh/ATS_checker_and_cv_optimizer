@@ -29,6 +29,7 @@ from app.pipeline.deps import PipelineDeps
 from app.pipeline.graph import build_letter_graph, build_state_graph
 from app.pipeline.prompts.loader import PromptLibrary
 from app.pipeline.service import PipelineService
+from app.ports.account import AccountRepo
 from app.ports.auth import TokenVerifier
 from app.ports.blob_storage import BlobStorage
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
@@ -113,6 +114,7 @@ class Container(CreditsWiring, JobsWiring, RenderWiring, OpsWiring):
         guards: GuardRepo | None = None,
         checkpointer: CheckpointerFactory | None = None,
         job_ports: JobPorts | None = None,
+        accounts: AccountRepo | None = None,
     ) -> None:
         self.settings = settings
         # Reentrant: a default builder may read another lazy property (e.g. pipeline -> llm).
@@ -134,6 +136,7 @@ class Container(CreditsWiring, JobsWiring, RenderWiring, OpsWiring):
         )
         self._init_jobs(job_ports)
         self._guards = guards
+        self._accounts = accounts
         self._checkpointer = checkpointer
         self._llm = llm
         self._embeddings = embeddings

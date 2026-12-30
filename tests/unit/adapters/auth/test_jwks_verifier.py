@@ -228,3 +228,11 @@ def test_oversized_token_rejected_up_front(keys, clock):
         v.verify("a" * 9000)
     assert str(exc.value) == "Invalid token"
     assert fetch.calls == 0
+
+
+def test_sign_in_time_comes_from_the_newest_sign_in_method(keys, clock):
+    """Supabase records when the person signed in under `amr`; a token refresh keeps it."""
+    v, _ = ec_verifier(keys, clock)
+    amr = [{"method": "password", "timestamp": 100}, {"method": "oauth", "timestamp": 250}]
+    assert v.verify(sign(keys.ec, make_claims(amr=amr))).auth_time == 250
+    assert v.verify(sign(keys.ec, make_claims(amr=["pwd"]))).auth_time is None

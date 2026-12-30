@@ -6,15 +6,26 @@ from typing import TYPE_CHECKING, Any
 
 from psycopg_pool import ConnectionPool
 
+from app.adapters.auth.memory_admin import MemoryUserAdmin
+from app.adapters.auth.supabase_admin import SupabaseAdmin
+from app.adapters.db.account_repo import MemoryAccountRepo, PgAccountRepo
+from app.adapters.db.audit_repo import MemoryAuditRepo, PgAuditRepo
 from app.adapters.db.ops_repo import MemoryOpsRepo, PgOpsRepo
+from app.adapters.storage.supabase_client import SupabaseClient
 from app.adapters.usage.fanout import FanoutSink
 from app.adapters.usage.langfuse_sink import LangfuseSink
 from app.adapters.usage.memory_sink import MemoryUsageSink
 from app.adapters.usage.pg_sink import PgUsageSink
 from app.config.settings import AppSettings
+from app.pipeline.checkpointer import CheckpointerFactory
+from app.ports.account import AccountRepo
+from app.ports.blob_storage import BlobStorage
 from app.ports.clock import Clock
 from app.ports.ops import OpsRepo
+from app.ports.repositories import AuditRepo, SessionRepo
 from app.ports.usage import UsageSink
+from app.ports.user_admin import UserAdmin
+from app.services.account_purge import PurgeDeps
 from app.services.start_guard import StartGuard
 
 CLOSE_TIMEOUT_S = 5.0
@@ -28,6 +39,9 @@ class OpsWiring:
     _pool: ConnectionPool | None
     _lock: AbstractContextManager[Any]
     _ops: OpsRepo | None = None
+    _accounts: AccountRepo | None = None
+    _user_admin: UserAdmin | None = None
+    _audit: AuditRepo | None = None
     _start_guard: StartGuard | None = None
 
     if TYPE_CHECKING:
@@ -35,11 +49,55 @@ class OpsWiring:
         @property
         def pool(self) -> ConnectionPool: ...
 
+        @property
+        def storage(self) -> BlobStorage: ...
+
+        @property
+        def sessions(self) -> SessionRepo: ...
+
+        @property
+        def checkpointer(self) -> CheckpointerFactory: ...
+
+        def _supabase_client(self) -> SupabaseClient: ...
+
+    def _database(self) -> bool:
+        return self.settings.db.dsn is not None or self._pool is not None
+
+    @property
+    def accounts(self) -> AccountRepo:
+        with self._lock:
+            if self._accounts is None:
+                real = self._database()
+                self._accounts = PgAccountRepo(lambda: self.pool) if real else MemoryAccountRepo()
+            return self._accounts
+
+    @property
+    def user_admin(self) -> UserAdmin:
+        with self._lock:
+            if self._user_admin is None:
+                real = self.settings.supabase_secret_key is not None
+                self._user_admin = (
+                    SupabaseAdmin(self._supabase_client()) if real else MemoryUserAdmin()
+                )
+            return self._user_admin
+
+    @property
+    def audit(self) -> AuditRepo:
+        with self._lock:
+            if self._audit is None:
+                self._audit = PgAuditRepo(self.pool) if self._database() else MemoryAuditRepo()
+            return self._audit
+
+    def purge_deps(self) -> PurgeDeps:
+        return PurgeDeps(
+            self.storage, self.checkpointer, self.sessions, self.user_admin, self.audit
+        )
+
     @property
     def ops(self) -> OpsRepo:
         with self._lock:
             if self._ops is None:
-                database = self.settings.db.dsn is not None or self._pool is not None
+                database = self._database()
                 self._ops = PgOpsRepo(lambda: self.pool) if database else MemoryOpsRepo()
             return self._ops
 

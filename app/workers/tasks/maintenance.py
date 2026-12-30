@@ -13,6 +13,7 @@ def retention_deps(c: Container) -> RetentionDeps:
     return RetentionDeps(
         repo=PgRetentionRepo(lambda: c.pool),
         storage=c.storage,
+        accounts=c.accounts,
         purge_idempotency=c.idempotency.purge_older_than,
         check_ledger=lambda: check(c.ledger_audit),
         db_limit_mb=c.settings.ops.db_limit_mb,

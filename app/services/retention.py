@@ -12,7 +12,9 @@ from typing import Any, Protocol
 import structlog
 
 from app.observability.alerts import alert, alert_warning
+from app.ports.account import AccountRepo
 from app.ports.blob_storage import RENDERS_BUCKET
+from app.services.account_export import EXPORTS_BUCKET
 
 _log = structlog.get_logger("maintenance")
 
@@ -20,6 +22,7 @@ INACTIVE_PDF_DAYS = 180
 LLM_CALL_MONTHS = 13
 SIGNUP_GUARD_DAYS = 30
 IDEMPOTENCY_HOURS = 24
+EXPORT_HOURS = 24
 BATCH = 200
 _MB = 1024 * 1024
 
@@ -46,6 +49,7 @@ class Deletes(Protocol):
 class RetentionDeps:
     repo: RetentionRepo
     storage: Deletes
+    accounts: AccountRepo
     purge_idempotency: Callable[[int], int]
     check_ledger: Callable[[], int]
     db_limit_mb: int
@@ -82,6 +86,14 @@ def _old_pdfs(d: RetentionDeps, now: datetime) -> int:
     return removed
 
 
+def _old_exports(d: RetentionDeps, now: datetime) -> int:
+    old = d.accounts.old_exports(now - timedelta(hours=EXPORT_HOURS), BATCH)
+    for export in old:  # a failure keeps the row, so the next run tries again
+        d.storage.delete(EXPORTS_BUCKET, [export.path])
+        d.accounts.delete_export(export.id)
+    return len(old)
+
+
 def _watch_size(name: str, used: int, limit_mb: int) -> None:
     percent = used * 100 // (limit_mb * _MB)
     if percent >= 85:
@@ -109,6 +121,7 @@ def run_retention(d: RetentionDeps, now: datetime) -> RetentionReport:
         "signup_guards": lambda: d.repo.delete_signup_guards(
             now - timedelta(days=SIGNUP_GUARD_DAYS)
         ),
+        "exports": lambda: _old_exports(d, now),
         "ledger": ledger,
         "sizes": sizes,
     }

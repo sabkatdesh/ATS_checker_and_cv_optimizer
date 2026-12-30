@@ -39,6 +39,7 @@ MATRIX: dict[str, Rule] = {
     "payment_intents": _DENIED,
     "payment_events": _DENIED,
     "audit_log": _DENIED,
+    "data_exports": _DENIED,
     "feature_flags": _DENIED,
 }
 

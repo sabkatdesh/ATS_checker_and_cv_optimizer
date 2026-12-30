@@ -4,6 +4,8 @@ from typing import Any
 
 import pytest
 
+from app.adapters.db.account_repo import MemoryAccountRepo
+from app.ports.account import ExportRow
 from app.services import retention
 from app.services.retention import RetentionDeps, run_retention
 
@@ -54,6 +56,7 @@ def deps(repo: Repo, storage: Storage | None = None, **changes: Any) -> Retentio
     values: dict[str, Any] = {
         "repo": repo,
         "storage": storage or Storage(),
+        "accounts": MemoryAccountRepo(),
         "purge_idempotency": lambda hours: 2,
         "check_ledger": lambda: 0,
         "db_limit_mb": 100,
@@ -118,3 +121,12 @@ def test_size_warnings(used: int, expected: list[str], alerts: list[str]) -> Non
 def test_a_ledger_difference_is_reported_by_the_check_itself(alerts: list[str]) -> None:
     report = run_retention(deps(Repo(), check_ledger=lambda: 1), NOW)
     assert report.ledger_ok is False
+
+
+def test_exports_are_kept_for_a_day(alerts: list[str]) -> None:
+    accounts, storage = MemoryAccountRepo(), Storage()
+    accounts.record_export(ExportRow("old", "u", "u/old/cv-data.zip"), NOW - timedelta(hours=25))
+    accounts.record_export(ExportRow("new", "u", "u/new/cv-data.zip"), NOW - timedelta(hours=23))
+    run_retention(deps(Repo(), storage, accounts=accounts), NOW)
+    assert storage.deleted == ["u/old/cv-data.zip"]
+    assert [e.id for e, _ in accounts.exports] == ["new"]
