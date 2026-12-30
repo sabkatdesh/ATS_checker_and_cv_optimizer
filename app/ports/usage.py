@@ -31,3 +31,7 @@ class LlmCallRecord(BaseModel, frozen=True):
 
 class UsageSink(Protocol):
     def write(self, record: LlmCallRecord) -> None: ...
+
+    def close(self, timeout_s: float) -> None:
+        """Deliver what is still waiting."""
+        ...

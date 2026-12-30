@@ -14,5 +14,5 @@ class OpsSettings(BaseModel):
 
 class LangfuseSettings(BaseModel):
     host: str | None = None
-    public_key: str | None = None
+    project_id: str | None = None
     secret_key: SecretStr | None = None

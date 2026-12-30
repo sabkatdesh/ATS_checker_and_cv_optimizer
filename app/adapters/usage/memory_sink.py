@@ -12,5 +12,8 @@ class MemoryUsageSink:
     def write(self, record: LlmCallRecord) -> None:
         self._records.append(record)
 
+    def close(self, timeout_s: float) -> None:
+        """Nothing is waiting."""
+
     def records(self) -> list[LlmCallRecord]:
         return list(self._records)
