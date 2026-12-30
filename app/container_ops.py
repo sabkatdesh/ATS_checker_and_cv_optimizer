@@ -9,6 +9,7 @@ from psycopg_pool import ConnectionPool
 from app.adapters.auth.memory_admin import MemoryUserAdmin
 from app.adapters.auth.supabase_admin import SupabaseAdmin
 from app.adapters.db.account_repo import MemoryAccountRepo, PgAccountRepo
+from app.adapters.db.admin_repo import MemoryAdminRepo, PgAdminRepo
 from app.adapters.db.audit_repo import MemoryAuditRepo, PgAuditRepo
 from app.adapters.db.ops_repo import MemoryOpsRepo, PgOpsRepo
 from app.adapters.storage.supabase_client import SupabaseClient
@@ -19,6 +20,7 @@ from app.adapters.usage.pg_sink import PgUsageSink
 from app.config.settings import AppSettings
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.ports.account import AccountRepo
+from app.ports.admin import AdminRepo
 from app.ports.blob_storage import BlobStorage
 from app.ports.clock import Clock
 from app.ports.ops import OpsRepo
@@ -42,6 +44,7 @@ class OpsWiring:
     _accounts: AccountRepo | None = None
     _user_admin: UserAdmin | None = None
     _audit: AuditRepo | None = None
+    _admin: AdminRepo | None = None
     _start_guard: StartGuard | None = None
 
     if TYPE_CHECKING:
@@ -87,6 +90,14 @@ class OpsWiring:
             if self._audit is None:
                 self._audit = PgAuditRepo(self.pool) if self._database() else MemoryAuditRepo()
             return self._audit
+
+    @property
+    def admin(self) -> AdminRepo:
+        with self._lock:
+            if self._admin is None:
+                real = self._database()
+                self._admin = PgAdminRepo(lambda: self.pool) if real else MemoryAdminRepo()
+            return self._admin
 
     def purge_deps(self) -> PurgeDeps:
         return PurgeDeps(

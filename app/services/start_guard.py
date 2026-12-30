@@ -48,6 +48,11 @@ class StartGuard:
             self._cached = (now, verdict)
             return verdict
 
+    def forget(self) -> None:
+        """The switch was just changed: read it again on the next check."""
+        with self._lock:
+            self._cached = None
+
     def note_auth_denied(self) -> None:
         """The model refused our credentials, or a budget action blocked them."""
         alert("llm.auth_denied")

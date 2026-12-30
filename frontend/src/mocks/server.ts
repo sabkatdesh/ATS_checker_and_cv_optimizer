@@ -2,6 +2,7 @@
 // The scenario comes from the sign-in email, so parallel users never share state.
 import * as c from '../api/contract.ts';
 import * as r from '../api/resultContract.ts';
+import { adminRoute, newAdmin } from './adminRoutes.ts';
 import { accountRoute, newAccount, type MockAccount } from './accountRoutes.ts';
 import { importedCv, bengaliProfile, sampleJd, sampleProfile, templates, TIER_PRICE } from './fixtures.ts';
 import { photoRoute, previewRoute, switchRoute, thumbnail, type PhotoRecord } from './templateRoutes.ts';
@@ -38,6 +39,7 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
   const runs = createRuns(stepMs);
   let nextId = 0;
   const confirmedLetters = new Set<string>();
+  const admin = newAdmin();
   // The "flagged" scenario has one statement to decide in its letter.
   const flaggedClaims = (scenario: string, runId: string) =>
     scenario === 'flagged' && !confirmedLetters.has(runId) ? [{ id: 'claim-1', sentence: 'I am applying for this role.', kind: 'skill', value: 'role' }] : [];
@@ -175,6 +177,8 @@ export function createMockServer({ stepMs = 900 }: MockOptions = {}) {
 
     const accountReply = accountRoute(path, request.method, user.account, scenarioOf(user.email), user.email, reply, problem);
     if (accountReply) return accountReply;
+    const adminReply = scenarioOf(user.email) === 'owner' ? adminRoute(path.split('?')[0]!, request.method, body ?? {}, admin, reply) : null;
+    if (adminReply) return adminReply;
 
     if (path === '/billing/balance') {
       return reply(c.balance, { balance: user.balance, held: 0, total: user.balance, cost_per_cv: 8, buy_credits_live: false });

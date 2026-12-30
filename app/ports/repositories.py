@@ -245,6 +245,7 @@ class GuardRepo(Protocol):
         ip_max: int,
         device_max: int,
         amount: int,
+        daily_max: int,
     ) -> str:
         """claim_signup_bonus(): guards + credits_grant in one transaction.
 

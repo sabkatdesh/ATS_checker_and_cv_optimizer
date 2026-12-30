@@ -10,6 +10,7 @@ from app.api.middleware import RequestIdMiddleware
 from app.api.rate_limit import RateLimitMiddleware, warn_if_one_ip_bucket
 from app.api.routers import (
     account,
+    admin,
     billing,
     cover_letters,
     health,
@@ -96,6 +97,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(account.router)
+    app.include_router(admin.router)
     app.include_router(jd.router)
     app.include_router(profiles.router)
     app.include_router(photos.router)

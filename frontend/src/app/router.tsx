@@ -39,6 +39,7 @@ export const routes: RouteObject[] = [
           { path: 'credits', lazy: () => import('../features/credits/CreditsPage') },
           { path: 'settings', lazy: withStrings(() => import('../features/settings/SettingsPage'), 'account') },
           { path: 'jobs', element: <Jobs /> },
+          { path: 'admin', lazy: withStrings(() => import('../features/admin/AdminPage'), 'admin') },
           { path: '*', element: <NotFound /> },
         ],
       },
