@@ -1,0 +1,32 @@
+name: backup
+
+on:
+  push:
+    branches: [main, "m*-*"]
+    paths: ["deploy/ops/**", ".github/workflows/backup-test.yml"]
+  pull_request:
+    paths: ["deploy/ops/**", ".github/workflows/backup-test.yml"]
+  schedule:
+    - cron: "41 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t cv-ops deploy/ops
+      - run: |
+          docker run --rm --network host -v "$PWD/deploy/ops:/src:ro" \
+            -e PGHOST=localhost -e PGUSER=postgres -e PGPASSWORD=ci-only-password \
+            cv-ops bash /src/test_backup.sh

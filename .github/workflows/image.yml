@@ -54,3 +54,6 @@ jobs:
           name="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"
           docker tag cv-optimizer:ci "$name"
           docker push "$name"
+          ops="ghcr.io/${GITHUB_REPOSITORY,,}-ops:${GITHUB_SHA}"
+          docker build -t "$ops" deploy/ops
+          docker push "$ops"
