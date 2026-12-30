@@ -1,0 +1,11 @@
+{
+  "name": "cv-optimizer-infrastructure",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test values.test.mjs"
+  },
+  "dependencies": {
+    "railway": "3.26.0"
+  }
+}

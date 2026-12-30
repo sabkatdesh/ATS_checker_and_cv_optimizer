@@ -1,0 +1,70 @@
+# Started by hand with a commit. Staging first; production waits for the owner's approval.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit id on main
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SHA: ${{ inputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: A full commit id
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit id" >&2; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: On main, checked and published
+        run: |
+          git merge-base --is-ancestor "$SHA" HEAD || { echo "the commit is not on main" >&2; exit 1; }
+          # Not the check runs of the commit: this run is one of them, and it has not finished.
+          for workflow in ci.yml image.yml security.yml; do
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$SHA&status=success" \
+              --jq .total_count)
+            [ "$passed" -gt 0 ] || { echo "$workflow did not pass for that commit" >&2; exit 1; }
+          done
+          repo=${GITHUB_REPOSITORY,,}
+          docker manifest inspect "ghcr.io/$repo:$SHA" >/dev/null
+          docker manifest inspect "ghcr.io/$repo-ops:$SHA" >/dev/null
+
+  staging:
+    needs: check
+    uses: ./.github/workflows/release.yml
+    with:
+      environment: staging
+      sha: ${{ inputs.sha }}
+    secrets: inherit
+
+  production:
+    needs: staging
+    uses: ./.github/workflows/release.yml
+    with:
+      environment: production
+      sha: ${{ inputs.sha }}
+    secrets: inherit
+
+  staging-down:
+    needs: [staging, production]
+    if: always() && needs.staging.result != 'skipped'
+    uses: ./.github/workflows/staging.yml
+    with:
+      action: down
+    secrets: inherit
