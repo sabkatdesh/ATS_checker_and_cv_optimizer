@@ -31,10 +31,17 @@ sql -f "$here/prelude.sql"
 restore() { pg_restore --no-owner --no-privileges --exit-on-error -d "$url" "$@"; }
 restore --section=pre-data "$work/auth.dump"
 restore --section=data "$work/auth.dump"
+# The app's foreign keys need the auth primary keys. Triggers on auth tables need the app's
+# functions, so they come last.
+pg_restore -l "$work/auth.dump" >"$work/auth.list"
+grep -v ' TRIGGER ' "$work/auth.list" >"$work/auth.keys"
+restore --section=post-data -L "$work/auth.keys" "$work/auth.dump"
 # The scratch database already has a public schema.
 pg_restore -l "$work/app.dump" | grep -v ' SCHEMA - public ' >"$work/app.list"
 restore -L "$work/app.list" "$work/app.dump"
-restore --section=post-data "$work/auth.dump"
+if grep ' TRIGGER ' "$work/auth.list" >"$work/auth.triggers"; then
+  restore -L "$work/auth.triggers" "$work/auth.dump"
+fi
 
 echo "restored; checking"
 sql -f "$here/checks.sql"

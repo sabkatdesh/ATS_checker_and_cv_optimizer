@@ -19,6 +19,9 @@ create table auth.identities (id uuid primary key default extensions.gen_random_
 create schema lg;
 create table lg.checkpoints (thread_id text);
 create table public.profiles (user_id uuid primary key references auth.users (id));
+-- Supabase projects have a trigger on auth.users that calls a function of the app.
+create function public.on_new_user() returns trigger language plpgsql as 'begin return new; end';
+create trigger on_new_user after insert on auth.users for each row execute function public.on_new_user();
 create table public.credit_balances (user_id uuid primary key references public.profiles, balance int, held int);
 create table public.credit_ledger (id bigserial primary key, user_id uuid references public.profiles,
                                    delta_balance int, delta_held int);
