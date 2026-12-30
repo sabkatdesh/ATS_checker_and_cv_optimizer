@@ -10,6 +10,7 @@ from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
 from app.api.idempotency import run_idempotent_async
 from app.api.schemas.sessions import HITLReplyRequest, StartSessionRequest
+from app.api.start_gate import ensure_can_start
 from app.container import Container
 from app.domain.common import uuid7
 from app.domain.credits.errors import InsufficientCredits
@@ -73,6 +74,7 @@ async def start_session(
 async def _start_generation(
     c: Container, user_id: str, body: StartSessionRequest, idem_key: str
 ) -> tuple[int, dict[str, Any]]:
+    await ensure_can_start(c)
     credits = c.credits_service
     available = 0
     with credit_problems(lambda: available):

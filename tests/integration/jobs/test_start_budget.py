@@ -25,6 +25,8 @@ IMPORT_BUDGET = 3
 
 
 def _answer(sql: str, params: Any) -> dict[str, Any] | None:
+    if "from public.llm_calls" in sql:
+        return {"flags": {}, "day_usd": 0, "month_usd": 0}
     if "insert into public.idempotency_keys" in sql:
         return {"key": params["key"]}
     if "as never_paid" in sql:
@@ -55,6 +57,9 @@ def _post(path: str, body: dict[str, Any]) -> tuple[httpx.Response, CountingPool
         llm=backend.llm,
         job_ports=ports,
     )
+
+    container.start_guard.check()  # the spend check is cached: a start within 15 s asks nothing
+    pool.trips.clear()
 
     async def main() -> httpx.Response:
         transport = httpx.ASGITransport(app=create_app(container))

@@ -7,6 +7,7 @@ from app.api.deps import get_container, require_user_id
 from app.api.errors import AppError
 from app.api.idempotency import run_idempotent_async
 from app.api.schemas.profiles import ImportCVRequest, ProfileUpdateRequest
+from app.api.start_gate import ensure_can_start
 from app.container import Container
 from app.domain.jobs.errors import JobNotFound
 from app.domain.jobs.status import TERMINAL
@@ -88,6 +89,7 @@ async def import_cv(
         )
 
     async def start() -> tuple[int, JsonDict]:
+        await ensure_can_start(c)
         return 202, {"job_id": await start_import(c, user_id, cv_text, idempotency_key)}
 
     return await run_idempotent_async(

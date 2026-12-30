@@ -22,7 +22,7 @@ from app.config.llm_routes import RouteTable
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container_credits import CreditsWiring, PaymentPorts
 from app.container_jobs import JobPorts, JobsWiring
-from app.container_ops import CLOSE_TIMEOUT_S, build_usage_sink
+from app.container_ops import CLOSE_TIMEOUT_S, OpsWiring, build_usage_sink
 from app.container_render import RenderWiring
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
@@ -84,7 +84,7 @@ def _default_checkpointer(
     return select_checkpointer(settings, pool)
 
 
-class Container(CreditsWiring, JobsWiring, RenderWiring):
+class Container(CreditsWiring, JobsWiring, RenderWiring, OpsWiring):
     def __init__(
         self,
         settings: AppSettings,

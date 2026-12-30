@@ -185,6 +185,8 @@ async def finish_failed(
     row = await _transition(c, job, event, if_seq, error_code=code)
     if row is None:
         return False
+    if code == "LLM_AUTH":  # every other run would fail the same way
+        await asyncio.to_thread(c.start_guard.note_auth_denied)
     fields = finish.fields if finish is not None else {}
     refund, _ = await asyncio.to_thread(
         _mirror_and_settle, c, row, "failed", fields, "failed", persisted_progress(row)

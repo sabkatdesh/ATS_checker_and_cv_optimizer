@@ -11,6 +11,7 @@ from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
 from app.api.idempotency import run_idempotent_async
 from app.api.schemas.cover_letters import CoverLetterOrderRequest
+from app.api.start_gate import ensure_can_start
 from app.container import Container
 from app.domain.jobs.errors import LetterInProgress
 from app.services import letter_job
@@ -49,6 +50,7 @@ async def _order(
     session = await asyncio.to_thread(require_session, c, user_id, thread_id)
     if session.status != "succeeded":
         raise _conflict("SESSION_NOT_FINISHED", "Not finished", "Wait for the CV to finish.")
+    await ensure_can_start(c)
     available = await asyncio.to_thread(c.credits_service.available, user_id)
     try:
         with credit_problems(lambda: available):

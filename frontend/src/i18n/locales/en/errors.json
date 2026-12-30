@@ -14,6 +14,7 @@
   "RATE_LIMITED": "Too many requests. Try again in {{wait}}.",
   "PROFILE_INCOMPLETE": "Add more to your profile before making a CV.",
   "TEMPLATE_UNKNOWN": "That template is not available. Choose another.",
+  "GENERATION_PAUSED": "New CVs are paused right now. Your credits are safe. Please try again tomorrow.",
   "QUEUE_UNAVAILABLE": "We cannot start new CVs right now. Please try again shortly.",
   "JOB_NOT_FOUND": "That generation no longer exists.",
   "JOB_NOT_CANCELLABLE": "That generation has already ended.",
