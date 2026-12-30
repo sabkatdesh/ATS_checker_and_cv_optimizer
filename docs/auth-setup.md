@@ -111,6 +111,26 @@ Behind Railway's proxy that peer is the proxy itself, so every user lands in the
 signup-bonus IP bucket and the daily limit trips for everyone. Set the hop count (or
 `API__CLIENT_IP_HEADER`, e.g. `CF-Connecting-IP` behind Cloudflare) at deploy time.
 
+## Production values
+
+Set these in the dashboard. Do not use `config push` on production: `config.toml` holds
+localhost addresses and would overwrite them.
+
+- Site URL `https://<domain>`, and exactly one redirect URL: `https://<domain>/auth/callback`.
+- Confirm email on, minimum password 8, link expiry 3600 s, 60 s between emails.
+- **Allow new sign-ups: off** until the beta opens.
+- Resend: `smtp.resend.com:465`, sender `no-reply@<domain>`, link tracking off (it breaks the
+  links), 30 emails an hour.
+- Turnstile for `<domain>` only. Google after the privacy page is live.
+
+Then check what can be checked from outside:
+
+```bash
+uv run python scripts/check_auth_config.py https://<ref>.supabase.co <publishable key>
+```
+
+Send one real confirmation email to yourself and note how long it took and whether it was spam.
+
 ## Environment variable names
 
 | Name | Used by |
