@@ -57,7 +57,8 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "domain": row.jd_domain,
         "cover_letter_requested": bool(row.options.get("cover_letter")),
         "cover_letter_text": row.cover_letter_text,
-        "cover_letter_pdf_url": _letter_url(c, user_id, row),
+        # Set by status_view only: the list lacks what a letter is checked against.
+        "cover_letter_pdf_url": None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "title": row.jd_title,
         "company": row.jd_company,
@@ -121,6 +122,7 @@ def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "paid_tier": row.paid_tier,  # what the user has paid for: a switch up to it is free
         "cover_letter_tone": row.options.get("cover_letter_tone"),
         "cover_letter_length": row.options.get("cover_letter_length"),
+        "cover_letter_pdf_url": _letter_url(c, user_id, row),
         **_reloaded(c, row, job),
     }
     return {**list_view(c, user_id, row), **extra}

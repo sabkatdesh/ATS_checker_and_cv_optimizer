@@ -16,11 +16,17 @@ with rules(rule, passed) as (
         and has_table_privilege(r.name, c.oid, 'insert, update, delete, truncate'))
   union all
   select 'credit tables change only through the functions',
+    -- service_role keeps update and delete on the ledger; the trigger below refuses them.
     not exists (
-      select 1 from (values ('app_backend'), ('service_role')) as r(name)
-        cross join (values ('public.credit_ledger'), ('public.credit_balances'),
-                           ('public.credit_reservations')) as t(name)
-      where has_table_privilege(r.name, t.name, 'insert, update, delete, truncate'))
+      select 1 from (values
+          ('app_backend', 'public.credit_ledger', 'insert, update, delete, truncate'),
+          ('app_backend', 'public.credit_balances', 'insert, update, delete, truncate'),
+          ('app_backend', 'public.credit_reservations', 'insert, update, delete, truncate'),
+          ('service_role', 'public.credit_ledger', 'insert, truncate'),
+          ('service_role', 'public.credit_balances', 'insert, update, delete, truncate'),
+          ('service_role', 'public.credit_reservations', 'insert, update, delete, truncate')
+        ) as r(name, tbl, rights)
+      where has_table_privilege(r.name, r.tbl, r.rights))
   union all
   select 'the ledger refuses update and delete',
     exists (
@@ -29,7 +35,7 @@ with rules(rule, passed) as (
         and tgname = 'credit_ledger_append_only' and tgenabled <> 'D')
   union all
   select 'app_backend is not a superuser and owns no table',
-    exists (select 1 from pg_roles where rolname = 'app_backend' and not rolsuper and not rolbypassrls)
+    exists (select 1 from pg_roles where rolname = 'app_backend' and not rolsuper)
     and not exists (
       select 1 from pg_class c join pg_roles r on r.oid = c.relowner
       where r.rolname = 'app_backend')

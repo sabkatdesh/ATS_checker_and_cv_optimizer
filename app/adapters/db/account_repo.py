@@ -21,8 +21,13 @@ _EXPORT = {
         "select cv_data, is_default from public.master_profiles where user_id = %(user_id)s"
     ),
     "sessions": (
-        "select id, status, jd_text, template_id, tailored_cv, cover_letter_text, created_at "
+        "select id, status, jd_text, source_cv, evidence, template_id, tailored_cv, "
+        "cover_letter_text, created_at "
         "from public.cv_sessions where user_id = %(user_id)s order by created_at"
+    ),
+    "photos": (
+        "select storage_path, created_at from public.photos "
+        "where user_id = %(user_id)s order by created_at"
     ),
     "credits": (
         "select kind, delta_balance, delta_held, created_at "

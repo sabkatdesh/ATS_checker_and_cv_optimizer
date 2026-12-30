@@ -51,3 +51,12 @@ test('the limits the platform needs are set', () => {
   assert.equal(prod.worker.env.RAILWAY_DEPLOYMENT_DRAINING_SECONDS, '75');
   assert.equal(prod.worker.env.RAILWAY_DEPLOYMENT_OVERLAP_SECONDS, '0');
 });
+
+test('traces and backup uploads get the settings they need', () => {
+  for (const name of ['LANGFUSE__HOST', 'LANGFUSE__PROJECT_ID', 'LANGFUSE__SECRET_KEY']) {
+    assert.equal(prod.api.env[name], SECRET, name);
+    assert.equal(prod.worker.env[name], SECRET, name);
+  }
+  assert.equal(prod.api.env.LANGFUSE__PUBLIC_KEY, undefined);
+  assert.equal(prod.cron.env.RCLONE_CONFIG_R2_NO_CHECK_BUCKET, 'true');
+});

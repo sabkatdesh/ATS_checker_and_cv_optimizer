@@ -42,6 +42,13 @@ def test_no_route_hands_out_an_unchecked_letter() -> None:
     assert call(c, "GET", f"/sessions/{sid}/status").json()["cover_letter_pdf_url"] is None
 
 
+def test_the_session_list_hands_out_no_letter_link() -> None:
+    """The list lacks the CV and answers a letter is checked against."""
+    c, _ = world("I led the team.")
+    rows = call(c, "GET", "/sessions").json()["sessions"]
+    assert [row["cover_letter_pdf_url"] for row in rows] == [None]
+
+
 def test_saying_it_is_true_opens_the_download() -> None:
     c, sid = world("I saved 40% of costs.")
     claims = call(c, "GET", f"/sessions/{sid}/cover-letter/check").json()["claims"]

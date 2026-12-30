@@ -26,7 +26,9 @@ age -d -i "$identity" "$archive" | tar -x -C "$work"
 (cd "$work" && sha256sum -c --quiet manifest.sha256)
 
 sql -f "$here/prelude.sql"
-restore() { pg_restore --no-owner --exit-on-error -d "$url" "$@"; }
+# No grants: they name Supabase roles a scratch database lacks. A real recovery gets its grants
+# from the migrations (docs/database-recovery.md).
+restore() { pg_restore --no-owner --no-privileges --exit-on-error -d "$url" "$@"; }
 restore --section=pre-data "$work/auth.dump"
 restore --section=data "$work/auth.dump"
 # The scratch database already has a public schema.

@@ -43,7 +43,7 @@ def test_the_zip_holds_the_data_and_the_pdfs() -> None:
 
 
 def test_pdfs_past_the_size_limit_are_listed_not_added(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(account_export, "PDF_LIMIT_BYTES", 50)
+    monkeypatch.setattr(account_export, "FILE_LIMIT_BYTES", 50)
     repo, storage = world()
     archive = read(storage, build_export(repo, storage, USER, NOW))
     left_out = json.loads(archive.read("data.json"))["left_out"]

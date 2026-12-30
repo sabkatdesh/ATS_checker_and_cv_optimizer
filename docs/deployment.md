@@ -19,6 +19,24 @@ The Railway project is described in `.railway/railway.ts`, with the values in
 5. Set what the configuration file cannot: the `cron` service's schedule `0 20 * * *` (02:00 in
    Dhaka) with restart "never"; memory limits of 768 MB for `api`, 1.5 GB for `worker`.
 
+### Backups
+1. In the Supabase SQL editor, create the role the nightly backup reads with:
+
+```sql
+create role backup_reader login bypassrls password '<a long random one>';
+grant usage on schema public, lg, auth to backup_reader;
+grant select on all tables in schema public, lg to backup_reader;
+grant select on all sequences in schema public, lg to backup_reader;
+grant select on auth.users, auth.identities to backup_reader;
+alter default privileges in schema public, lg grant select on tables to backup_reader;
+alter default privileges in schema public, lg grant select on sequences to backup_reader;
+```
+
+   If Supabase refuses `bypassrls` or a grant on `auth`, use the `postgres` user in
+   `BACKUP_DB_URL` and accept that the backup job can then write too.
+2. On the `cvo-backups` R2 bucket add lifecycle rules: delete `daily/` after 14 days, `weekly/`
+   and `storage/` after 56 days. The privacy page promises this; the backup job never deletes.
+
 ### GitHub
 1. Environments `staging` and `production`. `production` accepts only `main` and needs a review.
 2. Protect `main`: a pull request with green checks.

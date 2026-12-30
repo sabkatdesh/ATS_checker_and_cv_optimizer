@@ -46,7 +46,11 @@ class PgRetentionRepo:
         return self._run(sql, {"before": before})
 
     def delete_signup_guards(self, before: datetime) -> int:
-        sql = "delete from public.signup_guards where day < %(before)s::date"
+        # 1970-01-01 marks the lifetime count: one signup bonus per device.
+        sql = (
+            "delete from public.signup_guards "
+            "where day < %(before)s::date and day <> date '1970-01-01'"
+        )
         return self._run(sql, {"before": before})
 
     def database_bytes(self) -> int:

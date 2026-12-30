@@ -3,7 +3,8 @@ do $$
 declare r text;
 begin
   foreach r in array array['anon', 'authenticated', 'service_role', 'app_backend',
-                           'supabase_auth_admin', 'backup_reader'] loop
+                           'supabase_auth_admin', 'supabase_admin',
+                           'postgres', 'backup_reader'] loop
     if not exists (select 1 from pg_roles where rolname = r) then
       execute format('create role %I nologin', r);
     end if;

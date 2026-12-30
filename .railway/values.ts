@@ -44,7 +44,7 @@ export function stack(environment: string, input: ReturnType<typeof inputs>): Re
     SUPABASE_SECRET_KEY: SECRET,
     REDIS__URL: SECRET,
     BONUS__HASH_PEPPER: SECRET,
-    ...(prod ? { SENTRY_DSN: SECRET, LANGFUSE__PUBLIC_KEY: SECRET, LANGFUSE__SECRET_KEY: SECRET } : {}),
+    ...(prod ? { SENTRY_DSN: SECRET, LANGFUSE__HOST: SECRET, LANGFUSE__PROJECT_ID: SECRET, LANGFUSE__SECRET_KEY: SECRET } : {}),
   };
   const services: Record<string, ServiceValues> = {
     api: {
@@ -86,6 +86,8 @@ export function stack(environment: string, input: ReturnType<typeof inputs>): Re
         SENTRY_CRON_URL: SECRET,
         RCLONE_CONFIG_R2_TYPE: 's3',
         RCLONE_CONFIG_R2_PROVIDER: 'Cloudflare',
+        // The token is limited to one bucket, so it may not check or create buckets.
+        RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true',
         RCLONE_CONFIG_R2_ENDPOINT: SECRET,
         RCLONE_CONFIG_R2_ACCESS_KEY_ID: SECRET,
         RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: SECRET,

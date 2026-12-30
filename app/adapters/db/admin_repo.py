@@ -10,7 +10,7 @@ from app.adapters.db.errors import map_db_errors
 
 _CALLS = (
     "select created_at as at, step, session_id::text as session_id, cost_usd, fallback_used "
-    "from public.llm_calls where created_at >= %(since)s order by created_at limit 50000"
+    "from public.llm_calls where created_at >= %(since)s order by created_at desc limit 50000"
 )
 _SESSION = (
     "select created_at as at, step, model, status, latency_ms, cost_usd, fallback_used "

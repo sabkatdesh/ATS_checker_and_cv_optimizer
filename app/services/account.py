@@ -13,6 +13,7 @@ _log = structlog.get_logger("account")
 
 REAUTH_S = 300
 PURGE_BATCH = 5
+PURGE_CANDIDATES = 50  # so accounts that keep failing do not hold up the rest
 
 
 class ReauthRequired(Exception):
@@ -46,7 +47,9 @@ def cancel_deletion(repo: AccountRepo, user_id: str) -> None:
 def purge_due(repo: AccountRepo, purge: Callable[[str], object], now: datetime) -> tuple[int, int]:
     """(purged, failed). A failed one keeps its date, so the next pass tries again."""
     purged = failed = 0
-    for user_id in repo.due_for_deletion(now, PURGE_BATCH):
+    for user_id in repo.due_for_deletion(now, PURGE_CANDIDATES):
+        if purged == PURGE_BATCH:
+            break
         try:
             purge(user_id)
             purged += 1
