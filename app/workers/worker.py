@@ -32,6 +32,7 @@ from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
 from app.rendering.process_pool import RenderPool
 from app.rendering.render_job import warm_child
+from app.workers.beat import beat_forever
 from app.workers.reaper import reap
 from app.workers.restart import keep_running, run_worker
 from app.workers.run_gate import MAX_TRIES, RunGate
@@ -61,6 +62,8 @@ async def on_startup(ctx: dict[str, Any]) -> None:
     ctx["c"] = Container(settings, job_ports=JobPorts(render_pool=ctx["render_pool"]))
     ctx["gate"] = RunGate(q.max_jobs)
     ctx["reaper_seen"] = set()  # orphan holds this worker's reaper has already met
+    if "redis" in ctx:  # Arq puts its client there
+        ctx["beat"] = asyncio.create_task(beat_forever(ctx["redis"]))
     loop = type(asyncio.get_running_loop()).__name__
     _log.info("worker.started", loop=loop, max_jobs=q.max_jobs)
 
@@ -70,6 +73,8 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
     if c is None or ctx.get("shut_down"):  # nothing started, or Arq has called this already
         return
     ctx["shut_down"] = True
+    if beat := ctx.get("beat"):
+        beat.cancel()
     try:
         await graceful_shutdown(ctx, ctx["settings"].queue.shutdown_grace_s)
     finally:
