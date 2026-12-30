@@ -38,6 +38,7 @@ def mark_remote_items(items: list[Any], enabled: bool, remote_dir: Path = REMOTE
 
 # cv-optimizer-dev. The suite refuses any other project, with no way to override it.
 DEV_PROJECT_REF = "gtjxwtrjcslpilrufyzv"
+PROJECT_REF_VAR = "M4_PROJECT_REF"  # the live suite makes the person name it
 PROJECT_MESSAGE = "remote suite runs only against the dev project — refusing to run"
 EXPECTED_ROLE = "app_backend"
 ROLE_MESSAGE = "DB__DSN must be the app_backend role — refusing to run"
