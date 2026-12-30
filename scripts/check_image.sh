@@ -7,7 +7,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 echo "refuses to boot with no settings"
-if out=$(docker run --rm -e ENV=prod "$image" 2>&1); then fail "it started"; fi
+# These two are given because they are refused on their own, before the list of missing settings.
+if out=$(docker run --rm -e ENV=prod -e API__CORS_ORIGINS=https://app.example.com \
+  -e REDIS__URL=redis://127.0.0.1:6379/0 "$image" 2>&1); then
+  fail "it started"
+fi
 grep -q "DB__DSN" <<<"$out" || fail "the missing setting is not named"
 
 echo "boots with made-up staging settings"
