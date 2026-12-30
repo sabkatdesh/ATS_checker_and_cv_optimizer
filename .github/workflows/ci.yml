@@ -75,8 +75,19 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      # Built the way production is, so the build's own checks run on every change.
       - run: npm run build
+        env:
+          VITE_APP_ENV: production
+          VITE_API_URL: https://api.example.test
+          VITE_SUPABASE_URL: https://ci.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_ci
+          VITE_TURNSTILE_SITE_KEY: 0x4AAAAAAAci
+          VITE_SENTRY_DSN: https://ci@o1.ingest.sentry.io/1
+          VITE_LEGAL_OPERATOR: Example Operator
+          VITE_LEGAL_EMAIL: help@example.test
       - run: node scripts/check-bundle.mjs
+      - run: node scripts/scan-bundle.mjs
 
   frontend-e2e:
     runs-on: ubuntu-latest
