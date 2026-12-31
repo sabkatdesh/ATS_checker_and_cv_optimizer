@@ -18,17 +18,18 @@ from app.adapters.llm.stack import LlmStack
 from app.adapters.llm.usage_recorder import UsageRecorder
 from app.adapters.storage.supabase_client import SupabaseClient, make_supabase_client
 from app.adapters.storage.supabase_storage import SupabaseBlobStorage
-from app.adapters.usage.memory_sink import MemoryUsageSink
 from app.config.llm_routes import RouteTable
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container_credits import CreditsWiring, PaymentPorts
 from app.container_jobs import JobPorts, JobsWiring
+from app.container_ops import CLOSE_TIMEOUT_S, OpsWiring, build_usage_sink
 from app.container_render import RenderWiring
 from app.pipeline.checkpointer import CheckpointerFactory
 from app.pipeline.deps import PipelineDeps
 from app.pipeline.graph import build_letter_graph, build_state_graph
 from app.pipeline.prompts.loader import PromptLibrary
 from app.pipeline.service import PipelineService
+from app.ports.account import AccountRepo
 from app.ports.auth import TokenVerifier
 from app.ports.blob_storage import BlobStorage
 from app.ports.credits import CreditOpsRepo, GenerationStartRepo, TierUpgradeRepo
@@ -84,7 +85,7 @@ def _default_checkpointer(
     return select_checkpointer(settings, pool)
 
 
-class Container(CreditsWiring, JobsWiring, RenderWiring):
+class Container(CreditsWiring, JobsWiring, RenderWiring, OpsWiring):
     def __init__(
         self,
         settings: AppSettings,
@@ -113,6 +114,7 @@ class Container(CreditsWiring, JobsWiring, RenderWiring):
         guards: GuardRepo | None = None,
         checkpointer: CheckpointerFactory | None = None,
         job_ports: JobPorts | None = None,
+        accounts: AccountRepo | None = None,
     ) -> None:
         self.settings = settings
         # Reentrant: a default builder may read another lazy property (e.g. pipeline -> llm).
@@ -134,11 +136,12 @@ class Container(CreditsWiring, JobsWiring, RenderWiring):
         )
         self._init_jobs(job_ports)
         self._guards = guards
+        self._accounts = accounts
         self._checkpointer = checkpointer
         self._llm = llm
         self._embeddings = embeddings
         self.prompts = PromptLibrary()
-        self.usage_sink: UsageSink = usage_sink if usage_sink is not None else MemoryUsageSink()
+        self.usage_sink: UsageSink = usage_sink or build_usage_sink(settings, lambda: self.pool)
         self._llm_stack = LlmStack(settings, self.usage_sink)
         self._cover_letter_factory = cover_letter_factory or _default_cover_letter
 
@@ -267,6 +270,8 @@ class Container(CreditsWiring, JobsWiring, RenderWiring):
 
     def close(self) -> None:
         """Close the pool if it was opened; never opens one. Safe to call twice."""
+        if close_sink := getattr(self.usage_sink, "close", None):
+            close_sink(CLOSE_TIMEOUT_S)  # while the pool is still open
         with self._lock:
             pool, self._pool = self._pool, None
             self._closed = True

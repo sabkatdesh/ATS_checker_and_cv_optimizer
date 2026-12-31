@@ -45,6 +45,7 @@ async def import_profile(
     cv_text: str,
     *,
     cancel: CancelToken | None = None,
+    user_id: str | None = None,
 ) -> UniversalCVStructured:
     """Raises ProfileImportFailed, and LLMCancelled once `cancel` is set."""
     prompt = prompts.get(STEP)
@@ -53,7 +54,7 @@ async def import_profile(
         system=prompt.system,
         messages=[Message(role="user", content=user_message([("cv", cv_text)], prompt.task))],
         output_schema=UniversalCVStructured,
-        metadata=CallMeta(prompt_id=STEP, prompt_version=prompt.version),
+        metadata=CallMeta(prompt_id=STEP, prompt_version=prompt.version, user_id=user_id),
     )
     try:
         result = await gateway.complete(req, cancel)

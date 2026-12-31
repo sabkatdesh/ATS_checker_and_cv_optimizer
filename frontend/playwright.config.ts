@@ -7,7 +7,7 @@ const channel = process.env.CI ? undefined : 'msedge';
 
 export default defineConfig({
   testDir: 'e2e',
-  testIgnore: 'real/**',
+  testIgnore: ['real/**', 'deployed/**'],
   timeout: 60_000,
   fullyParallel: true,
   // More browsers than this exhaust a small laptop and fail for no reason.

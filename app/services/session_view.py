@@ -29,6 +29,7 @@ from app.domain.sessions.status import legacy_status
 from app.ports.jobs import JobRow
 from app.ports.repositories import JsonDict, SessionRow
 from app.services.job_settle import handover_status
+from app.services.letter_review import open_letter_claims
 from app.services.pdf_links import signed_pdf_url
 from app.services.refunds import settled_refund
 
@@ -56,7 +57,8 @@ def list_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "domain": row.jd_domain,
         "cover_letter_requested": bool(row.options.get("cover_letter")),
         "cover_letter_text": row.cover_letter_text,
-        "cover_letter_pdf_url": signed_pdf_url(c, user_id, row.cover_letter_pdf_path),
+        # Set by status_view only: the list lacks what a letter is checked against.
+        "cover_letter_pdf_url": None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "title": row.jd_title,
         "company": row.jd_company,
@@ -102,6 +104,13 @@ def _letter_job(c: Container, row: SessionRow) -> JsonDict | None:
     }
 
 
+def _letter_url(c: Container, user_id: str, row: SessionRow) -> str | None:
+    """No link while a statement in the letter is undecided."""
+    if not row.cover_letter_pdf_path or open_letter_claims(c, user_id, row):
+        return None
+    return signed_pdf_url(c, user_id, row.cover_letter_pdf_path)
+
+
 def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
     """The /status fields: the list fields plus the HITL and option fields, and the job, so a
     reloaded page can follow and stop the run."""
@@ -113,6 +122,7 @@ def status_view(c: Container, user_id: str, row: SessionRow) -> JsonDict:
         "paid_tier": row.paid_tier,  # what the user has paid for: a switch up to it is free
         "cover_letter_tone": row.options.get("cover_letter_tone"),
         "cover_letter_length": row.options.get("cover_letter_length"),
+        "cover_letter_pdf_url": _letter_url(c, user_id, row),
         **_reloaded(c, row, job),
     }
     return {**list_view(c, user_id, row), **extra}

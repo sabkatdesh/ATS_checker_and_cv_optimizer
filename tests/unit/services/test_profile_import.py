@@ -76,3 +76,10 @@ def test_empty_profile_is_import_failed(domain):
     with pytest.raises(ProfileImportFailed) as info:
         _run(ScriptedGateway({"profile_import": [empty]}))
     assert info.value.code == "CV_IMPORT_FAILED"
+
+
+def test_the_model_call_carries_the_user_for_cost_records() -> None:
+    gateway = ScriptedGateway({"profile_import": [LLMRefused("no")]})
+    with pytest.raises(ProfileImportFailed):
+        asyncio.run(import_profile(gateway, PromptLibrary(), "x" * 200, user_id="user-1"))
+    assert gateway.requests[0].metadata.user_id == "user-1"

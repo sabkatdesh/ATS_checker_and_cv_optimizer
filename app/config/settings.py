@@ -24,7 +24,9 @@ from app.config.db_settings import (
     DeletionSettings,
     StorageSettings,
 )
+from app.config.deploy_checks import deploy_problems
 from app.config.llm_settings import LlmSettings
+from app.config.ops_settings import LangfuseSettings, OpsSettings
 from app.config.pipeline_settings import PipelineSettings
 from app.config.queue_settings import QueueSettings, RedisSettings
 from app.config.render_settings import RenderSettings
@@ -110,6 +112,8 @@ class AppSettings(BaseSettings):
     redis: RedisSettings = Field(default_factory=RedisSettings)
     queue: QueueSettings = Field(default_factory=QueueSettings)
     sentry_dsn: SecretStr | None = None
+    ops: OpsSettings = Field(default_factory=OpsSettings)
+    langfuse: LangfuseSettings = Field(default_factory=LangfuseSettings)
     supabase_url_legacy: str | None = Field(default=None, validation_alias="SUPABASE_URL")
     supabase_secret_key: SecretStr | None = Field(
         default=None,
@@ -154,8 +158,14 @@ def _format_errors(exc: ValidationError) -> str:
 
 def load_settings(**overrides: Any) -> AppSettings:
     try:
-        return AppSettings(**overrides)
+        settings = AppSettings(**overrides)
     except ValidationError as exc:
         raise ConfigError(_format_errors(exc)) from None
     except SettingsError:
         raise ConfigError("Invalid configuration: could not parse environment values") from None
+    problems = deploy_problems(settings)
+    if problems:
+        raise ConfigError(
+            "\n".join(["Unsafe deployment settings:", *(f"  - {p}" for p in problems)])
+        )
+    return settings

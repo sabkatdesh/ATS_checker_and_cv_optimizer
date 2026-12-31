@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import * as a from './adminContract.ts';
 import type { ApiClient, RequestOptions } from './client.ts';
 import * as c from './contract.ts';
 import * as r from './resultContract.ts';
@@ -16,6 +17,15 @@ export function createApi(client: ApiClient) {
   return {
     /** A path the API serves (a template thumbnail) as a URL the page can load. */
     assetUrl: (path: string) => (/^https?:|^data:/.test(path) ? path : `${client.baseUrl}${path}`),
+    adminCosts: () => get('/admin/costs?days=30', a.adminCosts),
+    adminSetGeneration: (enabled: boolean) => data(post('/admin/generation', a.adminGeneration, { enabled })),
+    adminBonuses: () => get('/admin/bonuses', a.adminBonuses),
+    adminApprove: (ids: string[]) => data(post('/admin/bonuses/approve', a.adminApproved, { user_ids: ids })),
+    getAccount: () => get('/account', c.account),
+    acceptTerms: (version: string) => data(post('/account/accept-terms', c.termsAccepted, { version, over_18: true })),
+    deleteAccount: () => data(post('/account/delete', c.deletion)),
+    keepAccount: () => data(post('/account/delete/cancel', c.deletion)),
+    exportData: () => data(post('/account/export', c.exportLink)),
     getProfile: () => get('/profile', c.profileResponse).then((r) => r.profile),
     saveProfile: (body: unknown) => data(post('/profile', c.message, body)),
     importCv: (cv_text: string) => post('/profile/import-cv', c.jobStarted, { cv_text }, once),
@@ -48,6 +58,8 @@ export function createApi(client: ApiClient) {
       data(post(`/sessions/${encodeURIComponent(threadId)}/cover-letter-options`, c.resumed, { tone, length }, once)),
     saveCoverLetter: (threadId: string, text: string) =>
       data(post(at(threadId, '/cover-letter'), r.letterSaved, { text })),
+    checkLetter: (threadId: string) => get(at(threadId, '/cover-letter/check'), r.letterCheck),
+    confirmLetter: (threadId: string, ids: string[]) => data(post(at(threadId, '/cover-letter/confirm'), r.letterCheck, { ids })),
     cancelJob: (jobId: string) => post(`/jobs/${encodeURIComponent(jobId)}/cancel`, c.jobCancel, undefined, once),
     cancelSession: (threadId: string) =>
       post(`/sessions/${encodeURIComponent(threadId)}/cancel`, c.sessionCancel, undefined, once),

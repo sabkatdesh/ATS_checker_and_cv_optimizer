@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.config.settings import AppSettings, ConfigError, load_settings
+from tests.unit.config.deploy_env import deployed
 
 VARS = [
     "ENV",
@@ -81,11 +82,8 @@ def test_localhost_rejected_in_prod(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "api.cors_origins" in str(e.value)
 
 
-def test_prod_with_explicit_origin_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ENV", "prod")
-    monkeypatch.setenv("API__CORS_ORIGINS", "https://app.example.com")
-    monkeypatch.setenv("REDIS__URL", "redis://redis.internal:6379/0")
-    assert load().api.cors_origins == ["https://app.example.com"]
+def test_prod_with_explicit_origin_ok() -> None:
+    assert load(**deployed("prod")).api.cors_origins == ["https://app.example.com"]
 
 
 @pytest.mark.parametrize("env", ["staging", "prod"])

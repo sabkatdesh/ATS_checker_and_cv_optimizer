@@ -13,6 +13,7 @@ from app.adapters.db.idempotency_repo import PgIdempotencyStore
 from app.adapters.db.jobs_repo import PgJobsRepo
 from app.config.settings import AppSettings
 from app.container import Container
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.fakes.backend import FakeBackend, start_headers
 from tests.fakes.counting_pool import CountingPool
@@ -20,11 +21,13 @@ from tests.integration.jobs.test_start import JD, PROFILE
 
 # claim the key, read what the start is priced with, start_generation(), store the reply
 START_BUDGET = 4
-# claim the key, create_limited_job(), store the reply
-IMPORT_BUDGET = 3
+# claim the key, read the account, create_limited_job(), store the reply
+IMPORT_BUDGET = 4
 
 
 def _answer(sql: str, params: Any) -> dict[str, Any] | None:
+    if "from public.llm_calls" in sql:
+        return {"flags": {}, "day_usd": 0, "month_usd": 0}
     if "insert into public.idempotency_keys" in sql:
         return {"key": params["key"]}
     if "as never_paid" in sql:
@@ -32,8 +35,12 @@ def _answer(sql: str, params: Any) -> dict[str, Any] | None:
             "cv_data": PROFILE,
             "has_profile": True,
             "never_paid": True,
+            "terms_version": TERMS_VERSION,
+            "delete_after": None,
             "tiers": {"classic": "standard"},
         }
+    if sql.startswith("select terms_version"):
+        return {"terms_version": TERMS_VERSION, "delete_after": None}
     if "public.start_generation(" in sql:
         return {"outcome": "started", "reservation": "r", "available": 92, "oldest": None}
     if "public.create_limited_job(" in sql:
@@ -55,6 +62,9 @@ def _post(path: str, body: dict[str, Any]) -> tuple[httpx.Response, CountingPool
         llm=backend.llm,
         job_ports=ports,
     )
+
+    container.start_guard.check()  # the spend check is cached: a start within 15 s asks nothing
+    pool.trips.clear()
 
     async def main() -> httpx.Response:
         transport = httpx.ASGITransport(app=create_app(container))

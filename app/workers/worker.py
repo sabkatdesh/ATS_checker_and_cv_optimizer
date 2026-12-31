@@ -15,6 +15,7 @@ Arq gets max_jobs + 1 slots: the gate keeps the extra one for the reaper and enf
 """
 
 import asyncio
+import os
 import sys
 from typing import Any
 
@@ -23,6 +24,7 @@ from arq import cron
 from arq.worker import func
 
 from app.adapters.queue.arq_queue import DEFAULT_QUEUE_NAME, make_arq_redis
+from app.config.deploy_checks import worker_problems
 from app.config.settings import AppSettings, ConfigError, load_settings
 from app.container import Container
 from app.container_jobs import JobPorts
@@ -30,6 +32,7 @@ from app.observability.logging import configure_logging
 from app.observability.sentry import init_sentry
 from app.rendering.process_pool import RenderPool
 from app.rendering.render_job import warm_child
+from app.workers.beat import beat_forever
 from app.workers.reaper import reap
 from app.workers.restart import keep_running, run_worker
 from app.workers.run_gate import MAX_TRIES, RunGate
@@ -38,12 +41,16 @@ from app.workers.tasks.cover_letter import cover_letter
 from app.workers.tasks.enforce_cancel import enforce_cancel
 from app.workers.tasks.generate import generate
 from app.workers.tasks.import_profile import import_profile
+from app.workers.tasks.maintenance import maintenance
 from app.workers.tasks.resume import resume, resume_cover_letter
 
 _log = structlog.get_logger("worker")
 
 RUNS = (generate, resume, resume_cover_letter, cover_letter, import_profile)  # through the RunGate
-CRON_JOBS = (cron(reap, second=0),)  # every minute
+CRON_JOBS = (
+    cron(reap, second=0),  # every minute
+    cron(maintenance, hour=21, minute=0),  # daily upkeep
+)
 
 
 def use_selector_loop() -> None:
@@ -59,6 +66,8 @@ async def on_startup(ctx: dict[str, Any]) -> None:
     ctx["c"] = Container(settings, job_ports=JobPorts(render_pool=ctx["render_pool"]))
     ctx["gate"] = RunGate(q.max_jobs)
     ctx["reaper_seen"] = set()  # orphan holds this worker's reaper has already met
+    if "redis" in ctx:  # Arq puts its client there
+        ctx["beat"] = asyncio.create_task(beat_forever(ctx["redis"]))
     loop = type(asyncio.get_running_loop()).__name__
     _log.info("worker.started", loop=loop, max_jobs=q.max_jobs)
 
@@ -68,6 +77,8 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
     if c is None or ctx.get("shut_down"):  # nothing started, or Arq has called this already
         return
     ctx["shut_down"] = True
+    if beat := ctx.get("beat"):
+        beat.cancel()
     try:
         await graceful_shutdown(ctx, ctx["settings"].queue.shutdown_grace_s)
     finally:
@@ -107,6 +118,9 @@ def worker_kwargs(settings: AppSettings, *, queue_name: str = DEFAULT_QUEUE_NAME
 def main() -> None:
     use_selector_loop()
     settings = load_settings()
+    missing = worker_problems(settings, os.environ)
+    if missing:
+        raise ConfigError("; ".join(missing))
     configure_logging(settings.obs)  # as the API does: redacted JSON, no exception text
     init_sentry(settings)
     keep_running(lambda: run_worker(worker_kwargs(settings)))

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from app.domain.terms import TERMS_VERSION
+from app.ports.account import AccountRow
 from app.ports.jobs import JobRow
 from app.ports.repositories import JsonDict
 
@@ -55,6 +57,7 @@ class StartContext:
     profile: JsonDict | None  # as MasterProfileRepo.get_default
     never_paid: bool  # as ProfileRepo.never_paid
     tiers: dict[str, str]  # tier by id of every active template
+    account: AccountRow = AccountRow(TERMS_VERSION)  # as AccountRepo.get
 
 
 @dataclass(frozen=True)

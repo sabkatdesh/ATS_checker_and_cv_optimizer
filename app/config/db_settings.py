@@ -35,6 +35,7 @@ class BonusSettings(BaseModel):
     amount: int = 100
     ip_daily_max: int = 3
     device_max: int = 1
+    daily_max: int = 50  # new bonuses a day, for everyone together
     hash_pepper: SecretStr | None = None
 
 

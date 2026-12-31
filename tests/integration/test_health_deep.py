@@ -2,6 +2,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from app.adapters.db.template_repo import PgTemplateRepo
+from app.config.schema_version import EXPECTED_SCHEMA
 from app.config.settings import AppSettings
 from app.container import Container
 from app.main import create_app
@@ -14,9 +15,15 @@ def _client(pool) -> TestClient:
 
 
 def test_health_deep_ok():
-    r = _client(RecordingPool()).get("/health/deep")
+    r = _client(RecordingPool(rows=[{"v": EXPECTED_SCHEMA}])).get("/health/deep")
     assert r.status_code == 200
-    assert r.json() == {"db": "ok"}
+    assert r.json() == {"db": "ok", "schema": "ok", "release": "unset"}
+
+
+def test_an_old_schema_is_not_ready():
+    r = _client(RecordingPool(rows=[{"v": "20200101000000"}])).get("/health/ready")
+    assert r.status_code == 503
+    assert (r.json()["code"], r.json()["detail"]) == ("NOT_READY", "schema: behind")
 
 
 def test_health_deep_503_when_db_down():

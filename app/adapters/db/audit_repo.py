@@ -21,3 +21,11 @@ class PgAuditRepo:
         params = {"actor": actor, "action": action, "target": target, "meta": Jsonb(meta)}
         with map_db_errors(), self._pool.connection() as conn:
             conn.execute(_INSERT, params)
+
+
+class MemoryAuditRepo:
+    def __init__(self) -> None:
+        self.entries: list[dict[str, Any]] = []
+
+    def write(self, *, actor: str | None, action: str, target: str | None, meta: JsonDict) -> None:
+        self.entries.append({"actor": actor, "action": action, "target": target, "meta": meta})

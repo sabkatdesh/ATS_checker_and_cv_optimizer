@@ -6,11 +6,14 @@ from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import get_container, require_user_id
+from app.api.errors import AppError
 from app.api.sse import event_stream
+from app.api.stream_slots import StreamSlots, TooManyStreams, releasing
 from app.container import Container
 from app.domain.jobs.errors import JobNotFound
 
 router = APIRouter()
+SLOTS = StreamSlots()
 HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
 
 
@@ -38,7 +41,15 @@ async def job_events(
     job = await asyncio.to_thread(c.jobs.get, user_id, job_id)
     if job is None:
         raise JobNotFound
-    stream = event_stream(
+    try:
+        release = SLOTS.take(user_id)
+    except TooManyStreams:
+        detail = "Too many pages are following progress. Close one and try again."
+        raise AppError(
+            "TOO_MANY_STREAMS", 429, "Too many streams", detail, retry_after=10
+        ) from None
+    events = event_stream(
         c, user_id, job.id, parse_last_id(last_event_id, last_event_id_q), c.job_clock
     )
+    stream = releasing(events, release)
     return StreamingResponse(stream, media_type="text/event-stream", headers=HEADERS)

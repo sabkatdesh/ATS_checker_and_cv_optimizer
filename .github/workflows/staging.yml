@@ -1,0 +1,36 @@
+# Staging costs money only while it runs.
+name: staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [up, down]
+        required: true
+  workflow_call:
+    inputs:
+      action:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    runs-on: ubuntu-24.04
+    environment: staging
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - run: npm install -g @railway/cli@5.91.2
+      - run: |
+          for service in redis api worker; do
+            if [ "$ACTION" = up ]; then
+              railway redeploy --service "$service" --yes
+            else
+              railway down --service "$service" --environment staging --yes || true
+            fi
+          done

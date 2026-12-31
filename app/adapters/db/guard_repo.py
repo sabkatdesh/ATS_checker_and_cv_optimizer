@@ -9,7 +9,7 @@ from app.ports.repositories import BonusUnavailable
 
 _CLAIM = (
     "select public.claim_signup_bonus(%(user_id)s, %(ip)s, %(dev)s, "
-    "%(ip_max)s, %(dev_max)s, %(amount)s) as outcome"
+    "%(ip_max)s, %(dev_max)s, %(amount)s, %(daily_max)s) as outcome"
 )
 
 
@@ -26,6 +26,7 @@ class PgGuardRepo:
         ip_max: int,
         device_max: int,
         amount: int,
+        daily_max: int,
     ) -> str:
         """Outcome string. Function rejections (bad user/bucket) -> BonusUnavailable."""
         params = {
@@ -35,6 +36,7 @@ class PgGuardRepo:
             "ip_max": ip_max,
             "dev_max": device_max,
             "amount": amount,
+            "daily_max": daily_max,
         }
         try:
             with self._pool.connection() as conn:

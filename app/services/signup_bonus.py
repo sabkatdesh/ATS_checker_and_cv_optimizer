@@ -73,6 +73,7 @@ def claim_signup_bonus(
             ip_max=s.ip_daily_max,
             device_max=s.device_max,
             amount=s.amount,
+            daily_max=s.daily_max,
         )
         outcome = _OUTCOMES.get(result, "pending_review")
     elif outcome == "pending_review" and state.review_at is None:

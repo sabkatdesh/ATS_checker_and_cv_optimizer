@@ -93,3 +93,21 @@ def test_env_example_has_only_known_names_and_no_azure():
     assert unknown == []
     assert "AZURE" not in text.upper()
     assert not set(check_env.RUNTIME_NEEDED) - names
+
+
+def test_strict_fails_on_an_unsafe_deployment_and_prints_names_only(tmp_path, capsys, monkeypatch):
+    for name in ("ENV", "DB__DSN", "REDIS__URL", "API__CORS_ORIGINS"):
+        monkeypatch.delenv(name, raising=False)
+    path = write(
+        tmp_path,
+        f"ENV=prod\nAPI__CORS_ORIGINS=https://{MARKER}.example\nREDIS__URL=redis://{MARKER}\n",
+    )
+    assert check_env.main(["--env-file", str(path), "--strict"]) == 1
+    out = capsys.readouterr().out
+    assert "DB__DSN" in out
+    assert MARKER not in out
+
+
+def test_strict_passes_for_local_development(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("ENV", raising=False)
+    assert check_env.main(["--env-file", str(write(tmp_path, "ENV=dev\n")), "--strict"]) == 0

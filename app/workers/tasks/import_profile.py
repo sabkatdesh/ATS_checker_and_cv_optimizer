@@ -32,7 +32,9 @@ async def _run(
 async def _import(c: Container, job: JobRow, scope: RunScope) -> None:
     try:
         cv_text = (job.input or {})["cv_text"]
-        read = profile_import.import_profile(c.llm, c.prompts, cv_text, cancel=scope.token)
+        read = profile_import.import_profile(
+            c.llm, c.prompts, cv_text, cancel=scope.token, user_id=job.user_id
+        )
         profile = await scope.owned(read)
         result = profile.model_dump(mode="json")
         await finish_succeeded(c, job, result=result, if_seq=job.enqueue_seq)

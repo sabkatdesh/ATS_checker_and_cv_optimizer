@@ -1,0 +1,97 @@
+# Puts one commit into one environment: server, frontend, then the smoke test.
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    env:
+      SHA: ${{ inputs.sha }}
+      TARGET: ${{ inputs.environment }}
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      CVO_IMAGE_SHA: ${{ inputs.sha }}
+      CVO_APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+      CVO_API_DOMAIN: ${{ vars.API_DOMAIN }}
+      CVO_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SMOKE_API_URL: https://${{ vars.API_DOMAIN }}
+      SMOKE_APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+      SMOKE_SHA: ${{ inputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install -g @railway/cli@5.91.2
+      - run: npm ci
+        working-directory: .railway
+      - name: Server
+        # Never --confirm-destructive: a change that deletes something must fail here.
+        run: |
+          railway config plan --environment "$TARGET" --out "$RUNNER_TEMP/plan.json"
+          railway config apply --environment "$TARGET" --plan "$RUNNER_TEMP/plan.json" --yes
+      - name: Start staging if it was stopped
+        if: inputs.environment == 'staging'
+        run: |
+          for service in redis api worker; do railway redeploy --service "$service" --yes || true; done
+      - name: Wait for the new release
+        run: |
+          for _ in $(seq 1 60); do
+            curl -fsS -m 10 "$SMOKE_API_URL/health/deep" | grep -q "$SHA" && exit 0
+            sleep 10
+          done
+          echo "the new release did not become healthy" >&2
+          exit 1
+      - name: Frontend
+        working-directory: frontend
+        env:
+          VITE_APP_ENV: ${{ inputs.environment }}
+          VITE_RELEASE: ${{ inputs.sha }}
+          VITE_API_URL: https://${{ vars.API_DOMAIN }}
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_FRONTEND_DSN }}
+          VITE_AUTH_GOOGLE: ${{ vars.AUTH_GOOGLE }}
+          VITE_LEGAL_OPERATOR: ${{ vars.LEGAL_OPERATOR }}
+          VITE_LEGAL_EMAIL: ${{ vars.LEGAL_EMAIL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.PAGES_PROJECT }}
+        run: |
+          npm ci
+          npm run build
+          node scripts/check-bundle.mjs
+          node scripts/scan-bundle.mjs
+          branch=main
+          [ "$TARGET" = production ] || branch=staging
+          npx --yes wrangler@4.177.0 pages deploy dist \
+            --project-name "$PAGES_PROJECT" --branch "$branch" --commit-hash "$SHA"
+      - name: Smoke test
+        env:
+          SMOKE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SMOKE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SMOKE_USER_EMAIL: ${{ vars.SMOKE_USER_EMAIL }}
+          SMOKE_USER_PASSWORD: ${{ secrets.SMOKE_USER_PASSWORD }}
+        run: |
+          pip install --quiet httpx==0.28.1
+          python scripts/smoke_deployed.py --target "$TARGET"
+      - name: Smoke test in a browser
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test -c playwright.deployed.config.ts

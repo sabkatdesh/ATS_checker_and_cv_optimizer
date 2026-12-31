@@ -1,0 +1,59 @@
+name: image
+
+on:
+  push:
+    branches: [main, "m*-*"]
+  pull_request:
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: cv-optimizer:ci
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: scripts/check_image.sh cv-optimizer:ci
+      - name: Visual baselines inside the image
+        run: |
+          docker run --rm --user root -v "$PWD:/src" -w /src cv-optimizer:ci sh -c '
+            pip install --quiet uv==0.13.7 &&
+            UV_PROJECT_ENVIRONMENT=/tmp/venv uv sync --locked --quiet &&
+            /tmp/venv/bin/python -m pytest tests/visual -q -o addopts="" -p no:cacheprovider'
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: cv-optimizer:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+      # Only reviewed code is published.
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"
+          docker tag cv-optimizer:ci "$name"
+          docker push "$name"
+          ops="ghcr.io/${GITHUB_REPOSITORY,,}-ops:${GITHUB_SHA}"
+          docker build -t "$ops" deploy/ops
+          docker push "$ops"

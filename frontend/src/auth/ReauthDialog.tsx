@@ -8,6 +8,7 @@ import { Input } from '../components/ui/input';
 import { useAuth } from './auth';
 import { authErrorText } from './authError';
 import { Form } from './screens/parts';
+import { Captcha } from './Captcha';
 import { useTurnstile } from './useTurnstile';
 
 /** Covers the page instead of replacing it, so nothing typed is lost. */
@@ -49,7 +50,7 @@ export function ReauthDialog() {
         <Field label={t('password')}>
           {(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
-        <div ref={captchaBox} />
+        <Captcha attach={captchaBox} failed={captcha.failed} retry={captcha.retry} />
       </Form>
       {import.meta.env.VITE_AUTH_GOOGLE === '1' && (
         <Button variant="secondary" onClick={() => void google()}>{t('google')}</Button>

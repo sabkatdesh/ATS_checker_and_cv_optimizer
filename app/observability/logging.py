@@ -18,6 +18,8 @@ _UVICORN = ("uvicorn", "uvicorn.access")
 _WITH_EXCEPTION_TEXT = ("arq.worker", "arq.connections", "asyncio")
 # What arq.connections may name: a host, a port or a class, never a sentence.
 _NAME = re.compile(r"[\w.:-]{1,100}")
+# HTTP clients log whole request URLs at INFO, and storage paths hold user ids.
+_URL_LOGGERS = ("httpx", "httpcore")
 
 
 class _NoExceptionText(logging.Filter):
@@ -75,6 +77,8 @@ def configure_logging(obs: ObsSettings, *, stream: TextIO | None = None) -> None
         root.removeHandler(h)
     root.addHandler(handler)
     root.setLevel(obs.log_level)
+    for name in _URL_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
     for name in _UVICORN:
         logger = logging.getLogger(name)
         logger.handlers.clear()

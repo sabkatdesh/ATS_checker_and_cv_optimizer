@@ -1,0 +1,29 @@
+{
+  "terms": {
+    "title": "Before you continue",
+    "body": "Please read and accept the Terms and the Privacy Policy.",
+    "agree": "I am 18 or older and I agree to the Terms and Privacy Policy.",
+    "read": "Read the Terms",
+    "privacy": "Read the Privacy Policy",
+    "continue": "Continue",
+    "signOut": "Sign out"
+  },
+  "deletion": {
+    "label": "Account deletion",
+    "pending": "Your account will be deleted on {{date}}.",
+    "keep": "Keep my account",
+    "title": "Delete my account",
+    "open": "Delete my account",
+    "what": "Your profile, CVs, letters, photos and remaining credits are removed after 7 days. You can change your mind until then. Encrypted backups keep a copy for up to 8 weeks.",
+    "confirm": "Delete in 7 days",
+    "cancel": "Cancel",
+    "signInAgain": "Sign out and sign in again"
+  },
+  "data": {
+    "title": "Your data",
+    "body": "A zip file with your profile, CV texts, letters, credit history and finished PDFs.",
+    "prepare": "Prepare my data",
+    "download": "Download the zip file",
+    "expires": "The link works for 24 hours."
+  }
+}

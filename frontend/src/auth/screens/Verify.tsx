@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { useServices } from '../../app/context';
 import { Button } from '../../components/ui/button';
 import { authErrorText } from '../authError';
+import { Captcha } from '../Captcha';
 import { useTurnstile } from '../useTurnstile';
 import { AuthLayout } from './parts';
 
@@ -36,13 +37,15 @@ export function Component() {
       <p className="m-0 wrap-anywhere">{email ? t('verify.body', { email }) : t('verify.bodyNoEmail')}</p>
       {email && (
         <>
-          <div ref={captchaBox} />
+          <Captcha attach={captchaBox} failed={captcha.failed} retry={captcha.retry} />
           <Button variant="secondary" disabled={wait > 0} onClick={() => void resend()}>
             {wait > 0 ? t('verify.wait', { seconds: wait }) : t('verify.resend')}
           </Button>
         </>
       )}
       <p role="status" className="m-0">{note}</p>
+      <p className="m-0 text-muted">{t('verify.spam')}</p>
+      <Link to="/auth/sign-up" className="inline-flex min-h-11 items-center text-text">{t('verify.change')}</Link>
       <Link to="/auth/sign-in" className="inline-flex min-h-11 items-center text-text">{t('verify.back')}</Link>
     </AuthLayout>
   );

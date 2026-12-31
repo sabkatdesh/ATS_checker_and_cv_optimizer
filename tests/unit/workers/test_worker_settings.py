@@ -38,7 +38,8 @@ def test_worker_settings_registers_functions():
         "resume",
         "resume_cover_letter",
     ]
-    [job] = kw["cron_jobs"]  # the reaper, once a minute, and nothing else
+    job, upkeep = kw["cron_jobs"]  # the reaper every minute, the daily upkeep, nothing else
+    assert (upkeep.name, upkeep.run_at_startup) == ("cron:maintenance", False)
     assert job.coroutine is reap
     assert (job.second, job.minute, job.hour, job.day) == (0, None, None, None)
     assert job.unique is True and job.run_at_startup is False
@@ -78,7 +79,7 @@ def test_worker_builds_an_arq_worker_without_connecting():
         "import_profile",
         "enforce_cancel",
     }
-    assert set(worker.functions) == tasks | {"cron:reap"}
+    assert set(worker.functions) == tasks | {"cron:reap", "cron:maintenance"}
     assert worker.allow_abort_jobs is True
 
 

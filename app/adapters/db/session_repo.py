@@ -23,7 +23,7 @@ _LIGHT = (
     "s.jd_domain, s.template_id, s.options, s.score_before, s.score_after, s.score_breakdown, "
     "s.cover_letter_text, s.current_render_id::text as current_render_id, s.created_at, "
     "s.paid_tier, s.price_credits, s.jd_title, s.jd_company, s.accent, s.locale, "
-    "s.review_rev, s.open_claims, s.undelivered_credits, "
+    "s.review_rev, s.open_claims, s.undelivered_credits, s.letter_confirmed, "
     "r.pdf_path as pdf_path, "
     "coalesce(r.thumbnail_path, (select t.thumbnail_path from public.renders t "
     "where t.session_id = s.id and t.user_id = s.user_id and t.pdf_path is not null "
@@ -97,6 +97,7 @@ def _row(r: JsonDict) -> SessionRow:
         ai_cv=r.get("ai_cv"),
         evidence=r.get("evidence"),
         accepted_changes=r.get("accepted_changes"),
+        letter_confirmed=r.get("letter_confirmed"),
         review_rev=r.get("review_rev") or 0,
         open_claims=r.get("open_claims") or 0,
         thumbnail_path=r.get("thumbnail_path"),

@@ -65,3 +65,14 @@ it('picks the letter up again after leaving, and returns the credits on Stop', a
   expect(await write()).toBeInTheDocument();
   expect(orders(t.requests)).toHaveLength(1);
 }, 20000);
+
+it('asks about a statement it cannot confirm before the letter is ready', async () => {
+  const t = await letterTab('flagged');
+  await t.user.click(await write());
+  await box();
+  const list = await screen.findByRole('region', { name: 'Check before you download' });
+  expect(list).toHaveTextContent('I am applying for this role.');
+  await t.user.click(screen.getByRole('button', { name: 'This is true' }));
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Check before you download' })).not.toBeInTheDocument());
+  expect(t.requests.some((r) => r.endsWith('/cover-letter/confirm'))).toBe(true);
+}, 20000);

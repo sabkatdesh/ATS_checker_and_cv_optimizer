@@ -1,6 +1,5 @@
 """Skip-by-default gate and preflight for the remote suite (pure; unit-tested offline)."""
 
-import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -37,12 +36,10 @@ def mark_remote_items(items: list[Any], enabled: bool, remote_dir: Path = REMOTE
 
 # ─── Target safety: dev project only, app_backend role only ──────────────────────
 
-# cv-optimizer-dev. The suite refuses any other project; override only via M4_PROJECT_REF.
+# cv-optimizer-dev. The suite refuses any other project, with no way to override it.
 DEV_PROJECT_REF = "gtjxwtrjcslpilrufyzv"
-PROJECT_REF_VAR = "M4_PROJECT_REF"
-PROJECT_MESSAGE = (
-    "remote suite runs only against the dev project (M4_PROJECT_REF) — refusing to run"
-)
+PROJECT_REF_VAR = "M4_PROJECT_REF"  # the live suite makes the person name it
+PROJECT_MESSAGE = "remote suite runs only against the dev project — refusing to run"
 EXPECTED_ROLE = "app_backend"
 ROLE_MESSAGE = "DB__DSN must be the app_backend role — refusing to run"
 
@@ -62,8 +59,8 @@ class UnsafeTarget(Exception):
 
 
 def project_ref(environ: dict[str, str] | None = None) -> str:
-    env = os.environ if environ is None else environ
-    return env.get(PROJECT_REF_VAR, "").strip() or DEV_PROJECT_REF
+    """Always the dev project. The argument is kept so a test can show nothing changes it."""
+    return DEV_PROJECT_REF
 
 
 def project_problem(env: RemoteEnv, ref: str) -> str | None:

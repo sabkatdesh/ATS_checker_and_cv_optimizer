@@ -158,6 +158,7 @@ class MemoryGuardRepo:
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     ) -> None:
         self.counts: dict[tuple[str, date], int] = {}
+        self.granted_per_day: dict[date, int] = {}
         self._profiles, self._credits, self._today = profiles, credits, today
         self._lock = threading.Lock()
 
@@ -170,6 +171,7 @@ class MemoryGuardRepo:
         ip_max: int,
         device_max: int,
         amount: int,
+        daily_max: int = 50,
     ) -> str:
         with self._lock:
             state = self._profiles.bonus_state(user_id)
@@ -184,11 +186,17 @@ class MemoryGuardRepo:
             self.counts.setdefault(ip_key, 0)
             if dev_key:
                 self.counts.setdefault(dev_key, 0)
-            if self.counts[ip_key] >= ip_max or (dev_key and self.counts[dev_key] >= device_max):
+            total = self.granted_per_day.get(self._today(), 0)
+            if (
+                total >= daily_max
+                or self.counts[ip_key] >= ip_max
+                or (dev_key and self.counts[dev_key] >= device_max)
+            ):
                 self._profiles.mark_bonus(user_id, granted=False)
                 return "pending_review"
             self._credits.grant(user_id, amount, "signup_bonus", f"signup_bonus:{user_id}")
             self._profiles.mark_bonus(user_id, granted=True)
+            self.granted_per_day[self._today()] = total + 1
             for key in (ip_key, dev_key):
                 if key:
                     self.counts[key] += 1

@@ -15,7 +15,12 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict
 
 from tests.remote._env import RemoteEnv, load_remote_env
-from tests.remote._gate import PROJECT_REF_VAR, check_backend_role, preflight
+from tests.remote._gate import (
+    DEV_PROJECT_REF,
+    PROJECT_REF_VAR,
+    check_backend_role,
+    preflight,
+)
 from tests.remote._helpers import connect_backend
 
 ENABLE_VAR = "M6_LIVE"
@@ -60,6 +65,8 @@ def load_live_env() -> LiveEnv:
     ref = os.environ.get(PROJECT_REF_VAR, "").strip()
     if not ref:
         pytest.exit(f"live suite needs {PROJECT_REF_VAR}", returncode=2)
+    if ref != DEV_PROJECT_REF:
+        pytest.exit("live suite runs only against the dev project: refusing to run", returncode=2)
     names = ("M6_ADMIN_DSN", "M6_LIVE_USER_A", "M6_LIVE_USER_B")
     missing = [n for n in names if not os.environ.get(n, "").strip()]
     if missing:

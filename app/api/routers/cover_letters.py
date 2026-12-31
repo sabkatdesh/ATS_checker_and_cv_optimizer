@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import asdict
 from functools import partial
 from typing import Any
 
@@ -9,14 +10,46 @@ from app.api.deps import get_container, require_session, require_user_id
 from app.api.errors import AppError
 from app.api.idempotency import run_idempotent_async
 from app.api.routers.previews import render_errors
-from app.api.schemas.cover_letters import CoverLetterEditRequest, CoverLetterOptionsRequest
+from app.api.schemas.cover_letters import (
+    CoverLetterConfirmRequest,
+    CoverLetterEditRequest,
+    CoverLetterOptionsRequest,
+)
 from app.container import Container
+from app.domain.trust.letter import LetterClaim
 from app.rendering.render_service import RenderBusy
-from app.services import letter_save
+from app.services import letter_review, letter_save
 from app.services.job_resume import NotWaiting, resume_job
 from app.services.pdf_links import signed_pdf_url
 
 router = APIRouter()
+UNCHECKED = "Check the marked sentences in your letter before downloading it."
+
+
+def _claims(claims: list[LetterClaim]) -> dict[str, Any]:
+    return {"claims": [asdict(claim) for claim in claims]}
+
+
+@router.get("/sessions/{thread_id}/cover-letter/check")
+def check_cover_letter(
+    thread_id: str, authorization: str = Header(None), c: Container = Depends(get_container)
+):
+    user_id = require_user_id(c, authorization)
+    session = require_session(c, user_id, thread_id)
+    return _claims(letter_review.open_letter_claims(c, user_id, session))
+
+
+@router.post("/sessions/{thread_id}/cover-letter/confirm")
+def confirm_cover_letter(
+    thread_id: str,
+    body: CoverLetterConfirmRequest,
+    authorization: str = Header(None),
+    c: Container = Depends(get_container),
+):
+    """The person says these statements are true."""
+    user_id = require_user_id(c, authorization)
+    session = require_session(c, user_id, thread_id)
+    return _claims(letter_review.confirm(c, user_id, session, body.ids))
 
 
 @router.post("/sessions/{thread_id}/cover-letter-options")
@@ -111,6 +144,9 @@ def download_cover_letter_pdf(
     """
     user_id = require_user_id(c, authorization)
     session = require_session(c, user_id, thread_id)
+
+    if letter_review.open_letter_claims(c, user_id, session):
+        raise AppError("LETTER_UNCHECKED", 409, "Check the letter", UNCHECKED)
 
     pdf_url = signed_pdf_url(c, user_id, session.cover_letter_pdf_path)
     if not pdf_url:

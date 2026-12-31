@@ -1,0 +1,19 @@
+{
+  "title": "Owner page",
+  "spend": "Model spend, last 30 days",
+  "of": "${{spent}} of ${{budget}}",
+  "noBudget": "${{spent}}",
+  "perCv": "Per CV: ${{cost}}",
+  "fallback": "{{count}} of {{total}} calls used the fallback model",
+  "byStep": "By step",
+  "byDay": "By day",
+  "row": "${{cost}} in {{calls}} calls",
+  "generation": "New CVs",
+  "open": "New CVs can be started.",
+  "paused": "New CVs are paused ({{reason}}).",
+  "pause": "Pause new CVs",
+  "resume": "Resume new CVs",
+  "bonuses": "Held bonuses",
+  "none": "No bonus is waiting.",
+  "approve": "Approve {{count}}"
+}

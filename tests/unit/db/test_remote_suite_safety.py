@@ -132,9 +132,10 @@ def test_preflight_exits_for_another_project_before_connecting() -> None:
     assert str(exc.value) == PROJECT_MESSAGE
 
 
-def test_project_ref_defaults_to_the_dev_constant() -> None:
+def test_the_suite_only_ever_targets_the_dev_project() -> None:
+    """Production exists now: nothing in the environment may point the suite at it."""
     assert project_ref({}) == DEV_PROJECT_REF
-    assert project_ref({"M4_PROJECT_REF": " other "}) == "other"
+    assert project_ref({"M4_PROJECT_REF": " other "}) == DEV_PROJECT_REF
 
 
 def test_denied_attempt_never_commits_a_success() -> None:

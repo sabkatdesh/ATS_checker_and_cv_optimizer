@@ -15,6 +15,7 @@ from app.rendering.overflow import RenderTooLong
 from app.rendering.process_pool import RenderFailed, RenderTimeout
 from app.rendering.render_service import RenderBusy
 from app.services import downloads, previews, review
+from app.services.letter_review import LetterUnchecked
 from app.services.result_view import result_view
 
 router = APIRouter()
@@ -65,6 +66,9 @@ def _problem(exc: Exception) -> AppError:
                 "Write up to 2,000 characters, or remove the line.",
                 line_id=exc.line_id,
             )
+        case LetterUnchecked():
+            detail = "Check the marked sentences in your letter first."
+            return AppError("LETTER_UNCHECKED", 409, "Check the letter", detail)
         case downloads.ClaimsUnresolved():
             return AppError(
                 "CLAIMS_UNRESOLVED",
@@ -90,6 +94,7 @@ _ERRORS = (
     review.TextInvalid,
     downloads.ClaimsUnresolved,
     downloads.LetterMissing,
+    LetterUnchecked,
     RenderTooLong,
     RenderBusy,
     RenderFailed,

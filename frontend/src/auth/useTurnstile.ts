@@ -19,6 +19,8 @@ export function useTurnstile() {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [token, setToken] = useState<string | undefined>(undefined);
   const widget = useRef<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!siteKey || !element) return undefined;
@@ -29,24 +31,36 @@ export function useTurnstile() {
         sitekey: siteKey,
         callback: (t: string) => setToken(t),
         'expired-callback': () => setToken(undefined),
+        'error-callback': () => setFailed(true),
       });
+    };
+    const fail = () => {
+      // Removed so that a retry asks for the script again.
+      document.querySelector(`script[src="${SRC}"]`)?.remove();
+      setFailed(true);
     };
     if (window.turnstile) draw();
     else {
       const script = document.querySelector<HTMLScriptElement>(`script[src="${SRC}"]`) ?? document.head.appendChild(Object.assign(document.createElement('script'), { src: SRC, async: true }));
       script.addEventListener('load', draw);
+      script.addEventListener('error', fail);
     }
     return () => {
       cancelled = true;
       if (widget.current) window.turnstile?.remove(widget.current);
       widget.current = null;
     };
-  }, [siteKey, element]);
+  }, [siteKey, element, attempt]);
 
   const reset = useCallback(() => {
     setToken(undefined);
     if (widget.current) window.turnstile?.reset(widget.current);
   }, []);
 
-  return { attach: setElement, token, reset, required: !!siteKey };
+  const retry = useCallback(() => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  }, []);
+
+  return { attach: setElement, token, reset, retry, failed, required: !!siteKey };
 }

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from app.container import Container
 from app.ports.blob_storage import RENDERS_BUCKET, signed_url_for_user
 from app.ports.repositories import SessionRow
+from app.services.letter_review import require_checked
 from app.services.previews import finished_session, is_paid, render_request
 
 
@@ -61,5 +62,6 @@ def letter_download(c: Container, user_id: str, session_id: str) -> Download:
     session = finished_session(c, user_id, session_id)
     if not session.cover_letter_pdf_path:
         raise LetterMissing
+    require_checked(c, user_id, session)
     name = _filename("Cover-letter", session)
     return _link(c, user_id, session.cover_letter_pdf_path, name)

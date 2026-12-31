@@ -24,3 +24,13 @@ it('writes the headers for static hosting', () => {
 it('lets thumbnails load from the API origin', () => {
   expect(contentSecurityPolicy(env).match(/img-src[^;]*/)![0]).toContain('https://api.example.test');
 });
+
+it('lets error reports reach Sentry and keeps the browser locked down', () => {
+  const file = headersFile({ ...env, VITE_SENTRY_DSN: 'https://key@o1.ingest.sentry.test/2' });
+  expect(file).toContain('https://o1.ingest.sentry.test');
+  expect(file).not.toContain('key@');
+  expect(file).toContain('Strict-Transport-Security: max-age=31536000');
+  expect(file).toContain('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+  expect(file).toContain('Cross-Origin-Opener-Policy: same-origin');
+  for (const line of file.split('\n')) expect(line.length).toBeLessThan(2000);
+});

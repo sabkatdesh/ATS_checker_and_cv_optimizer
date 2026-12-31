@@ -6,7 +6,9 @@ const origin = (url: string | undefined) => (url?.startsWith('http') ? new URL(u
 
 export function contentSecurityPolicy(env: Env) {
   const supabase = origin(env.VITE_SUPABASE_URL);
-  const connect = ["'self'", origin(env.VITE_API_URL), supabase].filter(Boolean).join(' ');
+  // Only the origin of the address: the key in it is not part of a policy.
+  const sentry = origin(env.VITE_SENTRY_DSN);
+  const connect = ["'self'", origin(env.VITE_API_URL), supabase, sentry].filter(Boolean).join(' ');
   return [
     "default-src 'self'",
     "script-src 'self' https://challenges.cloudflare.com",
@@ -27,6 +29,9 @@ const headers = (env: Env) => ({
   'Content-Security-Policy': contentSecurityPolicy(env),
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
 });
 
 export const headersFile = (env: Env) =>

@@ -25,5 +25,12 @@
   "unchanged": "The old PDF is unchanged.",
   "saveFirst": "Save first, so the download has your changes.",
   "download": "Download letter",
-  "leave": { "title": "Leave without saving?", "text": "Your changes to the letter are not saved yet.", "go": "Leave", "stay": "Keep editing" }
+  "leave": { "title": "Leave without saving?", "text": "Your changes to the letter are not saved yet.", "go": "Leave", "stay": "Keep editing" },
+  "check": {
+    "title": "Check before you download",
+    "body": "We found nothing in your profile or answers that supports these. Say they are true, or edit the letter.",
+    "skill": "Mentions \"{{value}}\"",
+    "number": "States the number {{value}}",
+    "confirm": "This is true"
+  }
 }

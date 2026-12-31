@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.adapters.clock import SystemClock
+from app.adapters.db.account_repo import MemoryAccountRepo
 from app.adapters.progress.memory_bus import MemoryBus
 from app.adapters.queue.memory_queue import MemoryQueue
 from app.adapters.ratelimit.memory_limiter import MemoryLimiter
@@ -98,6 +99,7 @@ class FakeBackend:
     tier_upgrades: MemoryTierUpgrade = field(init=False)
     guards: MemoryGuardRepo = field(init=False)
     idempotency: MemoryIdempotencyStore = field(default_factory=MemoryIdempotencyStore)
+    accounts: MemoryAccountRepo = field(default_factory=MemoryAccountRepo)
     payment_provider: FakePaymentProvider = field(default_factory=FakePaymentProvider)
     payment_repo: MemoryPaymentRepo = field(init=False)
     clock: Clock = field(default_factory=SystemClock)
@@ -124,6 +126,7 @@ class FakeBackend:
             profile=self.master_profiles.get_default(user_id),
             never_paid=self.profiles.never_paid(user_id),
             tiers={str(t["id"]): str(t["tier"]) for t in self.templates.list_active()},
+            account=self.accounts.get(user_id),
         )
 
     def _is_held(self, reservation_id: str) -> bool:
@@ -147,6 +150,7 @@ class FakeBackend:
             "generation_start": self.generation_start,
             "tier_upgrades": self.tier_upgrades,
             "guards": self.guards,
+            "accounts": self.accounts,
             "idempotency": self.idempotency,
             "payments": PaymentPorts(self.payment_provider, self.payment_repo),
             "job_ports": JobPorts(

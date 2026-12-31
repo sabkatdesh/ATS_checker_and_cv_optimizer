@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "strict": true, "noEmit": true, "module": "nodenext", "target": "es2022", "allowImportingTsExtensions": true, "skipLibCheck": true, "types": ["node"], "typeRoots": ["../frontend/node_modules/@types"] },
+  "files": ["railway.ts", "values.ts"]
+}

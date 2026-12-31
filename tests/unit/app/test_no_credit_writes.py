@@ -71,6 +71,7 @@ def test_render_path_and_storage_writers_use_the_user_root():
     assert sorted(writers) == [
         "app/api/routers/photos.py",  # only forwards the upload to the photo service
         "app/rendering/render_service.py",  # keys every object under user_id/session_id
+        "app/services/account_export.py",  # f"{user_id}/{export_id}/..."
         "app/services/finalize.py",
         "app/services/photos.py",
     ]

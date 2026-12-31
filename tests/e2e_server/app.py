@@ -16,6 +16,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.llm import registry
 from app.config.settings import AppSettings
@@ -91,6 +92,11 @@ def build() -> FastAPI:
             backend.master_profiles.upsert_default(uid, profile)
 
     app = create_app(container)
+    # This server also plays Supabase, whose sign-in library sends headers of its own. Added
+    # last, so it answers those preflights before the API's stricter list sees them.
+    app.add_middleware(
+        CORSMiddleware, allow_origins=[WEB], allow_methods=["*"], allow_headers=["*"]
+    )
     app.include_router(auth_router(f"{SUPABASE}/auth/v1", new_user))
     app.include_router(files_router(backend.storage))
 

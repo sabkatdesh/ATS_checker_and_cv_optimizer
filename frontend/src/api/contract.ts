@@ -146,3 +146,13 @@ export const ledger = z.object({
 export type LedgerItem = z.infer<typeof ledger>['items'][number];
 
 export const bonus = z.object({ status: z.string(), balance: z.unknown() });
+
+export const account = z.object({
+  email: z.string().nullable(),
+  terms_version: z.string(),
+  terms_accepted: z.boolean(),
+  delete_after: z.string().nullable(),
+});
+export const termsAccepted = z.object({ terms_accepted: z.boolean() });
+export const deletion = z.object({ delete_after: z.string().nullable() });
+export const exportLink = z.object({ url: z.string(), expires_in: z.number() });
